@@ -33,6 +33,10 @@
     let sortie = null;
     let echos = 0;
     let notes = 0;
+    let envoye = false;
+    const agent = navigator.userAgent;
+    const navigateur = (/Firefox\/\d+/.exec(agent) ?? /Edg\w*\/\d+/.exec(agent) ?? /Chrome\/\d+/.exec(agent) ?? ['Navigateur inconnu'])[0].replace('/', ' ')
+      + (/Android/.test(agent) ? ' sur Android' : /Windows/.test(agent) ? ' sur Windows' : '');
     const delais = [];
     const canaux = new Set();
 
@@ -40,8 +44,8 @@
       const tri = [...delais].sort((a, b) => a - b);
       const mediane = tri.length ? tri[Math.floor(tri.length / 2)].toFixed(1) : '?';
       const pire = tri.length ? tri.at(-1).toFixed(1) : '?';
-      $('rapport').textContent = `${notes} notes reçues, canaux ${[...canaux].join(', ') || '?'}. `
-        + `Délai dans Chrome : ${mediane} ms (pire ${pire} ms). Notes renvoyées par le piano : ${echos}. ${navigator.userAgent}`;
+      $('rapport').textContent = `${navigateur}. ${notes} notes reçues, canaux ${[...canaux].join(', ') || '?'}. `
+        + `Délai avant la page : ${mediane} ms (pire ${pire} ms). ${envoye ? `Sortie essayée, notes renvoyées par le piano : ${echos}` : 'Sortie pas encore essayée (étape 3)'}.`;
     }
     function recevoir({ data, timeStamp }) {
       const genre = data[0] & 0xf0;
@@ -83,6 +87,7 @@
         sortie.send([0x90 | (CANAL - 1), m, 80], t + i * 500);
         sortie.send([0x80 | (CANAL - 1), m, 0], t + i * 500 + 420);
       });
+      envoye = true;
       $('sortie').textContent = 'Envoyé. As-tu entendu do, mi, sol au piano ?';
       setTimeout(rapport, 2200);
     };
