@@ -1,0 +1,18 @@
+// Faux piano injecté dans la page : remplace Web MIDI, sans matériel.
+(() => {
+  const entree = { id: 'e1', name: 'CASIO USB-MIDI', state: 'connected', type: 'input', onmidimessage: null };
+  const envois = [];
+  const sortie = { id: 's1', name: 'CASIO USB-MIDI', state: 'connected', type: 'output', send: (d) => envois.push({ d: [...d], t: performance.now() }) };
+  const acces = { inputs: new Map([['e1', entree]]), outputs: new Map([['s1', sortie]]), onstatechange: null };
+  navigator.requestMIDIAccess = async () => acces;
+  const message = (...data) => entree.onmidimessage?.({ data: new Uint8Array(data), timeStamp: performance.now() });
+  window.fauxPiano = {
+    envois,
+    enfoncer: (m, canal = 1) => message(0x90 | (canal - 1), m, 80),
+    relacher: (m, canal = 1) => message(0x80 | (canal - 1), m, 0),
+    brancher(oui) {
+      entree.state = sortie.state = oui ? 'connected' : 'disconnected';
+      acces.onstatechange?.();
+    },
+  };
+})();

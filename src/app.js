@@ -1,0 +1,423 @@
+// Écrans et navigation.
+
+import { MORCEAUX, PARCOURS, LECONS, REPERTOIRE, iconeMorceau } from './lecons.js';
+import { PianoMidi } from './midi.js';
+import { Son } from './son.js';
+import { LecteurMorceau, touchDo } from './lecteur.js';
+import { assembler, lireMidi, proposerRoles } from './fichier-midi.js';
+import { lireMusicXML, ouvrirMxl } from './musicxml.js';
+import * as stock from './stockage.js';
+import * as dessins from './dessins.js';
+
+const { ICONES, etoiles } = dessins;
+const AVATARS = ['🦊', '🐸', '🐼', '🦄', '🐯', '🐙', '🦉', '🐢', '🦁', '🐧', '🐝', '🦖'];
+const NOMS = [['solfege', 'do ré mi'], ['lettres', 'C D E'], ['deux', 'les deux'], ['aucun', 'aucun']];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const essai = new URLSearchParams(location.search).has('essai');
+
+const racine = document.getElementById('app');
+const piano = new PianoMidi();
+const son = new Son();
+const { reglages } = stock.lire();
+piano.canal = reglages.canal;
+
+let profil = null;
+let fermeture = null; // nettoyage de l'écran courant
+let debutSeance = 0;
+
+/** Affiche un écran. actions : { nom: (bouton) => … } déclenchées par data-a. */
+function ecran(html, actions = {}, nettoyer = null) {
+  fermeture?.();
+  const controle = new AbortController();
+  fermeture = () => { controle.abort(); nettoyer?.(); };
+  racine.innerHTML = html;
+  racine.scrollTop = 0;
+  window.scrollTo(0, 0);
+  racine.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-a]');
+    if (!b || b.disabled) return;
+    son.reveiller();
+    actions[b.dataset.a]?.(b);
+  }, { signal: controle.signal });
+  return controle.signal;
+}
+
+/* ---------- Profils ---------- */
+
+function ecranProfils() {
+  profil = null;
+  const { profils } = stock.lire();
+  if (!profils.length) return ecranNouveauProfil();
+  return ecran(`<main class="page centre">
+    <h1>Qui joue ?</h1>
+    <div class="profils">
+      ${profils.map((p) => `<button class="profil" data-a="choisir" data-id="${esc(p.id)}"><b>${esc(p.avatar)}</b><span>${esc(p.nom)}</span></button>`).join('')}
+      <button class="profil nouveau" data-a="nouveau"><b>${ICONES.plus}</b><span>Ajouter</span></button>
+    </div>
+  </main>`, {
+    choisir: (b) => entrer(profils.find((p) => p.id === b.dataset.id)),
+    nouveau: () => ecranNouveauProfil(),
+  });
+}
+
+function ecranNouveauProfil() {
+  const premier = !stock.lire().profils.length;
+  let avatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
+  let petit = null;
+  const signal = ecran(`<main class="page centre">
+    <form class="fiche" novalidate>
+      <h1>${premier ? 'Qui va jouer du piano ?' : 'Nouveau joueur'}</h1>
+      <div class="avatars" role="group" aria-label="Personnage">${AVATARS.map((a) => `<button type="button" data-a="avatar" data-v="${a}" aria-label="Personnage ${a}">${a}</button>`).join('')}</div>
+      <label>Prénom <input name="nom" maxlength="20" autocomplete="off" required></label>
+      <div class="ages" role="group" aria-label="Âge">
+        <button type="button" data-a="age" data-v="petit"><b>🧸</b> 5 à 7 ans</button>
+        <button type="button" data-a="age" data-v="grand"><b>🎧</b> 8 ans et plus</button>
+      </div>
+      <p class="alerte" role="alert"></p>
+      <div class="rang">${premier ? '' : '<button type="button" class="simple" data-a="annuler">Annuler</button>'}<button class="principal">C’est parti</button></div>
+    </form></main>`, {
+    avatar: (b) => { avatar = b.dataset.v; marquer(); },
+    age: (b) => { petit = b.dataset.v === 'petit'; marquer(); },
+    annuler: ecranProfils,
+  });
+  const marquer = () => {
+    racine.querySelectorAll('[data-a=avatar]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === avatar)));
+    racine.querySelectorAll('[data-a=age]').forEach((b) => b.setAttribute('aria-pressed', String(petit !== null && (b.dataset.v === 'petit') === petit)));
+  };
+  marquer();
+  racine.querySelector('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const nom = e.target.nom.value.trim();
+    if (!nom || petit === null) {
+      racine.querySelector('.alerte').textContent = !nom ? 'Écris un prénom.' : 'Choisis l’âge.';
+      return;
+    }
+    navigator.storage?.persist?.();
+    entrer(stock.creerProfil({ nom, avatar, petit }));
+  }, { signal });
+}
+
+function entrer(p) {
+  profil = p;
+  debutSeance = Date.now();
+  if (essai || piano.acces) return ecranAccueil();
+  return ecranPiano(ecranAccueil);
+}
+
+/* ---------- Brancher le piano ---------- */
+
+async function ecranPiano(suite) {
+  // Autorisation déjà donnée : on n'arrête personne.
+  try {
+    const p = await navigator.permissions.query({ name: 'midi' });
+    if (p.state === 'granted' && await piano.ouvrir() && piano.branche) return suite();
+  } catch { /* navigateur sans cette question : on passe par l'écran */ }
+  const dessiner = () => {
+    const { erreur, branche } = piano;
+    const aide = erreur === 'indisponible' ? 'Ce navigateur ne peut pas parler au piano. Ouvre cette page dans Chrome.'
+      : erreur === 'refuse' ? 'L’accès au piano est bloqué. Touche l’icône à gauche de l’adresse, puis Autorisations, et permets les appareils MIDI. Recharge ensuite la page.'
+        : piano.acces && !branche ? 'Aucun piano trouvé. Vérifie qu’il est allumé et que le câble est bien enfoncé des deux côtés.'
+          : 'Relie le piano à la tablette avec le câble USB et allume-le. Chrome demandera la permission d’utiliser les appareils MIDI : accepte.';
+    const signal = ecran(`<main class="page centre"><div class="fiche large">
+      <h1>${branche ? 'Le piano est branché' : 'Branche le piano'}</h1>${dessins.cable}
+      ${branche ? `<p>${esc(piano.nom)}</p>` : `<p>${aide}</p>`}
+      <div class="rang">${branche ? '<button class="principal" data-a="suite">Continuer</button>' : `<button class="simple" data-a="suite">Plus tard</button>${erreur === 'indisponible' ? '' : '<button class="principal" data-a="ouvrir">Chercher le piano</button>'}`}</div>
+    </div></main>`, { suite: () => suite(), ouvrir: async () => { await piano.ouvrir(); if (!signal.aborted) dessiner(); } });
+    piano.addEventListener('etat', () => { if (piano.acces) dessiner(); }, { signal, once: true });
+  };
+  return dessiner();
+}
+
+/* ---------- Accueil ---------- */
+
+const ouverte = (i) => profil.toutOuvert || i === 0 || (profil.lecons[LECONS[i - 1].id] ?? 0) > 0;
+const prochaine = () => { const i = LECONS.findIndex((l) => !profil.lecons[l.id]); return i < 0 ? null : i; };
+
+function entete(onglet) {
+  const etatPiano = essai ? 'Mode essai' : piano.branche ? 'Piano branché' : 'Piano débranché';
+  return `<header class="entete">
+    <button class="moi" data-a="profils" aria-label="Changer de joueur"><b>${esc(profil.avatar)}</b><span>${esc(profil.nom)}</span></button>
+    <nav aria-label="Sections">
+      <button data-a="accueil" aria-current="${onglet === 'lecons' ? 'page' : 'false'}">${ICONES.piano}<span>Leçons</span></button>
+      <button data-a="morceaux" aria-current="${onglet === 'morceaux' ? 'page' : 'false'}">${ICONES.accords}<span>Morceaux</span></button>
+    </nav>
+    <button class="etat ${piano.branche || essai ? 'ok' : ''}" data-a="piano">${etatPiano}</button>
+    <button class="rond clair" data-a="reglages" aria-label="Réglages">${ICONES.reglages}</button>
+  </header>`;
+}
+const navigation = {
+  profils: () => ecranProfils(), accueil: () => ecranAccueil(), morceaux: () => ecranMorceaux(),
+  reglages: () => ecranReglages(), piano: () => ecranPiano(ecranAccueil),
+};
+
+function surveillerEntete(signal, onglet) {
+  piano.addEventListener('etat', () => {
+    racine.querySelector('.entete').outerHTML = entete(onglet);
+  }, { signal });
+}
+
+function ecranAccueil() {
+  const p = prochaine();
+  let i = -1;
+  const unites = PARCOURS.map((u) => `<section class="unite ${u.couleur}"><h2>${u.titre}</h2><div class="tuiles">
+    ${u.lecons.map((l) => {
+    i += 1;
+    const libre = ouverte(i);
+    return `<button class="tuile ${i === p ? 'ici' : ''}" data-a="lecon" data-i="${i}" ${libre ? '' : 'disabled'}>
+        <b>${libre ? l.icone : ICONES.cadenas}</b><span>${l.titre}</span>${etoiles(profil.lecons[l.id] ?? 0)}</button>`;
+  }).join('')}</div></section>`).join('');
+  const suivante = p === null ? null : LECONS[p];
+  const signal = ecran(`${entete('lecons')}<main class="page">
+    ${suivante ? `<button class="continuer" data-a="lecon" data-i="${p}"><b>${suivante.icone}</b><span><small>${p === 0 ? 'Commencer' : 'Continuer'}</small>${suivante.titre}</span>${ICONES.jouer}</button>`
+    : '<p class="fini">Tu as terminé tout le parcours ! Choisis un morceau, ou importe les tiens.</p>'}
+    ${unites}</main>`, { ...navigation, lecon: (b) => lancerLecon(Number(b.dataset.i)) });
+  surveillerEntete(signal, 'lecons');
+}
+
+/* ---------- Leçons ---------- */
+
+const optionsJeu = () => ({ profil, piano, son, reglages, essai });
+
+function lancerLecon(i, n = 0, meilleure = 0) {
+  const lecon = LECONS[i];
+  const etape = lecon.etapes[n];
+  if (!etape) return finLecon(i, meilleure);
+  const suite = (e = meilleure) => lancerLecon(i, n + 1, e);
+  const guide = { index: n, total: lecon.etapes.length };
+  if (etape.type === 'image') return ecranImage(lecon, etape, guide, suite);
+  if (etape.type === 'trouver') return ecranTrouver(lecon, etape, guide, suite);
+  let resultat = meilleure;
+  const { morceau, type: _, ...reste } = etape;
+  let lecteur = null;
+  ecran('', {}, () => lecteur?.fermer());
+  lecteur = new LecteurMorceau(racine, {
+    ...optionsJeu(), ...reste, morceau: MORCEAUX[morceau], titre: lecon.titre, guide,
+    // Le dernier jeu compte ; terminer vaut toujours au moins une étoile.
+    surFin: (bilan, mode) => { if (mode !== 'ecoute') resultat = Math.max(1, bilan.etoiles); },
+    surSuite: () => suite(resultat),
+    surRetour: ecranAccueil,
+  });
+  return undefined;
+}
+
+function cadre(lecon, etape, guide, corps, pied) {
+  return `<main class="etape"><header class="barre">
+      <button class="rond" data-a="retour" aria-label="Retour">${ICONES.retour}</button><h1>${lecon.titre}</h1>
+      <span class="points" role="img" aria-label="Étape ${guide.index + 1} sur ${guide.total}">${Array.from({ length: guide.total }, (_, i) => `<i class="${i < guide.index ? 'fait' : i === guide.index ? 'ici' : ''}"></i>`).join('')}</span>
+    </header><div class="tableau">${corps}</div><p class="consigne">${etape.texte}</p>${pied}</main>`;
+}
+
+function ecranImage(lecon, etape, guide, suite) {
+  const noms = profil.notes;
+  const dessin = etape.dessin === 'main' ? dessins.main(etape)
+    : etape.dessin === 'portee' ? dessins.portee({ notes: etape.notes, noms })
+      : situer(cadrage(etape.touches)) + dessins.clavier({ ...cadrage(etape.touches), noms, etats: new Map(etape.touches.map((m) => [m, 'cible'])) });
+  const signal = ecran(cadre(lecon, etape, guide, dessin,
+    `<button class="gros" data-a="suite" aria-label="Continuer">${ICONES.jouer}<small>${touchDo}</small></button>`),
+  { retour: ecranAccueil, suite: () => suite() });
+  // Le do du milieu fait avancer : les mains restent au piano.
+  const depuis = performance.now();
+  piano.addEventListener('note', ({ detail: d }) => { if (d.on && d.midi === 60 && performance.now() - depuis > 700) suite(); }, { signal });
+}
+
+const situer = ({ bas, haut }) => dessins.apercu(bas, haut);
+
+function cadrage(touches) {
+  const bas = Math.floor((Math.min(...touches) - 1) / 12) * 12;
+  const haut = Math.ceil((Math.max(...touches) + 1) / 12) * 12;
+  return { bas, haut: Math.max(haut, bas + 24) };
+}
+
+function ecranTrouver(lecon, etape, guide, suite) {
+  let k = 0;
+  let fleche = null;
+  let minuterie = 0;
+  const vue = cadrage(etape.touches);
+  const image = () => {
+    const etats = new Map();
+    etape.touches.slice(0, k).forEach((m) => etats.set(m, 'faite'));
+    if (k < etape.touches.length) etats.set(etape.touches[k], 'cible');
+    return situer(vue) + dessins.clavier({ ...vue, noms: profil.notes, etats, fleche });
+  };
+  const jouer = (midi) => {
+    if (k >= etape.touches.length) return;
+    clearTimeout(minuterie);
+    const cible = etape.touches[k];
+    if (midi === cible) {
+      k += 1;
+      fleche = null;
+      if (k === etape.touches.length) { son.bravo(); minuterie = setTimeout(suite, 1100); }
+    } else {
+      fleche = { de: midi, vers: cible };
+      minuterie = setTimeout(() => { fleche = null; rafraichir(); }, 1500);
+    }
+    rafraichir();
+  };
+  const signal = ecran(cadre(lecon, etape, guide, image(), essai ? '<button class="simple" data-a="essai">Jouer la bonne touche (essai)</button>'
+    : `<p class="note-piano" ${piano.branche ? 'hidden' : ''}>Le piano n’est pas branché. <button class="simple" data-a="piano">Brancher</button></p>`), {
+    retour: ecranAccueil,
+    essai: () => jouer(etape.touches[k]),
+    piano: () => ecranPiano(() => lancerLecon(LECONS.indexOf(lecon), guide.index)),
+  }, () => clearTimeout(minuterie));
+  const rafraichir = () => { if (!signal.aborted) racine.querySelector('.tableau').innerHTML = image(); };
+  piano.addEventListener('note', ({ detail }) => { if (detail.on) jouer(detail.midi); }, { signal });
+  piano.addEventListener('etat', () => { const p = racine.querySelector('.note-piano'); if (p) p.hidden = piano.branche; }, { signal });
+}
+
+function finLecon(i, etoilesGagnees) {
+  const lecon = LECONS[i];
+  const gagnees = Math.max(1, etoilesGagnees);
+  stock.noter(profil, 'lecons', lecon.id, gagnees);
+  for (const e of lecon.etapes) if (e.type === 'jouer' && !e.morceau.startsWith('ex-')) stock.noter(profil, 'morceaux', e.morceau, gagnees);
+  const p = prochaine();
+  // Après cinq minutes, on finit sur un morceau déjà maîtrisé, un autre que celui de la leçon.
+  const connus = REPERTOIRE.filter((m) => (profil.morceaux[m.id] ?? 0) >= 2 && !lecon.etapes.some((e) => e.morceau === m.id));
+  const dessert = connus[Math.floor(Math.random() * connus.length)];
+  const longue = Date.now() - debutSeance > 5 * 60000;
+  const tuileSuite = p === null ? '' : `<button class="tuile grande" data-a="lecon"><b>${LECONS[p].icone}</b><span>${LECONS[p].titre}</span><small>Prochaine leçon</small></button>`;
+  const tuileDessert = dessert ? `<button class="tuile grande" data-a="dessert"><b>${iconeMorceau(dessert)}</b><span>${esc(dessert.titre)}</span><small>${longue ? 'Pour finir en beauté' : 'Pour le plaisir'}</small></button>` : '';
+  son.bravo();
+  ecran(`<main class="page centre bravo"><h1>Bravo, ${esc(profil.nom)} !</h1>${etoiles(gagnees)}
+    <div class="tuiles">${longue ? tuileDessert + tuileSuite : tuileSuite + tuileDessert}</div>
+    <button class="simple" data-a="accueil">Retour aux leçons</button></main>`, {
+    ...navigation, lecon: () => lancerLecon(p), dessert: () => jouerMorceau(dessert),
+  });
+}
+
+/* ---------- Morceaux et import ---------- */
+
+function jouerMorceau(m) {
+  let lecteur = null;
+  ecran('', {}, () => lecteur?.fermer());
+  lecteur = new LecteurMorceau(racine, {
+    ...optionsJeu(), morceau: m, vue: profil.petit ? 'chute' : 'portee',
+    surFin: (bilan, mode) => { if (mode !== 'ecoute' && bilan.etoiles) stock.noter(profil, 'morceaux', m.id, bilan.etoiles); },
+    surRetour: ecranMorceaux,
+  });
+}
+
+async function ecranMorceaux(message = '') {
+  const importes = await stock.morceauxImportes().catch(() => []);
+  const tous = [...REPERTOIRE, ...importes];
+  const tuile = (m, retirer) => `<div class="cadre"><button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${iconeMorceau(m)}</b><span>${esc(m.titre)}</span>
+      ${m.auteur ? `<small>${esc(m.auteur)}</small>` : ''}${etoiles(profil.morceaux[m.id] ?? 0)}</button>
+      ${retirer ? `<button class="oter" data-a="oublier" data-id="${esc(m.id)}">Retirer</button>` : ''}</div>`;
+  const signal = ecran(`${entete('morceaux')}<main class="page">
+    ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}
+    <section class="unite vert"><h2>Noël</h2><div class="tuiles">${REPERTOIRE.filter((m) => m.groupe === 'noel').map((m) => tuile(m)).join('')}</div></section>
+    <section class="unite ambre"><h2>Chansons et classiques</h2><div class="tuiles">${REPERTOIRE.filter((m) => !m.groupe).map((m) => tuile(m)).join('')}</div></section>
+    <section class="unite bleu"><h2>Mes morceaux</h2><div class="tuiles">
+      <label class="tuile ajouter"><b>${ICONES.plus}</b><span>Importer</span><small>MIDI ou MusicXML</small>
+        <input type="file" accept=".mid,.midi,.musicxml,.xml,.mxl,audio/midi"></label>
+      ${importes.map((m) => tuile(m, true)).join('')}</div></section>
+  </main>`, {
+    ...navigation,
+    morceau: (b) => jouerMorceau(tous.find((m) => m.id === b.dataset.id)),
+    oublier: async (b) => {
+      if (b.dataset.sur) { await stock.oublierMorceau(b.dataset.id); ecranMorceaux(); } else { b.dataset.sur = '1'; b.textContent = 'Retirer pour de bon ?'; }
+    },
+  });
+  surveillerEntete(signal, 'morceaux');
+  racine.querySelector('input[type=file]').addEventListener('change', (e) => importer(e.target.files[0]), { signal });
+}
+
+async function importer(fichier) {
+  if (!fichier) return;
+  try {
+    if (fichier.size > 8e6) throw new Error('Ce fichier est trop gros');
+    const tampon = await fichier.arrayBuffer();
+    const tete = new Uint8Array(tampon, 0, Math.min(4, tampon.byteLength));
+    const lu = tete[0] === 0x4d && tete[1] === 0x54 ? lireMidi(tampon)
+      : tete[0] === 0x50 && tete[1] === 0x4b ? lireMusicXML(await ouvrirMxl(tampon))
+        : lireMusicXML(new TextDecoder().decode(tampon));
+    ecranRoles(lu, lu.titre || fichier.name.replace(/\.[^.]+$/, ''));
+  } catch (erreur) {
+    ecranMorceaux(`Importation impossible. ${erreur.message}.`);
+  }
+}
+
+const ROLES = [['D', 'Main droite'], ['G', 'Main gauche'], ['DG', 'Les deux mains'], ['A', 'Accompagnement'], ['X', 'Ne pas jouer']];
+
+function ecranRoles(lu, titre) {
+  const roles = proposerRoles(lu.pistes);
+  const signal = ecran(`<main class="page centre"><form class="fiche large">
+    <h1>Qui joue quoi ?</h1>
+    <label>Titre <input name="titre" maxlength="60" value="${esc(titre)}" required></label>
+    ${lu.pistes.map((p, i) => `<label class="piste"><span>${esc(p.nom)}<small>${p.notes.length} notes${p.percussion ? ', percussions' : ''}</small></span>
+      <select name="r${i}">${ROLES.map(([v, n]) => `<option value="${v}" ${roles[i] === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join('')}
+    <p class="alerte" role="alert"></p>
+    <div class="rang"><button type="button" class="simple" data-a="annuler">Annuler</button><button class="principal">Ajouter</button></div>
+  </form></main>`, { annuler: () => ecranMorceaux() });
+  racine.querySelector('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    try {
+      const m = assembler(lu, lu.pistes.map((_, i) => f.get(`r${i}`)), f.get('titre').trim());
+      m.id = `imp-${crypto.randomUUID()}`;
+      await stock.garderMorceau(m);
+      ecranMorceaux();
+    } catch (erreur) { racine.querySelector('.alerte').textContent = `${erreur.message}.`; }
+  }, { signal });
+}
+
+/* ---------- Réglages ---------- */
+
+function ecranReglages(message = '') {
+  const signal = ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="accueil" aria-label="Retour">${ICONES.retour}</button><h1>Réglages</h1></header>
+    ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}
+    <section class="reglages"><h2>${esc(profil.avatar)} ${esc(profil.nom)}</h2>
+      <label>Noms des notes <select name="notes">${NOMS.map(([v, n]) => `<option value="${v}" ${profil.notes === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label>Affichage simple pour les petits <input type="checkbox" name="petit" ${profil.petit ? 'checked' : ''}></label>
+      <label>Ouvrir toutes les leçons <input type="checkbox" name="toutOuvert" ${profil.toutOuvert ? 'checked' : ''}></label>
+      <button class="danger" data-maintenir>Maintenir pour supprimer ce joueur</button>
+    </section>
+    <section class="reglages"><h2>Son</h2>
+      <label>Volume de l’accompagnement <input type="range" name="volume" min="0.2" max="1.4" step="0.1" value="${reglages.volume}"></label>
+      <label>Métronome en mode Au tempo <input type="checkbox" name="metronome" ${reglages.metronome ? 'checked' : ''}></label>
+      <label>Accompagnement par la tablette plutôt que le piano <input type="checkbox" name="sonTablette" ${reglages.sonTablette ? 'checked' : ''}></label>
+      <label>Canal MIDI de l’accompagnement <select name="canal">${Array.from({ length: 16 }, (_, i) => `<option ${reglages.canal === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
+      <a class="simple" href="test-midi.html">Vérifier le piano</a>
+    </section>
+    <section class="reglages"><h2>Sauvegarde</h2>
+      <p>La progression est gardée seulement sur cette tablette. Effacer les données de Chrome l’efface aussi.</p>
+      <div class="rang"><button class="simple" data-a="exporter">Enregistrer une sauvegarde</button>
+      <label class="simple">Restaurer une sauvegarde<input type="file" accept=".json,application/json"></label></div>
+    </section></main>`, {
+    ...navigation,
+    exporter: async () => {
+      const url = URL.createObjectURL(new Blob([await stock.exporter()], { type: 'application/json' }));
+      const a = Object.assign(document.createElement('a'), { href: url, download: `piano-man-${new Date().toISOString().slice(0, 10)}.json` });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    },
+  });
+  racine.addEventListener('change', async (e) => {
+    const { name, value, checked, type, files } = e.target;
+    if (type === 'file') {
+      if (!files[0]) return;
+      try {
+        await stock.restaurer(await files[0].text());
+        location.reload();
+      } catch (erreur) { ecranReglages(`${erreur.message}.`); }
+      return;
+    }
+    if (name === 'notes') profil.notes = value;
+    else if (name === 'petit' || name === 'toutOuvert') profil[name] = checked;
+    else if (name === 'metronome' || name === 'sonTablette') reglages[name] = checked;
+    else if (name === 'volume') reglages.volume = Number(value);
+    else if (name === 'canal') { reglages.canal = piano.canal = Number(value); piano.preparer(); }
+    stock.sauver();
+  }, { signal });
+  const b = racine.querySelector('[data-maintenir]');
+  let minuterie = 0;
+  const lacher = () => { clearTimeout(minuterie); b.classList.remove('tenu'); };
+  b.addEventListener('pointerdown', () => {
+    b.classList.add('tenu');
+    minuterie = setTimeout(() => { stock.supprimerProfil(profil.id); ecranProfils(); }, 2000);
+  }, { signal });
+  for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, lacher, { signal });
+  signal.addEventListener('abort', lacher);
+}
+
+ecranProfils();
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || new URLSearchParams(location.search).has('horsligne'))) navigator.serviceWorker.register('sw.js');

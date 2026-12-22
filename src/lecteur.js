@@ -1,0 +1,347 @@
+// Écran de jeu : relie le moteur, la scène, le piano et les commandes.
+
+import { Moteur } from './moteur.js';
+import { Scene } from './scene.js';
+import { ICONES, cable, etoiles } from './dessins.js';
+
+const MODES = [['ecoute', 'oreille', 'Écouter'], ['attente', 'main', 'À mon rythme'], ['tempo', 'metronome', 'Au tempo']];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const DO = 60;
+
+/**
+ * options : morceau, mode, mains, vitesse, vue, titre, profil, piano, son, reglages, essai,
+ *   guide (étape de leçon : { index, total }), surFin(bilan), surRetour(), surSuite()
+ */
+export class LecteurMorceau {
+  constructor(racine, options) {
+    Object.assign(this, { mode: 'attente', vitesse: 1, vue: 'chute', guide: null }, options);
+    this.racine = racine;
+    const presentes = ['D', 'G'].filter((m) => this.morceau.notes.some((n) => n.main === m));
+    this.presentes = presentes.join('');
+    this.mains = options.mains ?? this.presentes;
+    this.boucle = null;
+    this.accompagnement = true;
+    this.outils = !this.profil.petit;
+    this.ecouteurs = new AbortController();
+    this.monter();
+    this.nouveau();
+    this.image = requestAnimationFrame(() => this.trame());
+  }
+
+  monter() {
+    const { guide } = this;
+    this.racine.innerHTML = `<main class="jeu">
+      <header class="barre">
+        <button class="rond" data-a="retour" aria-label="Retour">${ICONES.retour}</button>
+        <h1>${esc(this.titre ?? this.morceau.titre)}</h1>
+        ${guide ? `<span class="points" role="img" aria-label="Étape ${guide.index + 1} sur ${guide.total}">${Array.from({ length: guide.total }, (_, i) => `<i class="${i < guide.index ? 'fait' : i === guide.index ? 'ici' : ''}"></i>`).join('')}</span>` : ''}
+        <button class="rond" data-a="reprendre" aria-label="Recommencer">${ICONES.reprendre}</button>
+        <button class="rond" data-a="pause" aria-label="Pause">${ICONES.pause}</button>
+        <button class="rond discret" data-a="outils" aria-label="Outils de pratique" aria-expanded="false">${ICONES.outils}</button>
+      </header>
+      <section class="outils" aria-label="Outils de pratique">
+        <div class="choix" role="group" aria-label="Façon de jouer">${MODES.map(([m, i, n]) => `<button data-mode="${m}" aria-label="${n}">${ICONES[i]}<span>${n}</span></button>`).join('')}</div>
+        ${this.presentes.length > 1 ? `<div class="choix" role="group" aria-label="Mains"><button data-mains="G">Gauche</button><button data-mains="D">Droite</button><button data-mains="DG">Les deux</button></div>` : ''}
+        <label class="vitesse"><span data-v></span><input type="range" min="30" max="120" step="5" value="${this.vitesse * 100}" aria-label="Vitesse, en pourcentage"></label>
+        <div class="choix">
+          <button data-a="vue" ></button>
+          <button data-a="accompagnement" >${ICONES.accords}<span>Accompagnement</span></button>
+          <button data-a="boucle" >${ICONES.boucle}<span>Répéter</span></button>
+        </div>
+        <div class="mesures" hidden aria-label="Choisir les mesures à répéter"></div>
+      </section>
+      <div class="scene"><canvas></canvas><div class="decompte" hidden></div><div class="voile" hidden></div></div>
+    </main>`;
+    this.$ = (s) => this.racine.querySelector(s);
+    this.canvas = this.$('canvas');
+    this.voile = this.$('.voile');
+    const signal = this.ecouteurs.signal;
+    this.racine.querySelector('.jeu').addEventListener('click', (e) => this.clic(e), { signal });
+    this.$('input').addEventListener('input', (e) => {
+      this.vitesse = e.target.value / 100;
+      this.moteur.vitesse = this.vitesse;
+      this.afficherCommandes();
+    }, { signal });
+    this.piano.addEventListener('note', (e) => this.note(e.detail), { signal });
+    this.piano.addEventListener('etat', () => this.surveillerPiano(), { signal });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.suspendre(); else this.garderAllume();
+    }, { signal });
+    window.addEventListener('pagehide', () => this.moteur.pause(), { signal });
+    this.observateur = new ResizeObserver(() => this.scene?.taille());
+    this.observateur.observe(this.canvas);
+    this.barreMesures();
+    if (this.essai) this.clavierTactile(signal);
+    this.garderAllume();
+  }
+
+  clavierTactile(signal) {
+    let tenue = null;
+    const lacher = () => { if (tenue !== null) { this.note({ on: false, midi: tenue }); this.son.jouer(false, tenue); tenue = null; } };
+    this.canvas.addEventListener('pointerdown', (e) => {
+      const r = this.canvas.getBoundingClientRect();
+      const midi = this.scene.toucheA(e.clientX - r.left, e.clientY - r.top);
+      if (midi === null) return;
+      this.toucheTactile = true;
+      tenue = midi;
+      this.son.jouer(true, midi, 80);
+      this.note({ on: true, midi, velocite: 80, quand: performance.now() });
+    }, { signal });
+    window.addEventListener('pointerup', lacher, { signal });
+    window.addEventListener('pointercancel', lacher, { signal });
+  }
+
+  async garderAllume() {
+    try { this.verrou = await navigator.wakeLock?.request('screen'); } catch { /* sans gravité */ }
+    if (this.ecouteurs.signal.aborted) this.verrou?.release();
+  }
+
+  nouveau() {
+    this.moteur?.pause();
+    this.moteur = new Moteur(this.morceau, {
+      mode: this.mode, mains: this.mains, vitesse: this.vitesse, boucle: this.boucle,
+      fenetreMs: this.profil.petit ? 320 : 200,
+      envoyer: (on, midi, velocite) => this.accompagner(on, midi, velocite),
+      signaler: (e) => this.evenement(e),
+    });
+    this.scene = new Scene(this.canvas, this.morceau, {
+      vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit,
+    });
+    this.fini = false;
+    this.cacherVoile();
+    this.$('.decompte').hidden = true;
+    // Au tempo, la première note de l'étudiant donne le départ : ses mains restent sur le piano.
+    this.pret = this.mode === 'tempo';
+    if (this.pret) this.montrerDepart(); else this.partir();
+    this.afficherCommandes();
+    this.surveillerPiano();
+  }
+
+  montrerDepart() {
+    this.montrerVoile(`<div class="depart"><button class="gros" data-a="partir" aria-label="Partir">${ICONES.metronome}</button>
+      <p>Joue la première note, puis suis le décompte.</p></div>`, 'leger');
+  }
+
+  partir() {
+    this.pret = false;
+    this.cacherVoile();
+    this.moteur.demarrer(performance.now());
+    this.afficherCommandes();
+  }
+
+  suspendre() {
+    if (this.fini || this.pret || !this.moteur.enCours) return;
+    this.moteur.pause();
+    this.montrerVoile(`<button class="gros" data-a="partir" aria-label="Continuer">${ICONES.jouer}</button>`, 'leger');
+    this.afficherCommandes();
+  }
+
+  surveillerPiano() {
+    if (this.essai || this.fini) return;
+    if (!this.piano.branche) {
+      this.moteur.pause();
+      this.debranche = true;
+      this.montrerVoile(`${cable}<p>Branche le piano et allume-le.</p>`);
+    } else if (this.debranche) {
+      this.debranche = false;
+      if (this.pret) this.montrerDepart();
+      else this.montrerVoile(`<button class="gros" data-a="partir" aria-label="Continuer">${ICONES.jouer}</button>`, 'leger');
+    }
+    this.afficherCommandes();
+  }
+
+  montrerVoile(html, classe = '') { this.voile.className = `voile ${classe}`; this.voile.innerHTML = html; this.voile.hidden = false; }
+  cacherVoile() { this.voile.hidden = true; this.voile.innerHTML = ''; }
+
+  accompagner(on, midi, velocite) {
+    if (on && !this.accompagnement && this.mode !== 'ecoute') return;
+    const force = velocite * this.reglages.volume;
+    if (this.reglages.sonTablette || !this.piano.sortie) this.son.jouer(on, midi, force);
+    else this.piano.jouer(on, midi, force);
+  }
+
+  note({ on, midi, quand }) {
+    if (!on) { this.scene.relacher(midi); return; }
+    const maintenant = performance.now();
+    if (this.fini) {
+      if (midi === DO && maintenant - this.fini > 1500) this.suite();
+      else this.scene.enfoncer(midi, 'libre');
+      return;
+    }
+    if (this.debranche) return;
+    if (this.pret) {
+      this.scene.enfoncer(midi, 'libre');
+      if (this.moteur.groupes[0]?.notes.some((n) => n.midi === midi)) this.partir();
+      return;
+    }
+    if (!this.moteur.enCours) return;
+    const attendues = this.moteur.attendues();
+    const r = this.moteur.noteJouee(midi, maintenant, maintenant - (quand ?? maintenant));
+    this.scene.enfoncer(midi, r?.type === 'jouee' ? 'juste' : 'libre');
+    if (r?.type === 'jouee') this.scene.feter(midi, maintenant);
+    else if (r?.type === 'fausse' && this.mode === 'attente' && attendues.length) {
+      const vers = attendues.reduce((a, b) => (Math.abs(b.midi - midi) < Math.abs(a.midi - midi) ? b : a)).midi;
+      if (vers !== midi) this.scene.guider(midi, vers, maintenant);
+    }
+  }
+
+  evenement(e) {
+    if (e.type === 'pulsation') {
+      const audible = this.reglages.metronome && (this.mode === 'tempo' || e.decompte);
+      if (audible && this.mode !== 'attente') this.son.tic(e.fort);
+      const d = this.$('.decompte');
+      if (this.mode === 'tempo' && e.decompte) {
+        d.hidden = false;
+        d.textContent = Math.max(1, Math.round((this.moteur.origine - e.temps) / this.moteur.pulsation));
+      } else d.hidden = true;
+    } else if (e.type === 'fin') {
+      // On quitte la boucle du moteur avant de changer d'écran.
+      queueMicrotask(() => this.terminer(e));
+    }
+  }
+
+  terminer(bilan) {
+    if (this.ecouteurs.signal.aborted) return;
+    this.fini = performance.now();
+    this.surFin?.(bilan, this.mode);
+    if (this.mode === 'ecoute') {
+      if (this.guide) return this.suite();
+      this.mode = 'attente';
+      return this.nouveau();
+    }
+    const faibles = this.mesuresFaibles();
+    this.son.bravo();
+    this.montrerVoile(`<div class="resultat">
+      ${bilan.etoiles ? etoiles(bilan.etoiles) : '<button class="ligne" data-a="ralentir"><b>🐢</b> Plus lentement</button>'}
+      ${this.profil.petit ? '' : `<p>${Math.round(bilan.precision * 100)} % des notes ${this.mode === 'attente' ? 'justes du premier coup' : 'jouées à temps'}</p>`}
+      ${!this.profil.petit && faibles ? `<button class="ligne" data-a="revoir">${ICONES.boucle} Revoir ${faibles.nom}</button>` : ''}
+      <div class="rang"><button class="gros second" data-a="reprendre" aria-label="Rejouer">${ICONES.reprendre}</button>
+      <button class="gros" data-a="suite" aria-label="Continuer">${ICONES.jouer}<small>${touchDo}</small></button></div></div>`);
+    this.afficherCommandes();
+  }
+
+  /** Mesure la plus ratée, avec sa voisine, pour proposer une boucle. */
+  mesuresFaibles() {
+    const { mesures } = this.morceau;
+    const fautes = mesures.map((m) => {
+      const dans = (t) => t >= m.debut - 1e-6 && t < m.debut + m.duree - 1e-6;
+      return this.moteur.groupes.filter((g) => dans(g.temps) && (g.faute || g.notes.some((n) => n.etat === 'manquee'))).length;
+    });
+    const pire = fautes.indexOf(Math.max(...fautes));
+    if (!fautes[pire] || mesures.length < 4) return null;
+    const fin = Math.min(pire + 1, mesures.length - 1);
+    this.passage = [Math.min(pire, fin - 1), fin];
+    return { nom: `les mesures ${mesures[this.passage[0]].numero} et ${mesures[fin].numero}` };
+  }
+
+  suite() {
+    if (this.surSuite) this.surSuite(); else this.surRetour();
+  }
+
+  clic(e) {
+    const b = e.target.closest('button');
+    if (!b) {
+      if (e.target === this.canvas) {
+        if (this.toucheTactile) { this.toucheTactile = false; return; }
+        this.suspendre();
+      }
+      return;
+    }
+    this.son.reveiller();
+    if (b.dataset.mode) { this.mode = b.dataset.mode; return this.nouveau(); }
+    if (b.dataset.mains) { this.mains = b.dataset.mains; return this.nouveau(); }
+    if (b.dataset.mesure) return this.choisirMesure(Number(b.dataset.mesure));
+    switch (b.dataset.a) {
+      case 'retour': return this.surRetour();
+      case 'reprendre': return this.nouveau();
+      case 'pause': return this.moteur.enCours ? this.suspendre() : !this.fini && !this.debranche ? this.partir() : undefined;
+      case 'partir': return this.debranche ? undefined : this.partir();
+      case 'ralentir':
+        this.vitesse = Math.max(0.4, this.vitesse - 0.2);
+        this.$('input').value = this.vitesse * 100;
+        return this.nouveau();
+      case 'suite': return this.suite();
+      case 'outils': this.outils = !this.outils; return this.afficherCommandes();
+      case 'vue': this.vue = this.vue === 'chute' ? 'portee' : 'chute'; return this.changerVue();
+      case 'accompagnement':
+        this.accompagnement = !this.accompagnement;
+        if (!this.accompagnement) this.moteur.silence();
+        return this.afficherCommandes();
+      case 'boucle': return this.basculerBoucle();
+      case 'revoir': return this.boucler(...this.passage);
+      default: return undefined;
+    }
+  }
+
+  changerVue() {
+    this.scene = new Scene(this.canvas, this.morceau, { vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit });
+    this.afficherCommandes();
+  }
+
+  basculerBoucle() {
+    if (this.boucle) { this.boucle = null; this.passage = null; return this.nouveau(); }
+    const i = Math.max(0, this.morceau.mesures.findLastIndex((m) => m.debut <= this.moteur.pos + 1e-6));
+    const de = Math.min(i, Math.max(0, this.morceau.mesures.length - 2));
+    return this.boucler(de, Math.min(de + 1, this.morceau.mesures.length - 1));
+  }
+
+  boucler(de, a) {
+    const m = this.morceau.mesures;
+    this.passage = [de, a];
+    this.boucle = { de: m[de].debut, a: m[a].debut + m[a].duree };
+    this.ancre = null;
+    this.outils = true;
+    this.nouveau();
+  }
+
+  /** Premier appui : début du passage. Deuxième appui : fin. */
+  choisirMesure(i) {
+    if (this.ancre === null || this.ancre === undefined) { this.boucler(i, i); this.ancre = i; } else {
+      const [de, a] = [Math.min(this.ancre, i), Math.max(this.ancre, i)];
+      this.boucler(de, a);
+    }
+  }
+
+  barreMesures() {
+    this.$('.mesures').innerHTML = `<p>Touche la première mesure, puis la dernière.</p>${this.morceau.mesures
+      .map((m, i) => `<button data-mesure="${i}" aria-label="Mesure ${m.numero}">${m.numero}</button>`).join('')}`;
+  }
+
+  afficherCommandes() {
+    const marquer = (sel, actif) => this.racine.querySelectorAll(sel).forEach((b) => b.setAttribute('aria-pressed', String(actif(b))));
+    marquer('[data-mode]', (b) => b.dataset.mode === this.mode);
+    marquer('[data-mains]', (b) => b.dataset.mains === this.mains);
+    marquer('[data-a=accompagnement]', () => this.accompagnement);
+    marquer('[data-a=boucle]', () => !!this.boucle);
+    marquer('[data-mesure]', (b) => !!this.boucle && Number(b.dataset.mesure) >= this.passage[0] && Number(b.dataset.mesure) <= this.passage[1]);
+    this.$('.mesures').hidden = !this.boucle;
+    this.$('[data-a=vue]').innerHTML = this.vue === 'chute' ? `${ICONES.portee}<span>Partition</span>` : `${ICONES.chute}<span>Notes</span>`;
+    this.$('[data-v]').textContent = `${Math.round(this.vitesse * 100)} %`;
+    this.$('.outils').hidden = !this.outils;
+    this.$('[data-a=outils]').setAttribute('aria-expanded', String(this.outils));
+    const p = this.$('[data-a=pause]');
+    p.innerHTML = this.moteur.enCours ? ICONES.pause : ICONES.jouer;
+    p.setAttribute('aria-label', this.moteur.enCours ? 'Pause' : 'Jouer');
+    p.disabled = !!this.fini;
+  }
+
+  trame() {
+    this.image = requestAnimationFrame(() => this.trame());
+    const maintenant = performance.now();
+    this.moteur.avancer(maintenant);
+    this.scene.dessiner(this.moteur, maintenant, this.pret ? this.moteur.groupes[0]?.notes : null);
+  }
+
+  fermer() {
+    cancelAnimationFrame(this.image);
+    this.ecouteurs.abort();
+    this.observateur.disconnect();
+    this.moteur.pause();
+    this.piano.toutCouper();
+    this.son.toutCouper();
+    this.verrou?.release?.();
+  }
+}
+
+const touchDo = '<svg viewBox="0 0 60 40" role="img" aria-label="ou joue le do du milieu"><path d="M2 2h56v36H2z" fill="#fdf8ea"/><path d="M2 2h18.700v36H2z" fill="#ffb938"/><path d="M20.700 2v36M39.300 2v36" stroke="#15302c" stroke-width="2"/><path d="M15 2h11v22H15zM34 2h11v22H34z" fill="#15302c"/></svg>';
+export { touchDo };

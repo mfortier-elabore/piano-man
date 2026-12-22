@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="fr-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vérifier le piano</title>
+  <link rel="icon" href="icons/icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    ol { list-style: none; padding: 0; display: grid; gap: 20px; margin: 28px 0; max-width: 860px; }
+    li { background: #fff; border-radius: 22px; padding: 20px 26px; display: grid; gap: 10px; justify-items: start; }
+    li p { font-size: 22px; }
+    .resultat-test { font-weight: 700; }
+    #eclair { height: 110px; width: 100%; border-radius: 16px; background: #cdd8cd; }
+    #eclair.on { background: var(--ambre); }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <h1>Vérifier le piano</h1>
+    <ol>
+      <li><h2>1. Connexion</h2><p id="connexion">Branche le piano, allume-le, puis touche le bouton.</p><button class="principal" id="chercher">Chercher le piano</button></li>
+      <li><h2>2. Du piano vers la tablette</h2><p>Joue des notes. Le bandeau doit s’allumer en même temps que la touche.</p><div id="eclair"></div><p class="resultat-test" id="entree">Aucune note reçue.</p></li>
+      <li><h2>3. De la tablette vers le piano</h2><p>Le piano doit jouer do, mi, sol tout seul.</p><button class="principal" id="envoyer" disabled>Faire jouer le piano</button><p class="resultat-test" id="sortie"></p></li>
+      <li><h2>4. Compte rendu</h2><p id="rapport">Fais les trois étapes, puis recopie ou capture cet écran.</p></li>
+    </ol>
+    <a class="simple" href="./">Retour à l’application</a>
+  </main>
+  <script type="module">
+    import { nomNote } from './src/musique.js';
+    const $ = (id) => document.getElementById(id);
+    const CANAL = 11;
+    let sortie = null;
+    let echos = 0;
+    let notes = 0;
+    const delais = [];
+    const canaux = new Set();
+
+    function rapport() {
+      const tri = [...delais].sort((a, b) => a - b);
+      const mediane = tri.length ? tri[Math.floor(tri.length / 2)].toFixed(1) : '?';
+      const pire = tri.length ? tri.at(-1).toFixed(1) : '?';
+      $('rapport').textContent = `${notes} notes reçues, canaux ${[...canaux].join(', ') || '?'}. `
+        + `Délai dans Chrome : ${mediane} ms (pire ${pire} ms). Notes renvoyées par le piano : ${echos}. ${navigator.userAgent}`;
+    }
+    function recevoir({ data, timeStamp }) {
+      const genre = data[0] & 0xf0;
+      const on = genre === 0x90 && data[2] > 0;
+      if (genre !== 0x90 && genre !== 0x80) return;
+      const canal = (data[0] & 15) + 1;
+      if (canal === CANAL) { if (on) echos += 1; rapport(); return; }
+      $('eclair').classList.toggle('on', on);
+      if (!on) return;
+      notes += 1;
+      canaux.add(canal);
+      delais.push(performance.now() - timeStamp);
+      $('entree').textContent = `${nomNote(data[1])} (note ${data[1]}, force ${data[2]}, canal ${canal})`;
+      rapport();
+    }
+    $('chercher').onclick = async () => {
+      if (!navigator.requestMIDIAccess) { $('connexion').textContent = 'Ce navigateur ne gère pas le MIDI. Ouvre cette page dans Chrome.'; return; }
+      try {
+        const acces = await navigator.requestMIDIAccess();
+        const lister = () => {
+          const ok = (p) => p.state === 'connected' && !/through|thru|announce/i.test(p.name ?? '');
+          const entrees = [...acces.inputs.values()].filter(ok);
+          const sorties = [...acces.outputs.values()].filter(ok);
+          for (const e of entrees) e.onmidimessage = recevoir;
+          sortie = sorties[0] ?? null;
+          $('envoyer').disabled = !sortie;
+          $('connexion').textContent = entrees.length || sorties.length
+            ? `Entrée : ${entrees.map((e) => e.name).join(', ') || 'aucune'}. Sortie : ${sorties.map((s) => s.name).join(', ') || 'aucune'}.`
+            : 'Aucun piano trouvé. Vérifie le câble et que le piano est allumé.';
+        };
+        acces.onstatechange = lister;
+        lister();
+      } catch { $('connexion').textContent = 'L’accès MIDI a été refusé. Permets-le dans les autorisations du site, puis recharge la page.'; }
+    };
+    $('envoyer').onclick = () => {
+      const t = performance.now() + 50;
+      sortie.send([0xb0 | (CANAL - 1), 7, 100]);
+      [60, 64, 67].forEach((m, i) => {
+        sortie.send([0x90 | (CANAL - 1), m, 80], t + i * 500);
+        sortie.send([0x80 | (CANAL - 1), m, 0], t + i * 500 + 420);
+      });
+      $('sortie').textContent = 'Envoyé. As-tu entendu do, mi, sol au piano ?';
+      setTimeout(rapport, 2200);
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,293 @@
+// Essais de bout en bout dans Chrome, avec un faux piano MIDI. Usage : npm run test:navigateur
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { deflateRawSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { MORCEAUX } from '../src/lecons.js';
+import { ecrireMidi } from './ecrire-midi.js';
+
+const racine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const serveur = http.createServer((q, r) => {
+  let p = decodeURIComponent(new URL(q.url, 'http://x').pathname);
+  if (p.endsWith('/')) p += 'index.html';
+  fs.readFile(path.join(racine, p), (e, o) => { r.writeHead(e ? 404 : 200, { 'content-type': TYPES[path.extname(p)] ?? 'text/plain' }); r.end(o); });
+}).listen(0);
+const url = `http://localhost:${serveur.address().port}/`;
+const nav = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome' });
+
+const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
+let echecs = 0;
+const file = [];
+const essai = (...a) => file.push(a);
+async function lancer(nom, action, { profil = {}, viewport = { width: 1280, height: 752 }, adresse = '' } = {}) {
+  const contexte = await nav.newContext({ viewport, locale: 'fr-CA', acceptDownloads: true });
+  const page = await contexte.newPage();
+  const erreurs = [];
+  page.on('pageerror', (e) => erreurs.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') erreurs.push(m.text()); });
+  await page.addInitScript({ path: path.join(racine, 'tests/faux-midi.js') });
+  if (profil) {
+    await page.addInitScript((p) => {
+      localStorage['piano-man:v1'] ??= JSON.stringify({ profils: [{ id: 'p1', nom: 'Test', avatar: '🦉', petit: false, notes: 'solfege', toutOuvert: true, lecons: {}, morceaux: {}, ...p }], reglages: {} });
+    }, profil);
+  }
+  try {
+    await page.goto(url + adresse);
+    if (profil) {
+      await page.click('[data-a=choisir]');
+      await page.waitForSelector('[data-a=ouvrir], .entete');
+      if (await page.$('[data-a=ouvrir]')) { await page.click('[data-a=ouvrir]'); await page.click('text=Continuer'); }
+      await page.waitForSelector('.entete');
+    }
+    await action(page, contexte);
+    assert.deepEqual(erreurs, []);
+    console.log(`ok   ${nom}`);
+  } catch (e) {
+    echecs += 1;
+    console.log(`RATÉ ${nom}\n     ${e.message.split('\n').slice(0, 6).join('\n     ')}`);
+    await page.screenshot({ path: `/tmp/echec-${echecs}.png` });
+  }
+  await contexte.close();
+}
+const enfoncer = (page, m, canal) => page.evaluate(([n, c]) => { fauxPiano.enfoncer(n, c); setTimeout(() => fauxPiano.relacher(n, c), 90); }, [m, canal]);
+const envoisNotes = (page) => page.evaluate(() => fauxPiano.envois.filter((e) => (e.d[0] & 0xf0) === 0x90).map((e) => e.d));
+const etat = (page) => page.evaluate(() => JSON.parse(localStorage['piano-man:v1']));
+const ouvrir = async (page, id) => { await page.click('nav [data-a=morceaux]'); await page.click(`[data-id="${id}"]`); await page.waitForSelector('canvas'); };
+/** Joue tout un morceau en mode attente, sans tenir compte du rythme. */
+async function toutJouer(page, id, mains = 'DG', depuis = 0) {
+  const groupes = [];
+  for (const n of MORCEAUX[id].notes) {
+    if (!mains.includes(n.main)) continue;
+    if (groupes.at(-1)?.t === n.debut) groupes.at(-1).m.push(n.midi); else groupes.push({ t: n.debut, m: [n.midi] });
+  }
+  for (let i = depuis; i < groupes.length; i++) {
+    const pas = groupes[i].t - (groupes[i - 1]?.t ?? -1);
+    await attendre(Math.max(60, (pas - 1.1) * (60000 / MORCEAUX[id].tempos[0].bpm) + 60));
+    for (const m of groupes[i].m) await enfoncer(page, m);
+  }
+}
+
+essai('premier démarrage : profil, piano, première leçon complète sans toucher l’écran', async (page) => {
+  await page.click('text=C’est parti');
+  assert.equal(await page.textContent('.alerte'), 'Écris un prénom.');
+  await page.fill('[name=nom]', '<b>Zoé</b>');
+  await page.click('[data-v=petit]');
+  await page.click('text=C’est parti');
+  await page.click('[data-a=ouvrir]');
+  await page.click('text=Continuer');
+  assert.equal(await page.textContent('.moi span'), '<b>Zoé</b>');
+  assert.equal(await page.locator('[data-a=lecon]:not([disabled]).tuile').count(), 1);
+  await page.click('.continuer');
+  await attendre(800);
+  await enfoncer(page, 60); // le do fait avancer
+  await page.waitForSelector('text=Trouve le do');
+  await enfoncer(page, 72);
+  await attendre(100);
+  assert.ok(await page.evaluate(() => !!document.querySelector('.tableau .dessin path:not(.saute)')), 'flèche');
+  await enfoncer(page, 60);
+  await page.waitForSelector('canvas', { timeout: 3000 });
+  await toutJouer(page, 'ex-do', 'D');
+  await page.waitForSelector('.resultat', { timeout: 8000 });
+  assert.equal(await page.locator('.resultat .pleine').count(), 3);
+  await attendre(1600);
+  await enfoncer(page, 60);
+  await page.waitForSelector('.bravo');
+  assert.equal((await etat(page)).profils[0].lecons.l01, 3);
+  await page.click('[data-a=accueil]');
+  assert.equal(await page.locator('[data-a=lecon]:not([disabled]).tuile').count(), 2);
+}, { profil: null });
+
+essai('accompagnement : attend l’étudiant, sort sur le canal 11, s’éteint en quittant', async (page) => {
+  await ouvrir(page, 'clair');
+  await attendre(1500);
+  assert.equal((await envoisNotes(page)).length, 0);
+  await enfoncer(page, 60);
+  await attendre(100);
+  const n = await envoisNotes(page);
+  assert.deepEqual(n.map((d) => d[1]), [48, 52, 55]);
+  assert.ok(n.every((d) => (d[0] & 15) === 10));
+  await page.click('[data-a=retour]');
+  const eteintes = await page.evaluate(() => fauxPiano.envois.filter((e) => (e.d[0] & 0xf0) === 0x80).length);
+  assert.equal(eteintes, 3);
+});
+
+essai('écho du piano et sonorités superposées : ignorés', async (page) => {
+  await ouvrir(page, 'clair');
+  await attendre(1200);
+  await enfoncer(page, 50, 11); // renvoi de l'accompagnement
+  await page.evaluate(() => { fauxPiano.enfoncer(60, 1); fauxPiano.enfoncer(60, 2); });
+  await toutJouer(page, 'clair', 'D', 1);
+  await page.waitForSelector('.resultat', { timeout: 8000 });
+  assert.match(await page.textContent('.resultat'), /100 %/);
+});
+
+essai('câble débranché : pause, puis reprise au même endroit', async (page) => {
+  await ouvrir(page, 'clair');
+  await attendre(900);
+  await enfoncer(page, 60);
+  await page.evaluate(() => fauxPiano.brancher(false));
+  await page.waitForSelector('text=Branche le piano et allume-le');
+  await page.evaluate(() => fauxPiano.brancher(true));
+  await page.click('.voile [data-a=partir]');
+  await toutJouer(page, 'clair', 'D', 1);
+  await page.waitForSelector('.resultat', { timeout: 8000 });
+});
+
+essai('au tempo : la première note donne le départ, les oublis coûtent des étoiles', async (page) => {
+  await ouvrir(page, 'alouette');
+  await page.click('[data-mode=tempo]');
+  await attendre(600);
+  assert.ok(await page.isVisible('.depart'));
+  await enfoncer(page, 60);
+  await attendre(400);
+  assert.ok(await page.isVisible('.decompte'));
+  await page.waitForSelector('.resultat', { timeout: 25000 });
+  assert.ok(await page.isVisible('[data-a=ralentir]'));
+  await page.click('[data-a=revoir]');
+  assert.ok(await page.isVisible('.mesures'));
+});
+
+essai('outils : boucle, mains, vitesse, affichage', async (page) => {
+  await ouvrir(page, 'joie-deux');
+  await page.click('[data-mains=G]');
+  await page.click('[data-a=boucle]');
+  await page.click('[data-mesure="2"]');
+  await page.click('[data-mesure="4"]');
+  assert.equal(await page.locator('[data-mesure][aria-pressed=true]').count(), 3);
+  await page.locator('input[type=range]').fill('50');
+  assert.match(await page.textContent('[data-v]'), /50/);
+  await page.click('[data-a=vue]');
+  await page.click('[data-a=accompagnement]');
+  await attendre(300);
+});
+
+const xml = `<?xml version="1.0"?><score-partwise version="4.0"><work><work-title>Petit air</work-title></work>
+<part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1"><measure number="1">
+<attributes><divisions>2</divisions><key><fifths>1</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>
+<direction><sound tempo="90"/></direction><harmony><root><root-step>A</root-step></root><kind>minor</kind></harmony>
+<note><pitch><step>F</step><alter>1</alter><octave>4</octave></pitch><duration>4</duration><staff>1</staff></note>
+<note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><tie type="start"/><staff>1</staff></note>
+<backup><duration>8</duration></backup><note><pitch><step>G</step><octave>2</octave></pitch><duration>8</duration><staff>2</staff></note>
+<note><chord/><pitch><step>B</step><octave>2</octave></pitch><duration>8</duration><staff>2</staff></note></measure>
+<measure number="2"><note><pitch><step>G</step><octave>4</octave></pitch><duration>8</duration><tie type="stop"/><staff>1</staff></note></measure></part></score-partwise>`;
+function zip(fichiers) {
+  const locaux = [];
+  const central = [];
+  let pos = 0;
+  for (const [nom, texte] of fichiers) {
+    const n = Buffer.from(nom);
+    const d = deflateRawSync(Buffer.from(texte));
+    const l = Buffer.alloc(30); l.writeUInt32LE(0x04034b50, 0); l.writeUInt16LE(8, 8); l.writeUInt32LE(d.length, 18); l.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(8, 10); c.writeUInt32LE(d.length, 20); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(pos, 42);
+    locaux.push(l, n, d); central.push(c, n); pos += 30 + n.length + d.length;
+  }
+  const c = Buffer.concat(central);
+  const f = Buffer.alloc(22); f.writeUInt32LE(0x06054b50, 0); f.writeUInt16LE(fichiers.length, 10); f.writeUInt32LE(c.length, 12); f.writeUInt32LE(pos, 16);
+  return Buffer.concat([...locaux, c, f]);
+}
+const importes = (page) => page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('piano-man', 1); r.onsuccess = () => { const q = r.result.transaction('morceaux').objectStore('morceaux').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; }));
+
+essai('import : MIDI, MusicXML, MXL, fichier invalide, retrait', async (page) => {
+  await page.click('nav [data-a=morceaux]');
+  const joie = MORCEAUX['joie-deux'];
+  const midi = ecrireMidi(['D', 'G'].map((m, i) => ({ nom: m, canal: i, notes: joie.notes.filter((n) => n.main === m) })), { bpm: 84 });
+  await page.setInputFiles('input[type=file]', { name: 'Ma chanson.mid', mimeType: 'audio/midi', buffer: Buffer.from(midi) });
+  assert.equal(await page.inputValue('[name=titre]'), 'Ma chanson');
+  await page.click('.principal');
+  await page.waitForSelector('text=Ma chanson');
+  await page.click('button:has-text("Ma chanson")');
+  await attendre(500);
+  await page.click('[data-a=retour]');
+  await page.setInputFiles('input[type=file]', { name: 'a.musicxml', mimeType: '', buffer: Buffer.from(xml) });
+  await page.click('.principal');
+  await page.waitForSelector('text=Petit air');
+  const m = (await importes(page)).find((x) => x.titre === 'Petit air');
+  assert.deepEqual(m.notes.map((n) => [n.midi, n.main, n.debut, n.duree]), [[43, 'G', 0, 4], [47, 'G', 0, 4], [66, 'D', 0, 2], [67, 'D', 2, 6]]);
+  assert.deepEqual([m.quintes, m.tempos[0].bpm, m.symboles[0].symbole], [1, 90, 'Am']);
+  const mxl = zip([['META-INF/container.xml', '<container><rootfiles><rootfile full-path="p.xml"/></rootfiles></container>'], ['p.xml', xml.replace('Petit air', 'Air compressé')]]);
+  await page.setInputFiles('input[type=file]', { name: 'b.mxl', mimeType: '', buffer: mxl });
+  await page.click('.principal');
+  await page.waitForSelector('text=Air compressé');
+  await page.setInputFiles('input[type=file]', { name: 'c.mid', mimeType: '', buffer: Buffer.from('MThdnimporte') });
+  await page.waitForSelector('text=Importation impossible');
+  await page.locator('.oter').first().click();
+  await page.locator('.oter').first().click();
+  await attendre(300);
+  assert.equal((await importes(page)).length, 2);
+});
+
+essai('sauvegarde et restauration', async (page) => {
+  await page.click('[data-a=reglages]');
+  const [t] = await Promise.all([page.waitForEvent('download'), page.click('[data-a=exporter]')]);
+  const fichier = await t.path();
+  const copie = JSON.parse(fs.readFileSync(fichier, 'utf8'));
+  assert.equal(copie.etat.profils[0].lecons.l01, 3);
+  copie.etat.profils[0].nom = 'Restauré';
+  await page.setInputFiles('input[type=file]', { name: 's.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
+  await page.waitForSelector('text=pas une sauvegarde');
+  await page.setInputFiles('input[type=file]', { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(copie)) });
+  await page.waitForSelector('text=Restauré');
+}, { profil: { lecons: { l01: 3 } } });
+
+essai('suppression d’un joueur : appui bref sans effet, appui de deux secondes', async (page) => {
+  await page.click('[data-a=reglages]');
+  await page.click('.danger');
+  await attendre(200);
+  assert.equal((await etat(page)).profils.length, 1);
+  const b = await page.locator('.danger').boundingBox();
+  await page.mouse.move(b.x + 20, b.y + 20);
+  await page.mouse.down();
+  await attendre(2200);
+  await page.mouse.up();
+  assert.equal((await etat(page)).profils.length, 0);
+});
+
+essai('hors ligne après la première visite', async (page, contexte) => {
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await contexte.setOffline(true);
+  await page.reload();
+  await page.click('[data-a=choisir]');
+  await page.waitForSelector('[data-a=ouvrir], .entete');
+}, { adresse: '?horsligne' });
+
+for (const [nom, viewport] of [['portrait', { width: 800, height: 1232 }], ['petite tablette', { width: 960, height: 552 }]]) {
+  essai(`${nom} : rien ne déborde, cibles assez grandes`, async (page) => {
+    const verifier = async (ou) => {
+      const r = await page.evaluate(() => ({
+        deborde: document.documentElement.scrollWidth > innerWidth,
+        petites: [...document.querySelectorAll('button, select, label.simple')].filter((b) => { const x = b.getBoundingClientRect(); return x.width && (x.width < 56 || x.height < 56); }).map((b) => b.outerHTML.slice(0, 80)),
+        coupes: [...document.querySelectorAll('.barre > *, .outils > *, .rang > *, .entete > *')].filter((b) => { const x = b.getBoundingClientRect(); return x.width && (x.right > innerWidth + 1 || x.left < -1); }).length,
+      }));
+      assert.deepEqual(r, { deborde: false, petites: [], coupes: 0 }, ou);
+    };
+    await verifier('accueil');
+    await ouvrir(page, 'menuet');
+    await verifier('jeu');
+    const h = await page.locator('canvas').boundingBox();
+    assert.ok(h.height > viewport.height * 0.5, `musique trop petite : ${h.height}`);
+    await page.click('[data-a=retour]');
+    await verifier('morceaux');
+    await page.click('[data-a=reglages]');
+    await verifier('réglages');
+    await page.click('[data-a=accueil]');
+    await page.click('.tuile[data-i="6"]');
+    await attendre(300);
+    await verifier('image');
+    const bouton = await page.locator('.gros').boundingBox();
+    assert.ok(bouton.y + bouton.height <= viewport.height, 'bouton hors de l’écran');
+  }, { viewport });
+}
+
+// Trois essais à la fois ; « npm run test:navigateur -- import » n'en lance qu'une partie.
+const filtre = process.argv[2] ?? '';
+const choisis = file.filter(([nom]) => nom.includes(filtre));
+await Promise.all([0, 1, 2].map(async () => { while (choisis.length) await lancer(...choisis.shift()); }));
+await nav.close();
+serveur.close();
+console.log(echecs ? `${echecs} essai(s) raté(s)` : 'Tous les essais passent');
+process.exit(echecs ? 1 : 0);

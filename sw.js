@@ -1,0 +1,21 @@
+// Fonctionnement hors ligne. Changer VERSION à chaque publication.
+const VERSION = 'piano-man-1';
+const FICHIERS = [
+  './', 'index.html', 'styles.css', 'test-midi.html', 'manifest.webmanifest',
+  'fonts/baloo2.woff2', 'fonts/bravura.woff2', 'icons/icone.svg', 'icons/icone-192.png', 'icons/icone-512.png',
+  ...['app', 'dessins', 'disposition', 'fichier-midi', 'lecons', 'lecteur', 'midi', 'moteur', 'musicxml', 'musique',
+    'partition-texte', 'scene', 'son', 'stockage'].map((n) => `src/${n}.js`),
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FICHIERS.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys()
+    .then((cles) => Promise.all(cles.filter((c) => c.startsWith('piano-man-') && c !== VERSION).map((c) => caches.delete(c))))
+    .then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith(caches.open(VERSION).then((c) => c.match(e.request, { ignoreSearch: true })).then((r) => r ?? fetch(e.request)));
+});

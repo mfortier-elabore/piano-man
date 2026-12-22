@@ -1,0 +1,55 @@
+# Piano-man
+
+Application web pour apprendre le piano avec un vrai piano MIDI branché à une tablette. Elle écoute l'étudiant par l'entrée MIDI et l'accompagne par la sortie MIDI. Sans compte, sans serveur, utilisable hors ligne.
+
+## Essayer
+
+Il faut Chrome (Android, Windows, macOS ou Linux) et une page en HTTPS, ou `localhost`.
+
+```
+npm start            # puis http://localhost:8080
+```
+
+- `?essai` ajoute un clavier tactile, pour naviguer sans piano.
+- `test-midi.html` vérifie la connexion, le délai et la sortie MIDI.
+
+## Tester
+
+```
+npm install
+npm test                   # moteur, musique, import MIDI
+npm run test:navigateur    # parcours complets dans Chrome, avec un faux piano
+npm run test:navigateur -- import   # une partie seulement
+```
+
+La variable `CHROME` donne le chemin de Chrome s'il n'est pas à `/usr/bin/google-chrome`.
+
+## Organisation
+
+| Fichier | Rôle |
+|---|---|
+| `src/moteur.js` | Suit le jeu de l'étudiant et décide de l'accompagnement. Sans écran ni MIDI. |
+| `src/midi.js`, `src/son.js` | Piano (entrée et sortie), son de la tablette |
+| `src/scene.js`, `src/disposition.js` | Notes qui tombent et partition |
+| `src/lecteur.js`, `src/app.js`, `src/dessins.js` | Écrans, navigation, dessins |
+| `src/lecons.js`, `src/partition-texte.js` | Parcours et petit langage pour écrire les morceaux |
+| `src/fichier-midi.js`, `src/musicxml.js` | Import |
+| `src/stockage.js` | Profils, progression, sauvegarde |
+
+## Ajouter un morceau
+
+Dans `src/lecons.js`, avec `ecrire({ … })`. `C4:.5` est une croche, `R` un silence, `^3` un doigté, `|` une barre de mesure. Une mesure au mauvais nombre de temps lève une erreur.
+
+## Publier
+
+Changer `VERSION` dans `sw.js` à chaque publication. Sinon, les tablettes gardent l'ancienne version.
+
+## Limites connues
+
+- Safari ne gère pas Web MIDI : pas d'iPad ni d'iPhone.
+- Les reprises des fichiers MusicXML ne sont pas dépliées.
+- Les triolets des fichiers importés sont joués correctement, mais écrits de façon approximative.
+
+## Musique et polices
+
+Mélodies du domaine public, arrangements écrits pour l'application. Polices Baloo 2 et Bravura sous licence SIL OFL (voir `fonts/`).
