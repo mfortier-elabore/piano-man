@@ -10,8 +10,8 @@ import { CHANSONS, GROUPES_CHANT, chansonMaison, melodieChantable } from './chan
 import { couperParoles, lireParoles } from './paroles.js';
 import { AirVoix } from './air-voix.js';
 import { LecteurChant } from './chant.js';
-import { assembler, lireMidi, proposerRoles } from './fichier-midi.js';
-import { lireMusicXML, ouvrirMxl } from './musicxml.js';
+import { proposerRoles } from './fichier-midi.js';
+import { MAX_FICHIERS, TYPES, lireFichier, preparer, ranger, signature } from './importation.js';
 import { IMAGES, PAS, composerLecon, etapesMaison, proposer } from './lecon-maison.js';
 import { nomNote } from './musique.js';
 import { doublons, ecrireCode, synchro } from './synchro.js';
@@ -86,7 +86,15 @@ function ecranProfils() {
   });
 }
 // Un joueur ajouté sur un autre appareil apparaît tout seul.
-synchro.addEventListener('recu', () => { if (racine.querySelector('.profils')) ecranProfils(); });
+synchro.addEventListener('recu', async () => {
+  if (racine.querySelector('.profils')) ecranProfils();
+  else if (racine.querySelector('[data-famille]') && !racine.querySelector('[data-sur]')) {
+    const y = racine.querySelector('.page').scrollTop || window.scrollY;
+    await ecranMorceaux();
+    window.scrollTo(0, y);
+    racine.querySelector('.page').scrollTop = y;
+  }
+});
 
 function ecranNouveauProfil() {
   const premier = !stock.lire().profils.length;
@@ -408,20 +416,22 @@ async function ecranMorceaux(message = '') {
   const maison = ajoutes.filter((m) => m.maison);
   const importes = ajoutes.filter((m) => !m.maison);
   const tous = [...REPERTOIRE, ...ajoutes];
-  const tuile = (m, retirer) => `<div class="cadre"${m.niveau ? ` data-niveau="${m.niveau}"` : ''}><button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span>
-      ${m.auteur || m.histoire ? `<small>${esc(m.auteur ?? m.histoire)}</small>` : ''}${m.niveau ? `<i class="niveau" role="img" aria-label="${NIVEAUX[m.niveau - 1]}">${'<u></u>'.repeat(m.niveau)}</i>` : ''}${etoiles(profil.morceaux[m.id] ?? 0)}</button>
-      ${retirer ? `<button class="oter" data-a="oublier" data-id="${esc(m.id)}">Retirer</button>` : ''}</div>`;
+  const dossiers = ranger(importes);
+  const tuile = (m, bouton) => `<div class="cadre"${m.niveau ? ` data-niveau="${m.niveau}"` : ''}><button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span>
+      ${m.auteur || m.histoire || m.par ? `<small>${esc(m.auteur ?? m.histoire ?? `Ajouté par ${m.par}`)}</small>` : ''}${m.horsPartage && synchro.active ? '<small>Sur cet appareil seulement</small>' : ''}${m.niveau ? `<i class="niveau" role="img" aria-label="${NIVEAUX[m.niveau - 1]}">${'<u></u>'.repeat(m.niveau)}</i>` : ''}${etoiles(profil.morceaux[m.id] ?? 0)}</button>
+      ${bouton ? `<button class="oter" data-a="${bouton}" data-id="${esc(m.id)}">${bouton === 'oublier' ? 'Retirer' : 'Modifier'}</button>` : ''}</div>`;
   const signal = ecran(`${entete('morceaux')}<main class="page">
     ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}
     <section class="unite vert"><h2>Leçons maison</h2><div class="tuiles">
       <button class="tuile" data-a="creer"><b>🎙️</b><span>Créer une leçon</span><small>Joue un air pour les autres</small></button>
-      ${maison.map((m) => tuile(m, true)).join('')}</div></section>
+      ${maison.map((m) => tuile(m, 'oublier')).join('')}</div></section>
+    ${dossiers.map(([d, liste]) => `<section class="unite bleu" data-famille><h2>${esc(d || 'Morceaux de la famille')}</h2>
+      ${d ? '' : `<p>${synchro.active ? 'Ce que tu importes arrive sur tous les appareils de la famille.' : 'Ce que tu importes sert à tous les joueurs de cet appareil. Pour l’avoir sur les autres appareils, branche le code familial dans les réglages.'}</p>`}
+      <div class="tuiles">${d ? '' : `<label class="tuile ajouter"><b>${ICONES.plus}</b><span>Importer</span><small>MIDI ou MusicXML, un ou plusieurs</small>
+        <input type="file" multiple accept="${TYPES}"></label>`}
+      ${liste.map((m) => tuile(m, 'modifier')).join('')}</div></section>`).join('')}
     <div class="choix filtre" role="group" aria-label="Niveau">${['Tous', ...NIVEAUX].map((n, i) => `<button data-a="niveau" data-n="${i}" aria-pressed="${i === niveauChoisi}">${n}${i ? `<i class="niveau">${'<u></u>'.repeat(i)}</i>` : ''}</button>`).join('')}</div>
     ${GROUPES.map((g) => `<section class="unite ${g.couleur}"><h2>${g.titre}</h2><div class="tuiles">${REPERTOIRE.filter((m) => m.groupe === g.cle).map((m) => tuile(m)).join('')}</div></section>`).join('')}
-    <section class="unite bleu"><h2>Mes morceaux</h2><div class="tuiles">
-      <label class="tuile ajouter"><b>${ICONES.plus}</b><span>Importer</span><small>MIDI ou MusicXML</small>
-        <input type="file" accept=".mid,.midi,.musicxml,.xml,.mxl,audio/midi"></label>
-      ${importes.map((m) => tuile(m, true)).join('')}</div></section>
   </main>`, {
     ...navigation,
     niveau: (b) => {
@@ -431,6 +441,7 @@ async function ecranMorceaux(message = '') {
     },
     creer: () => ouvrirStudio(null, null, ecranMorceaux),
     morceau: (b) => { const m = tous.find((x) => x.id === b.dataset.id); if (m.maison) lancerMaison(m); else jouerMorceau(m); },
+    modifier: (b) => ecranFiche(importes.find((m) => m.id === b.dataset.id), importes),
     oublier: async (b) => {
       if (b.dataset.sur) { await stock.oublierMorceau(b.dataset.id); ecranMorceaux(); } else { b.dataset.sur = '1'; b.textContent = 'Retirer pour de bon ?'; }
     },
@@ -440,7 +451,7 @@ async function ecranMorceaux(message = '') {
   }
   filtrer();
   surveillerEntete(signal, 'morceaux');
-  racine.querySelector('input[type=file]').addEventListener('change', (e) => importer(e.target.files[0]), { signal });
+  racine.querySelector('input[type=file]').addEventListener('change', (e) => importer(e.target.files), { signal });
 }
 
 /* ---------- Chanter ---------- */
@@ -664,42 +675,97 @@ function lancerMaison(m, n = 0) {
   return undefined;
 }
 
-async function importer(fichier) {
-  if (!fichier) return;
-  try {
-    if (fichier.size > 8e6) throw new Error('Ce fichier est trop gros');
-    const tampon = await fichier.arrayBuffer();
-    const tete = new Uint8Array(tampon, 0, Math.min(4, tampon.byteLength));
-    const lu = tete[0] === 0x4d && tete[1] === 0x54 ? lireMidi(tampon)
-      : tete[0] === 0x50 && tete[1] === 0x4b ? lireMusicXML(await ouvrirMxl(tampon))
-        : lireMusicXML(new TextDecoder().decode(tampon));
-    ecranRoles(lu, lu.titre || fichier.name.replace(/\.[^.]+$/, ''));
-  } catch (erreur) {
-    ecranMorceaux(`Importation impossible. ${erreur.message}.`);
+async function importer(fichiers) {
+  if (!fichiers.length) return;
+  const lus = [];
+  const rates = [];
+  for (const f of [...fichiers].slice(0, MAX_FICHIERS)) {
+    try { lus.push(await lireFichier(f)); } catch (erreur) { rates.push(`${f.name} : ${erreur.message}.`); }
   }
+  if (fichiers.length > MAX_FICHIERS) rates.push(`${MAX_FICHIERS} fichiers à la fois au maximum : le reste n’est pas lu.`);
+  if (lus.length) ecranImport(lus, rates, await stock.morceauxImportes().catch(() => []));
+  else ecranMorceaux(`Importation impossible. ${rates.join(' ')}`);
 }
 
 const ROLES = [['D', 'Main droite'], ['G', 'Main gauche'], ['DG', 'Les deux mains'], ['A', 'Accompagnement'], ['X', 'Ne pas jouer']];
+const LIEU = () => (synchro.active ? 'pour tous les joueurs, sur tous les appareils de la famille' : 'pour tous les joueurs de cet appareil');
 
-function ecranRoles(lu, titre) {
-  const roles = proposerRoles(lu.pistes);
+const champDossier = (ajoutes, valeur = '') => `<label>Dossier <input name="dossier" maxlength="40" list="dossiers" value="${esc(valeur)}" placeholder="Facultatif : Films, Papa…"></label>
+    <datalist id="dossiers">${ranger(ajoutes).filter(([d]) => d).map(([d]) => `<option value="${esc(d)}">`).join('')}</datalist>`;
+
+/** lus : [{ lu, titre }]. Un seul formulaire pour un fichier ou pour cinquante. */
+function ecranImport(lus, rates, ajoutes) {
+  const seul = lus.length === 1;
+  const connus = new Map(ajoutes.filter((m) => m.source).map((m) => [m.source, m.titre]));
   const signal = ecran(`<main class="page centre"><form class="fiche large">
-    <h1>Qui joue quoi ?</h1>
-    <label>Titre <input name="titre" maxlength="60" value="${esc(titre)}" required></label>
-    ${lu.pistes.map((p, i) => `<label class="piste"><span>${esc(p.nom)}<small>${p.notes.length} notes${p.percussion ? ', percussions' : ''}</small></span>
-      <select name="r${i}">${ROLES.map(([v, n]) => `<option value="${v}" ${roles[i] === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join('')}
+    <h1>${seul ? 'Qui joue quoi ?' : `${lus.length} morceaux à ajouter`}</h1>
+    ${rates.length ? `<p class="alerte">${rates.map(esc).join('<br>')}</p>` : ''}
+    ${lus.map(({ lu, titre }, k) => {
+    const roles = proposerRoles(lu.pistes);
+    const deja = connus.get(signature(lu));
+    const pistes = lu.pistes.map((p, i) => `<label class="piste"><span>${esc(p.nom)}<small>${p.notes.length} notes${p.percussion ? ', percussions' : ''}</small></span>
+      <select name="r${k}-${i}">${ROLES.map(([v, n]) => `<option value="${v}" ${roles[i] === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join('');
+    return `<div class="ajout">
+      <label>${seul ? 'Titre' : `<input type="checkbox" name="ok" value="${k}" aria-label="Ajouter ${esc(titre)}" ${deja ? '' : 'checked'}>`} <input name="titre" maxlength="60" value="${esc(titre)}" aria-label="Titre" required></label>
+      ${deja ? `<small>Déjà importé : « ${esc(deja)} ».</small>` : ''}
+      ${seul ? pistes : `<details><summary>Qui joue quoi ?</summary>${pistes}</details>`}</div>`;
+  }).join('')}
+    ${champDossier(ajoutes)}
+    <p>Ajouté ${LIEU()}.</p>
     <p class="alerte" role="alert"></p>
     <div class="rang"><button type="button" class="simple" data-a="annuler">Annuler</button><button class="principal">Ajouter</button></div>
   </form></main>`, { annuler: () => ecranMorceaux() });
   racine.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const alerte = racine.querySelector('form [role=alert]');
+    const bouton = racine.querySelector('.principal');
     const f = new FormData(e.target);
-    try {
-      const m = assembler(lu, lu.pistes.map((_, i) => f.get(`r${i}`)), f.get('titre').trim());
-      m.id = `imp-${crypto.randomUUID()}`;
-      await stock.garderMorceau(m);
-      ecranMorceaux();
-    } catch (erreur) { racine.querySelector('.alerte').textContent = `${erreur.message}.`; }
+    const titres = f.getAll('titre');
+    const voulus = seul ? [0] : f.getAll('ok').map(Number);
+    if (!voulus.length) { alerte.textContent = 'Coche au moins un morceau.'; return; }
+    // Tout est préparé avant de garder quoi que ce soit : une erreur ne laisse pas la moitié des morceaux.
+    const prets = [];
+    for (const k of voulus) {
+      const { lu, titre } = lus[k];
+      try {
+        prets.push(preparer(lu, lu.pistes.map((_, i) => f.get(`r${k}-${i}`)), { titre: titres[k].trim() || titre, dossier: f.get('dossier').trim(), par: profil.nom }));
+      } catch (erreur) { alerte.textContent = `${seul ? '' : `${titre} : `}${erreur.message}.`; return; }
+    }
+    bouton.disabled = true;
+    try { for (const m of prets) await stock.garderMorceau(m); } catch {
+      alerte.textContent = 'Cet appareil refuse d’enregistrer : sa mémoire est peut-être pleine.';
+      bouton.disabled = false;
+      return;
+    }
+    const gros = prets.filter((m) => m.horsPartage).map((m) => `« ${m.titre} »`);
+    ecranMorceaux(gros.length && synchro.active ? `Trop gros pour être partagé : ${gros.join(', ')}. Il reste sur cet appareil. Pour le partager, importe-le de nouveau en mettant quelques pistes à « Ne pas jouer ».` : '');
+  }, { signal });
+}
+
+/** Titre, dossier et image d'un morceau importé, ou son retrait. */
+function ecranFiche(m, ajoutes) {
+  let icone = m.icone ?? '';
+  const signal = ecran(`<main class="page centre"><form class="fiche large">
+    <h1>Modifier le morceau</h1>
+    <label>Titre <input name="titre" maxlength="60" value="${esc(m.titre)}" required></label>
+    ${champDossier(ajoutes, m.dossier ?? '')}
+    <div class="avatars images" role="group" aria-label="Image">${['🎵', ...IMAGES].map((i) => `<button type="button" data-a="image" data-v="${i}" aria-label="Image ${i}" aria-pressed="${i === (icone || '🎵')}">${i}</button>`).join('')}</div>
+    <p>Le changement vaut ${LIEU()}.</p>
+    <div class="rang"><button type="button" class="danger" data-a="retirer">Retirer</button><button type="button" class="simple" data-a="annuler">Annuler</button><button class="principal">Garder</button></div>
+  </form></main>`, {
+    annuler: () => ecranMorceaux(),
+    image: (b) => { icone = b.dataset.v; racine.querySelectorAll('[data-a=image]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); },
+    retirer: async (b) => {
+      if (b.dataset.sur) { await stock.oublierMorceau(m.id); ecranMorceaux(); } else { b.dataset.sur = '1'; b.textContent = 'Retirer pour tous ?'; }
+    },
+  });
+  racine.querySelector('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const actuel = await stock.element('morceau', m.id);
+    if (!actuel) { ecranMorceaux('Ce morceau a été retiré sur un autre appareil.'); return; }
+    await stock.garderMorceau({ ...actuel, titre: f.get('titre').trim() || m.titre, dossier: f.get('dossier').trim(), icone: icone || undefined, date: Date.now() });
+    ecranMorceaux();
   }, { signal });
 }
 

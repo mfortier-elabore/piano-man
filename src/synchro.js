@@ -13,7 +13,7 @@ const BASE = `projects/${PROJET}/databases/(default)/documents`;
 const FIRESTORE = 'https://firestore.googleapis.com/v1/';
 const RANGEMENT = 'piano-man:synchro';
 const PAGE = 30;
-const TAILLE_MAX = 850000;
+export const TAILLE_MAX = 850000;
 const RECOUVREMENT_MS = 60000; // deux écritures presque simultanées peuvent apparaître dans le désordre
 
 /* ---------- Fusion (sans réseau) ---------- */

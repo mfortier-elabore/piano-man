@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const CODE = process.env.CODE;
+import { ecrireMidi } from './ecrire-midi.js';
+
 const racine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const serveur = http.createServer((q, r) => {
@@ -134,6 +136,36 @@ try {
   await A.dans("(_, s) => { s.etat.jetons.expire = 0; return s.echanger(); }");
   assert.ok(await A.dans('(_, s) => s.etat.jetons.expire > Date.now()'));
   fait('connexion renouvelée');
+
+  // Un fichier importé sur un appareil s'affiche chez l'autre, déjà ouvert sur les morceaux ; le titre changé là-bas revient.
+  for (const x of [A, B]) {
+    await x.page.reload();
+    await reglages(x, 'Léa');
+    await x.page.click('[data-a=accueil]');
+    await x.page.click('nav [data-a=morceaux]');
+  }
+  const notes = Array.from({ length: 16 }, (_, i) => ({ midi: 60 + (i % 8), debut: i, duree: 1 }));
+  await A.page.setInputFiles('input[type=file]', { name: 'Air du salon.mid', mimeType: '', buffer: Buffer.from(ecrireMidi([{ nom: 'Piano', canal: 0, notes }])) });
+  await A.page.click('.principal');
+  await A.page.waitForSelector('.tuile:has-text("Air du salon")');
+  await A.echanger();
+  await B.echanger();
+  await B.page.waitForSelector('.tuile:has-text("Air du salon"):has-text("Ajouté par Léa")');
+  await B.page.click('.cadre:has-text("Air du salon") [data-a=modifier]');
+  await B.page.fill('[name=titre]', 'Air de la cuisine');
+  await B.page.click('.principal');
+  await B.page.waitForSelector('.tuile:has-text("Air de la cuisine")');
+  await B.echanger();
+  await A.echanger();
+  await A.page.waitForSelector('.tuile:has-text("Air de la cuisine")');
+  await A.page.click('.cadre:has-text("Air de la cuisine") [data-a=modifier]');
+  await A.page.click('[data-a=retirer]');
+  await A.page.click('[data-a=retirer]');
+  await A.page.waitForSelector('.tuile:has-text("Air de la cuisine")', { state: 'detached' });
+  await A.echanger();
+  await B.echanger();
+  await B.page.waitForSelector('.tuile:has-text("Air de la cuisine")', { state: 'detached' });
+  fait('fichier importé : visible, modifiable et retirable sur les deux appareils');
 
   const C = await appareil('C', null);
   await C.page.click('[data-a=famille]');

@@ -404,10 +404,40 @@ essai('import : MIDI, MusicXML, MXL, fichier invalide, retrait', async (page) =>
   await page.waitForSelector('text=Air compressé');
   await page.setInputFiles('input[type=file]', { name: 'c.mid', mimeType: '', buffer: Buffer.from('MThdnimporte') });
   await page.waitForSelector('text=Importation impossible');
-  await page.locator('.oter').first().click();
-  await page.locator('.oter').first().click();
-  await attendre(300);
+  await page.locator('[data-a=modifier]').first().click();
+  await page.click('[data-a=retirer]');
+  await page.click('text=Retirer pour tous');
+  await page.waitForSelector('nav [data-a=morceaux]');
   assert.equal((await importes(page)).length, 2);
+});
+
+essai('import de plusieurs fichiers : dossier, doublon, fichier illisible, puis titre et image changés', async (page) => {
+  const fichier = (nom, id) => ({ name: nom, mimeType: '', buffer: Buffer.from(ecrireMidi(['D', 'G'].map((m, i) => ({ nom: m, canal: i, notes: MORCEAUX[id].notes.filter((n) => n.main === m) })))) });
+  await page.click('nav [data-a=morceaux]');
+  await page.setInputFiles('input[type=file]', [fichier('Un_air.mid', 'joie-deux'), fichier('Deux.mid', 'menuet'), { name: 'photo.mid', mimeType: '', buffer: Buffer.from('MThdnimporte') }]);
+  await page.waitForSelector('text=2 morceaux à ajouter');
+  await page.waitForSelector('text=photo.mid');
+  await page.locator('summary').first().click();
+  await page.screenshot({ path: '/tmp/import-plusieurs.png', fullPage: true });
+  await page.fill('[name=dossier]', 'Films');
+  await page.click('.principal');
+  await page.waitForSelector('h2:has-text("Films")');
+  await page.waitForSelector('text=Ajouté par Test');
+  await page.screenshot({ path: '/tmp/import-liste.png' });
+  assert.deepEqual((await importes(page)).map((m) => [m.titre, m.dossier, m.par]).sort(), [['Deux', 'Films', 'Test'], ['Un air', 'Films', 'Test']]);
+  await page.setInputFiles('input[type=file]', [fichier('Encore.mid', 'menuet'), fichier('Trois.mid', 'joie')]);
+  await page.waitForSelector('text=Déjà importé');
+  await page.click('.principal');
+  await page.waitForSelector('button:has-text("Trois")');
+  assert.equal((await importes(page)).length, 3, 'le doublon n’est pas coché');
+  await page.click('.cadre:has-text("Deux") [data-a=modifier]');
+  await page.fill('[name=titre]', 'Menuet de papa');
+  await page.click('[data-v="🐉"]');
+  await page.screenshot({ path: '/tmp/import-fiche.png' });
+  await page.click('.principal');
+  await page.waitForSelector('.tuile:has-text("Menuet de papa"):has-text("🐉")');
+  await page.click('.tuile:has-text("Menuet de papa")');
+  await page.waitForSelector('canvas');
 });
 
 essai('mise à jour : les morceaux importés avec une ancienne version restent', async (page) => {
