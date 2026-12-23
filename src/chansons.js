@@ -19,6 +19,10 @@ const MALBROUGH = `Mal-brough s’en va--t\u2011en guer-re, / Mi-ron-ton, ton, t
 const FALALA = 'Fa la la la la, la la la la!';
 const MACDONALD = 'Old Mac-Don-ald had a farm, / E--I--E--I--O.';
 
+const JACQUES = `Pau-vre Jac-_-ques, quand j’é-tais près de toi, / Je ne sen-tais pas ma mi-sè-re ; / Mais à pré-sent _ que tu vis _ loin de moi, /
+  Je man-que de tout sur la ter-_-re, / Je man-que de tout _ sur la ter-_-re.`;
+const BOURBON = 'Au duc que de Bour-bon.';
+
 const PAROLES = {
   clair: 'Au clair de la lu-ne, mon a-mi Pier-rot, / Prê-te--moi ta plu-me pour é-crire un mot.',
   jacques: `Frè-re Jac-ques, Frè-re Jac-ques, / Dor-mez--vous ? Dor-mez--vous ? /
@@ -72,6 +76,17 @@ const PAROLES = {
     Nous i-rons sur l’eau, / Nous y prom’, pro-me-ner, / Nous i-rons jou-er dans l’î-_-le.`,
   moine: `${MOINE} / ${MOINE} / ${CAPUCHON} / ${CAPUCHON} / Dan-se, mon moi-ne, dan-se ! / Tu n’en-tends pas la dan-se, / T’en-tends pas mon mou-lin, lon la, / Tu n’en-tends pas mon mou-lin mar-cher.`,
   malbrough: `${MALBROUGH} / Ne sait quand re-vien-dra, / Ne sait quand re-vien-dra, / ${MALBROUGH}`,
+  'pauvre-jacques': `${JACQUES} / Quand tu ve-nais par-ta-ger _ mes tra-vaux, / Je trou-vais ma tâ-_-che lé-gè-re, /
+    T’en sou-vient--il ? _ tous les jours é-taient beaux. / Qui me ren-dra ce temps pros-pè-_-re ? / ${JACQUES}`,
+  // Le début du premier couplet, puis la fin du deuxième : le reste parle de boire et de courtiser.
+  'henri-quatre': `Vive Hen-ri qua-tre, / Vi-ve ce roi vail-lant ! / Que Dieu main-tien-ne / En paix ses des-cen-dants, /
+    Jus-qu’à c’qu’on pren-ne / La lu-n’a-vec les dents, / Jus-qu’à ce qu’on pren-ne / La lu-n’a-vec les dents.`,
+  'pleut-bergere': `Il pleut, il pleut, ber-gè-re, / Pres-se tes blancs mou-tons ; / Al-lons à ma chau-miè-re, / Ber-gè-re, vite, _ al-lons ! _ /
+    J’en-tends sur le feuil-la-ge / L’eau qui tombe à grand bruit. _ / Voi-ci, voi-ci l’o-ra-ge, / Voi-là l’é-clair qui luit.`,
+  'tour-garde': `La tour, prends gar-de, la tour, prends gar-de, / De te lais-ser a-bat-tre. / Nous n’a-vons gar-de, nous n’a-vons gar-de / De nous lais-ser a-bat-tre. /
+    J’i-rai me plain-dre, j’i-rai me plain-dre / ${BOURBON} / Va--t’en te plain-dre, va--t’en te plain-dre / ${BOURBON} /
+    Mon duc, mon prin-ce, mon duc, mon prin-ce, / Je viens me plaindre à vous. / Mon ca-pi-tai-ne, mon co-lo-nel-le, / Que me de-man-dez--vous ? /
+    Un de vos gar-des, un de vos gar-des, / Pour a-bat-tre la tour. / Al-lez, mon gar-de, al-lez, mon gar-de, / Pour a-bat-tre la tour.`,
   minuit: `Mi-nuit, chré-tiens, c’est l’heu-re so-len-nel-le / Où l’Hom-me Dieu des-cen-dit jus-qu’à nous, /
     Pour ef-fa-cer la tache o-ri-gi-nel-le / Et de son Père ar-rê-ter le cour-roux. / Le monde en-tier tres-sail-le d’es-pé-ran-ce / À cet-te nuit qui lui donne un Sau-veur. /
     Peuple, à ge-noux, at-tends ta dé-li-vran-ce ! / No-ël, _ No-ël, voi-ci le Ré-demp-_-teur, / No-ël, No-ël, voi-ci le Ré-demp-_-teur !`,
@@ -107,7 +122,7 @@ const PAROLES = {
 };
 
 const melodieDe = (notes) => (notes.some((n) => n.main === 'D') ? 'D' : 'G');
-const base = (m) => ({ id: m.id, titre: m.titre, icone: iconeMorceau(m), bpm: m.tempos[0].bpm, longueur: m.longueur, mesures: m.mesures });
+const base = (m) => ({ id: m.id, titre: m.titre, histoire: m.histoire, icone: iconeMorceau(m), bpm: m.tempos[0].bpm, longueur: m.longueur, mesures: m.mesures });
 const poser = (s, { midi, debut, duree }) => ({ ...s, midi, debut, duree });
 
 function chanson(id, groupe, langue) {
@@ -121,11 +136,12 @@ function chanson(id, groupe, langue) {
   return { ...base(m), groupe, langue, lignes: lignes.map((l) => l.map((s) => poser(s, voix[i++]))), accompagnement: m.notes.filter((n) => n.main !== main) };
 }
 
-export const GROUPES_CHANT = [['comptines', 'Comptines et chansons', 'vert'], ['ici', 'Chansons d’ici', 'bleu'], ['noel', 'Noël', 'corail'], ['ailleurs', 'Airs d’ailleurs', 'ambre']];
+export const GROUPES_CHANT = [['comptines', 'Comptines et chansons', 'vert'], ['ici', 'Chansons d’ici', 'bleu'], ['ancienne', 'Ancienne France', 'vert'], ['noel', 'Noël', 'corail'], ['ailleurs', 'Airs d’ailleurs', 'ambre']];
 const groupe = (cle, ids, langue) => ids.split(' ').map((id) => chanson(id, cle, langue));
 export const CHANSONS = [
   ...groupe('comptines', 'clair jacques avignon choux navire bergere tabac maman ane dagobert cadet coquelicot tartine guilleri dumollet lapalisse bois blonde'),
-  ...groupe('ici', 'fontaine aviron alouette canadienne bonvent saint-malo moine malbrough'),
+  ...groupe('ici', 'fontaine aviron alouette canadienne bonvent saint-malo moine'),
+  ...groupe('ancienne', 'pauvre-jacques henri-quatre pleut-bergere tour-garde malbrough'),
   ...groupe('noel', 'sapin divin-enfant anges bergere-noel minuit'),
   ...groupe('noel', 'nuit souhaits halls monde trois-rois wenceslas', 'En anglais'),
   ...groupe('ailleurs', 'auld'),
