@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GRILLES, STYLES, accompagner, lireAccord, nomsAccord, segments, voix } from '../src/grilles.js';
+import { INSTRUMENTS } from '../src/midi.js';
+import { EMOTIONS, GRILLES, STYLES, accompagner, lireAccord, nomsAccord, segments, voix } from '../src/grilles.js';
 import { MAX_PISTES, Seance } from '../src/seance.js';
 
 const grille = (id) => GRILLES.find((g) => g.id === id);
@@ -27,6 +28,7 @@ test('grilles : longueurs, styles connus, notes jouables', () => {
   for (const g of GRILLES) {
     assert.equal(segments(g).at(-1).fin, g.longueur, g.id);
     assert.ok(g.styles.length >= 4 && g.sures.length === 5, g.id);
+    assert.ok(EMOTIONS.some((e) => e.cle === g.emotion) && (g.instrument === undefined || INSTRUMENTS[g.instrument]) && g.tempo >= 40 && g.tempo <= 180, g.id);
     for (const cle of g.styles) {
       assert.ok(STYLES[cle], cle);
       const notes = accompagner(g, cle);
@@ -142,4 +144,15 @@ test('changer de tempo ne fait pas sauter la musique', () => {
   const avant = s.position(heure());
   s.changerTempo(60, heure());
   assert.ok(Math.abs(s.position(heure()) - avant) < 1e-9);
+});
+
+test('émotions : au moins deux grilles chacune, suites et identifiants uniques', () => {
+  assert.equal(new Set(GRILLES.map((g) => g.id)).size, GRILLES.length);
+  for (const e of EMOTIONS) assert.ok(GRILLES.filter((g) => g.emotion === e.cle).length >= 2, e.cle);
+  // Deux grilles ne sont jamais la même suite transposée dans le même rythme.
+  const forme = (g) => `${g.temps} ${segments(g).map((s) => `${(s.accord.racine - segments(g)[0].accord.racine + 12) % 12}:${s.accord.intervalles}`)}`;
+  const vues = new Map();
+  for (const g of GRILLES) { assert.ok(!vues.has(forme(g)), `${g.id} = ${vues.get(forme(g))}`); vues.set(forme(g), g.id); }
+  assert.deepEqual(nomsAccord(lireAccord('F#dim7')), ['fa♯', 'la', 'do', 'mi♭']);
+  assert.deepEqual(nomsAccord(lireAccord('Em7b5')), ['mi', 'sol', 'si♭', 'ré']);
 });

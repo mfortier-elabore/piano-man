@@ -26,6 +26,9 @@ export class Studio {
       envoyer: (...a) => this.envoyer(...a), signaler: (e) => this.evenement(e),
     });
     this.id = s?.id ?? crypto.randomUUID();
+    // Chaque grille propose son instrument ; un autre choix est retenu pour cette grille.
+    this.instrument = this.reglages.instrumentsGrilles?.[this.grille?.id] ?? this.grille?.instrument ?? this.reglages.instrument;
+    this.piano.choisirInstrument(VOIES.accompagnement, this.instrument);
     this.metronome = true;
     this.segments = this.grille ? segments(this.grille) : [];
     this.seance.pistes.forEach((p, i) => { if (p) this.piano.choisirInstrument(VOIES.piste(i), p.instrument ?? 0); });
@@ -49,7 +52,7 @@ export class Studio {
         ${grille ? `<div class="choix" role="group" aria-label="Style">${grille.styles.map((s) => `<button data-style="${s}">${STYLES[s].nom}</button>`).join('')}</div>`
     : `<div class="choix" role="group" aria-label="Temps par mesure"><button data-temps="4">4 temps</button><button data-temps="3">3 temps</button></div>`}
         <label class="vitesse"><span data-v></span><input type="range" min="40" max="180" step="2" value="${seance.bpm}" aria-label="Tempo, en battements par minute"></label>
-        ${grille ? `<label class="instrument"><select name="instrument" aria-label="Instrument de l’accompagnement">${this.choixInstrument(this.reglages.instrument)}</select></label>
+        ${grille ? `<label class="instrument"><select name="instrument" aria-label="Instrument de l’accompagnement">${this.choixInstrument(this.instrument)}</select></label>
           <div class="choix"><button data-a="accompagnement">${ICONES.accords}<span>Accords</span></button></div>`
     : `<div class="choix"><button data-a="metronome">${ICONES.metronome}<span>Métronome</span></button></div>`}
       </section>
@@ -199,8 +202,9 @@ export class Studio {
 
   changement(champ) {
     if (champ.name === 'instrument') {
-      this.reglages.instrument = Number(champ.value);
-      this.piano.choisirInstrument(VOIES.accompagnement, this.reglages.instrument);
+      this.instrument = Number(champ.value);
+      this.reglages.instrumentsGrilles = { ...this.reglages.instrumentsGrilles, [this.grille.id]: this.instrument };
+      this.piano.choisirInstrument(VOIES.accompagnement, this.instrument);
       this.garderReglages();
     } else if (champ.name === 'instrument-piste') {
       this.seance.pistes[this.ouverte].instrument = Number(champ.value);
@@ -328,7 +332,10 @@ export class Studio {
     this.ecouteurs.abort();
     this.seance.arreter();
     // Les dernières notes ont pu être envoyées un peu d'avance.
-    setTimeout(() => this.piano.toutCouper(), 120);
+    setTimeout(() => {
+      this.piano.toutCouper();
+      this.piano.choisirInstrument(VOIES.accompagnement, this.reglages.instrument);
+    }, 120);
     this.son.toutCouper();
     this.verrou?.release?.();
   }

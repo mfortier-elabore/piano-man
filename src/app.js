@@ -5,7 +5,7 @@ import { INSTRUMENTS, PianoMidi, VOIES } from './midi.js';
 import { Son } from './son.js';
 import { LecteurMorceau, touchDo } from './lecteur.js';
 import { Studio } from './studio.js';
-import { GRILLES } from './grilles.js';
+import { EMOTIONS, GRILLES } from './grilles.js';
 import { assembler, lireMidi, proposerRoles } from './fichier-midi.js';
 import { lireMusicXML, ouvrirMxl } from './musicxml.js';
 import * as stock from './stockage.js';
@@ -339,6 +339,8 @@ async function ecranMorceaux(message = '') {
 
 /* ---------- Improviser et enregistrer ---------- */
 
+let emotionChoisie = 'noel';
+
 async function ecranImproviser() {
   const gardees = await stock.seances(profil.id).catch(() => []);
   const grille = (id) => GRILLES.find((g) => g.id === id) ?? null;
@@ -351,12 +353,15 @@ async function ecranImproviser() {
       <button class="oter" data-a="oublier" data-id="${esc(s.id)}">Supprimer</button></div>`;
   };
   const signal = ecran(`${entete('improviser')}<main class="page">
-    <section class="unite vert"><h2>Improviser à Noël</h2><div class="tuiles">${GRILLES.filter((g) => g.groupe === 'noel').map(tuile).join('')}</div></section>
-    <section class="unite violet"><h2>Suites d’accords</h2><div class="tuiles">${GRILLES.filter((g) => !g.groupe).map(tuile).join('')}</div></section>
+    <div class="emotions" role="group" aria-label="Émotion">${EMOTIONS.map((e) => `<button class="${e.couleur}" data-a="emotion" data-e="${e.cle}"><b>${e.icone}</b><span>${e.titre}</span></button>`).join('')}
+      <button data-a="surprise"><b>🎲</b><span>Surprise</span></button></div>
+    <section class="unite" id="emotion"></section>
     <section class="unite corail"><h2>Mes enregistrements</h2><div class="tuiles">
       <button class="tuile" data-a="libre"><b>🎙️</b><span>Page blanche</span><small>Enregistrer sans accords</small></button>
       ${gardees.map(enregistrement).join('')}</div></section></main>`, {
     ...navigation,
+    emotion: (b) => { emotionChoisie = b.dataset.e; montrerEmotion(true); },
+    surprise: () => ouvrirStudio(GRILLES[Math.floor(Math.random() * GRILLES.length)]),
     grille: (b) => ouvrirStudio(grille(b.dataset.id)),
     libre: () => ouvrirStudio(null),
     seance: (b) => { const s = gardees.find((x) => x.id === b.dataset.id); ouvrirStudio(grille(s.grille), s); },
@@ -364,6 +369,15 @@ async function ecranImproviser() {
       if (b.dataset.sur) { await stock.oublierSeance(b.dataset.id); ecranImproviser(); } else { b.dataset.sur = '1'; b.textContent = 'Supprimer pour de bon ?'; }
     },
   });
+  function montrerEmotion(defiler = false) {
+    const e = EMOTIONS.find((x) => x.cle === emotionChoisie);
+    racine.querySelectorAll('[data-e]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.e === e.cle)));
+    const zone = racine.querySelector('#emotion');
+    zone.className = `unite ${e.couleur}`;
+    zone.innerHTML = `<h2>${e.titre}</h2><div class="tuiles">${GRILLES.filter((g) => g.emotion === e.cle).map(tuile).join('')}</div>`;
+    if (defiler) zone.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  montrerEmotion();
   surveillerEntete(signal, 'improviser');
 }
 

@@ -296,6 +296,35 @@ essai('improviser : la première note lance la grille, en cordes, sur le canal 1
   assert.equal((await seances(page)).length, 0, 'rien à garder sans prise');
 });
 
+essai('émotions : chaque grille arrive avec son instrument, un autre choix est retenu pour elle seule', async (page) => {
+  const programme = () => page.evaluate(() => fauxPiano.envois.filter((e) => e.d[0] === 0xca).at(-1)?.d[1]);
+  await page.click('[data-a=improviser]');
+  await page.click('[data-e=epique]');
+  assert.equal(await page.locator('[data-e=epique]').getAttribute('aria-pressed'), 'true');
+  await page.click('[data-id=bataille]');
+  assert.equal(await page.inputValue('[name=instrument]'), '2');
+  await enfoncer(page, 62);
+  await attendre(200);
+  assert.equal(await programme(), 49, 'cordes');
+  await page.selectOption('[name=instrument]', '6');
+  assert.equal(await programme(), 19, 'orgue');
+  await page.click('[data-a=retour]');
+  await attendre(300);
+  assert.equal(await programme(), 0, 'le reste de l’application garde son piano');
+  assert.equal(await page.locator('[data-e=epique]').getAttribute('aria-pressed'), 'true', 'retour à la même émotion');
+  await page.click('[data-id=bataille]');
+  assert.equal(await page.inputValue('[name=instrument]'), '6');
+  await page.click('[data-a=retour]');
+  await page.click('[data-e=suspense]');
+  await page.click('[data-id=mission]');
+  await enfoncer(page, 67);
+  await page.waitForSelector('.decompte');
+  await page.waitForSelector('.decompte', { state: 'hidden', timeout: 8000 });
+  await page.click('[data-a=retour]');
+  await page.click('[data-a=surprise]');
+  await page.waitForSelector('.case');
+});
+
 essai('enregistrer : deux pistes en boucle, muet, instrument, gardées et rouvertes, effacées', async (page) => {
   await page.click('[data-a=improviser]');
   await page.click('[data-a=libre]');
@@ -343,6 +372,7 @@ essai('enregistrer : deux pistes en boucle, muet, instrument, gardées et rouver
 
 essai('enregistrer : câble débranché pendant une prise, puis reprise', async (page) => {
   await page.click('[data-a=improviser]');
+  await page.click('[data-e=jazz]');
   await page.click('[data-id=blues]');
   await page.click('[data-piste="2"]');
   await page.waitForSelector('.prise');
@@ -407,7 +437,9 @@ for (const [nom, viewport] of [['portrait', { width: 800, height: 1232 }], ['pet
     await verifier('morceaux');
     await page.click('[data-a=improviser]');
     await verifier('improviser');
-    for (const id of ['traineau', 'blues']) {
+    for (const [emotion, id] of [['noel', 'traineau'], ['jazz', 'blues'], ['dramatique', 'secret'], ['colere', 'dispute'], ['majestueux', 'roi'], ['heroique', 'pirates'], ['suspense', 'horloge']]) {
+      await page.click(`[data-e=${emotion}]`);
+      await verifier(`émotion ${emotion}`);
       await page.click(`[data-id=${id}]`);
       await enfoncer(page, 60);
       await attendre(200);
