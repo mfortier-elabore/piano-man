@@ -42,6 +42,9 @@ const meilleures = (a = {}, b = {}) => {
   return r;
 };
 
+/** Changer, jeter ou récupérer : le geste le plus récent gagne. */
+const dernierGeste = (x) => Math.max(x.date ?? 0, x.jete ?? 0, x.recupere ?? 0);
+
 /** Deux versions du même élément. Les étoiles ne se perdent jamais ; pour le reste, la plus récente gagne. */
 export function fusionner(genre, ici, ailleurs) {
   if (!ici) return ailleurs;
@@ -49,7 +52,7 @@ export function fusionner(genre, ici, ailleurs) {
     const recent = (ailleurs.modif ?? 0) >= (ici.modif ?? 0) ? ailleurs : ici;
     return { ...recent, lecons: meilleures(ici.lecons, ailleurs.lecons), morceaux: meilleures(ici.morceaux, ailleurs.morceaux), ...fusionnerSuivi(ici, ailleurs) };
   }
-  return (ailleurs.date ?? 0) >= (ici.date ?? 0) ? ailleurs : ici;
+  return dernierGeste(ailleurs) >= dernierGeste(ici) ? ailleurs : ici;
 }
 
 const etoilesValides = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => [k, Math.min(3, Math.max(0, v))]));

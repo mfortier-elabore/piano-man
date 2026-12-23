@@ -43,7 +43,7 @@ export function supprimerProfil(id) {
   lire().profils = lire().profils.filter((p) => p.id !== id);
   noterEffacement(`profil-${id}`);
   sauver();
-  seances(id).then((liste) => Promise.all(liste.map((s) => oublierSeance(s.id)))).catch(() => {});
+  tout('seances').then((liste) => Promise.all(liste.filter((s) => s.profil === id).map((s) => oublierSeance(s.id)))).catch(() => {});
 }
 
 /** Garde le meilleur résultat. genre : 'lecons' ou 'morceaux'. */
@@ -73,17 +73,45 @@ async function operation(magasin, mode, action) {
     });
   } finally { db.close(); }
 }
-export const morceauxImportes = () => operation('morceaux', 'readonly', (s) => s.getAll());
+const tout = (magasin) => operation(magasin, 'readonly', (s) => s.getAll());
+export const morceauxImportes = async () => (await tout('morceaux')).filter((m) => !m.jete);
 const garder = (magasin, x) => operation(magasin, 'readwrite', (s) => s.put(x)).finally(prevenir);
 const oublier = (magasin, genre, id) => { noterEffacement(`${genre}-${id}`); return operation(magasin, 'readwrite', (s) => s.delete(id)).finally(prevenir); };
 export const garderMorceau = (m) => garder('morceaux', m);
 export const oublierMorceau = (id) => oublier('morceaux', 'morceau', id);
 
 /** Enregistrements d'un joueur, du plus récent au plus ancien. */
-export const seances = async (profil) => (await operation('seances', 'readonly', (s) => s.getAll()))
-  .filter((s) => !profil || s.profil === profil).sort((a, b) => b.date - a.date);
+export const seances = async (profil) => (await tout('seances'))
+  .filter((s) => !s.jete && (!profil || s.profil === profil)).sort((a, b) => b.date - a.date);
 export const garderSeance = (s) => garder('seances', s);
 export const oublierSeance = (id) => oublier('seances', 'seance', id);
+
+/* ---------- Corbeille ---------- */
+
+// Un élément jeté reste à sa place, avec la date et le nom de qui l'a jeté : la corbeille se partage donc comme le reste.
+export const JOURS_CORBEILLE = 30;
+export async function jeter(genre, id, par = '') {
+  const x = await element(genre, id);
+  if (x) await garder(MAGASINS[genre], { ...x, jete: Date.now(), ...(par && { jetePar: par }) });
+}
+export async function recuperer(genre, id) {
+  const x = await element(genre, id);
+  if (!x) return;
+  const { jete: _, jetePar: __, ...reste } = x;
+  await garder(MAGASINS[genre], { ...reste, recupere: Date.now() });
+}
+/** Morceaux jetés par la famille et enregistrements jetés par ce joueur, les derniers d'abord. */
+export async function corbeille(profil) {
+  const [morceaux, siennes] = await Promise.all([tout('morceaux'), tout('seances')]);
+  return [...morceaux.map((x) => ({ genre: 'morceau', x })), ...siennes.filter((s) => s.profil === profil).map((x) => ({ genre: 'seance', x }))]
+    .filter(({ x }) => x.jete).sort((a, b) => b.x.jete - a.x.jete);
+}
+/** Vide ce qui attend depuis plus de trente jours. */
+export async function viderAncienne(maintenant = Date.now()) {
+  const limite = maintenant - JOURS_CORBEILLE * 86400000;
+  for (const m of await tout('morceaux')) if (m.jete < limite) await oublierMorceau(m.id);
+  for (const s of await tout('seances')) if (s.jete < limite) await oublierSeance(s.id);
+}
 
 /* ---------- Pour la synchronisation ---------- */
 
@@ -98,8 +126,8 @@ export function oublierEffacements(cle = null) { lire().effaces = cle ? effaceme
 export async function elements() {
   return [
     ...lire().profils.map((p) => [`profil-${p.id}`, p]),
-    ...(await morceauxImportes()).map((m) => [`morceau-${m.id}`, m]),
-    ...(await seances()).map((s) => [`seance-${s.id}`, s]),
+    ...(await tout('morceaux')).map((m) => [`morceau-${m.id}`, m]),
+    ...(await tout('seances')).map((s) => [`seance-${s.id}`, s]),
   ];
 }
 export const element = async (genre, id) => (genre === 'profil' ? lire().profils.find((p) => p.id === id)
@@ -124,7 +152,7 @@ export async function retirer(genre, id) {
 export async function reunirProfils(garde, autre) {
   for (const genre of ['lecons', 'morceaux']) for (const [k, v] of Object.entries(autre[genre])) garde[genre][k] = Math.max(garde[genre][k] ?? 0, v);
   Object.assign(garde, fusionnerSuivi(garde, { ...autre, anciens: [...(autre.anciens ?? []), autre.id] }));
-  for (const s of await seances(autre.id)) await garderSeance({ ...s, profil: garde.id });
+  for (const s of (await tout('seances')).filter((x) => x.profil === autre.id)) await garderSeance({ ...s, profil: garde.id });
   lire().profils = lire().profils.filter((p) => p.id !== autre.id);
   noterEffacement(`profil-${autre.id}`);
   sauver();
@@ -137,7 +165,7 @@ export function copieDeSecours() {
 
 /** Sauvegarde complète, à garder hors de la tablette. */
 export async function exporter() {
-  return JSON.stringify({ format: 'piano-man', version: 1, etat: lire(), morceaux: await morceauxImportes(), seances: await seances() });
+  return JSON.stringify({ format: 'piano-man', version: 1, etat: lire(), morceaux: await tout('morceaux'), seances: await tout('seances') });
 }
 
 /** Remplace le contenu de l'appareil par celui d'une sauvegarde. */

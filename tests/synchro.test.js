@@ -35,3 +35,13 @@ test('homonymes et code familial', () => {
   assert.equal(lireCode('abcd-efgh 2345'), 'ABCDEFGH2345');
   assert.equal(ecrireCode('ABCDEFGH23'), 'ABCD-EFGH-23');
 });
+
+test('corbeille : le dernier geste gagne entre deux appareils, dans les deux sens', () => {
+  const m = { id: 'm', date: 10 };
+  const jete = { ...m, jete: 20, jetePar: 'Ana' };
+  const repris = { ...m, recupere: 30 };
+  for (const [a, b, gagnant] of [[m, jete, jete], [jete, repris, repris], [{ ...m, date: 25 }, jete, { ...m, date: 25 }]]) {
+    assert.deepEqual(fusionner('morceau', a, b), gagnant);
+    assert.deepEqual(fusionner('morceau', b, a), gagnant);
+  }
+});

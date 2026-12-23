@@ -15,7 +15,7 @@ const pcDe = (nom) => (midiDepuisNom(`${nom}4`) + 12) % 12;
 
 /**
  * options : grille (ou null pour enregistrer sans accords), sauvegarde (séance déjà enregistrée ou null),
- *   profil, piano, son, reglages, essai, garder(seance), surRetour(), surLecon(seance)
+ *   profil, piano, son, reglages, essai, garder(seance), surRetour(), surLecon(seance), surEnvoyer(seance) facultatif
  */
 export class Studio {
   constructor(racine, options) {
@@ -58,6 +58,7 @@ export class Studio {
         <h1>${esc(grille?.titre ?? 'Mon enregistrement')}${grille?.sections ? '<small data-section></small>' : ''}</h1>
         ${grille ? `<button class="finir" data-a="finir" hidden>${ICONES.drapeau}<span>Finir</span></button>` : ''}
         <button class="finir" data-a="lecon" hidden>${ICONES.piano}<span>En faire une leçon</span></button>
+        <button class="rond" data-a="envoyer" aria-label="Envoyer à quelqu’un" hidden>${ICONES.envoyer}</button>
         <button class="rond discret" data-a="recommencer" aria-label="Revenir au début">${ICONES.reprendre}</button>
         <button class="rond" data-a="reculer" aria-label="Reculer d’une mesure">${ICONES.reculer}</button>
         <button class="rond" data-a="jouer"></button>
@@ -264,6 +265,7 @@ export class Studio {
       endroits.innerHTML = endroits.hidden ? '' : this.grille.pages.map((p, i) => `<button data-page="${i}" aria-pressed="${i === this.page}">${esc(p.nom)}</button>`).join('');
     }
     jouer.disabled = !this.grille && seance.vide && !seance.enCours;
+    this.$('[data-a=envoyer]').hidden = !this.surEnvoyer || seance.vide || !!seance.prise || seance.enCours;
     this.$('[data-a=lecon]').hidden = seance.vide || !!seance.prise || seance.enCours;
     const finir = this.$('[data-a=finir]');
     if (finir) { finir.hidden = !seance.enCours || !!seance.prise; finir.setAttribute('aria-pressed', String(seance.finir !== null)); }
@@ -345,6 +347,7 @@ export class Studio {
       case 'reculer': return this.deplacer(() => seance.bouger(-1, maintenant));
       case 'avancer': return this.deplacer(() => seance.bouger(1, maintenant));
       case 'recommencer': return this.deplacer(() => seance.recommencer(maintenant));
+      case 'envoyer': return this.surEnvoyer(this.contenu());
       case 'lecon': return this.surLecon(this.contenu());
       case 'finir': seance.terminerBientot(); this.annoncer(); return this.afficher();
       case 'riche': return this.regler({ riche: !this.riche });
