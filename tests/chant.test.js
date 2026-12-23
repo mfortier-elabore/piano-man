@@ -6,13 +6,13 @@ import { couperParoles, lireParoles } from '../src/paroles.js';
 import { allonger, couperEnDeux, effacer, mettreEnRythme, notesDeVoix, rendreFacile } from '../src/transcrire.js';
 import { bilan, doublees, ecarter, pointer } from '../src/chant.js';
 import { DUREE, accompagnement, melodie } from '../chant/phrase.js';
-import { ecart, entendue, estimer, expliquer, noter, noterLibre } from '../src/voix.js';
+import { ecart, entendue, estimer, expliquer, mesurerRetard, noter, noterLibre } from '../src/voix.js';
 
 const F = 48000;
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 
 /** Voix imitée : harmoniques, vibrato et souffle. notes : [{ debut, duree, midi }] en ms. */
-function chanter(notes, duree, { force = 0.2, souffle = 0.004 } = {}) {
+function chanter(notes, duree, { force = 0.2, souffle = 0.004, attaque = 0 } = {}) {
   const son = new Float32Array(Math.ceil((duree / 1000) * F));
   let graine = 1;
   for (let i = 0; i < son.length; i++) { graine = (graine * 16807) % 2147483647; son[i] = (graine / 2147483647 - 0.5) * 2 * souffle; }
@@ -21,7 +21,8 @@ function chanter(notes, duree, { force = 0.2, souffle = 0.004 } = {}) {
     const de = Math.floor(((n.debut + 70) / 1000) * F); // la consonne
     const a = Math.floor(((n.debut + n.duree - 30) / 1000) * F);
     for (let i = de; i < a && i < son.length; i++) {
-      phase += (2 * Math.PI * hz(n.midi + 0.25 * Math.sin((2 * Math.PI * 5.5 * i) / F))) / F;
+      const glisse = attaque * Math.max(0, 1 - (i - de) / F / 0.12); // on attaque souvent par en dessous
+      phase += (2 * Math.PI * hz(n.midi - glisse + 0.25 * Math.sin((2 * Math.PI * 5.5 * i) / F))) / F;
       const bord = Math.min(1, (i - de) / 1500, (a - i) / 1500);
       for (let k = 1; k <= 8; k++) son[i] += (force * bord * Math.sin(k * phase)) / (k === 2 ? 1.2 : k);
     }
@@ -271,4 +272,29 @@ test('air chanté : corrections à la main', () => {
   assert.deepEqual(allonger(n, 0, -1), n);
   assert.deepEqual(effacer(n, 1).map((x) => [x.debut, x.duree]), [[0, 2], [2, 2]]);
   assert.deepEqual(couperEnDeux(n, 2).map((x) => [x.debut, x.duree]), [[0, 1], [1, 1], [2, 1], [3, 1]]);
+});
+
+test('air chanté : une attaque par en dessous ne crée pas de note de trop', () => {
+  for (const voix of [50, 62, 69]) {
+    const vrai = transposer(CHANSONS.find((x) => x.id === 'clair'), voix).lignes.flat();
+    const chante = vrai.map((n) => ({ debut: n.debut * 667 + 150, duree: n.duree * 667 * 0.95, midi: n.midi }));
+    const fin = chante.at(-1).debut + chante.at(-1).duree + 500;
+    assert.equal(notesDeVoix(trames(chanter(chante, fin, { attaque: 1.8 }))).length, vrai.length, String(voix));
+  }
+});
+
+test('chant : le retard des écouteurs est retrouvé, et une seule note tenue ne suit pas l’air', () => {
+  const c = transposer(CHANSONS.find((x) => x.id === 'fontaine'), 60);
+  const lignes = c.lignes.map((l) => l.map((n) => ({ ...n, debut: n.debut * 700, duree: n.duree * 700 })));
+  const notes = lignes.flat();
+  const fin = notes.at(-1).debut + notes.at(-1).duree + 1000;
+  for (const retard of [80, 300, 500]) {
+    const t = trames(chanter(notes.map((n) => ({ ...n, debut: n.debut + retard })), fin));
+    const r = mesurerRetard(t, notes);
+    assert.ok(Math.abs(r.retard - retard) <= 75, `${retard} : ${r.retard}`);
+    assert.equal(bilan(lignes.flatMap((l) => pointer(t, l, new Set(), { retard: r.retard }))).etoiles, 3);
+  }
+  const tenue = trames(chanter(notes.map((n) => ({ ...n, midi: notes[0].midi })), fin));
+  assert.ok(mesurerRetard(tenue, notes).part < 0.6);
+  assert.equal(bilan(lignes.flatMap((l) => pointer(tenue, l))).etoiles, 1);
 });

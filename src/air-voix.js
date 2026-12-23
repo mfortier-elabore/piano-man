@@ -2,6 +2,7 @@
 // L'air gardé est une leçon maison ordinaire : il se joue au piano, se chante et se partage comme les autres.
 
 import { Micro } from './chant.js';
+import { composerEssai, enregistrer, telecharger } from './essai.js';
 import { ICONES } from './dessins.js';
 import { IMAGES, composerLecon } from './lecon-maison.js';
 import { VOIES } from './midi.js';
@@ -9,8 +10,6 @@ import { nomNote } from './musique.js';
 import { allonger, couperEnDeux, effacer, mettreEnRythme, monter, notesDeVoix, rendreFacile } from './transcrire.js';
 
 const VITESSES = [[70, 'Lent'], [90, 'Moyen'], [120, 'Vif']];
-const PAS = 1000 / 60; // ms entre deux mesures ; à 30 par seconde, « la la » devient souvent une seule note
-const RETARD = 250; // ms : son encore disponible pour rattraper une image lente
 const MAX = 90000; // ms : assez pour une chanson, sans oublier un micro ouvert
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -26,6 +25,7 @@ export class AirVoix {
     this.ecouteurs = new AbortController();
     const { signal } = this.ecouteurs;
     racine.addEventListener('click', (e) => { const b = e.target.closest('button[data-a]'); if (b && !b.disabled) this.clic(b); }, { signal });
+    racine.addEventListener('change', ({ target }) => { if (target.name === 'garder') { this.garderEssai = target.checked; this.accueil(); } if (target.name !== 'ecouteurs') return; this.reglages.ecouteurs = target.checked; this.garderReglages?.(); this.accueil(); }, { signal });
     const cacher = () => { this.taire(); if (this.micro.ouvert) this.accueil(); };
     document.addEventListener('visibilitychange', () => { if (document.hidden) cacher(); }, { signal });
     window.addEventListener('pagehide', cacher, { signal });
@@ -59,6 +59,7 @@ export class AirVoix {
       case 'court': return modifier((n) => allonger(n, i, -this.pas));
       case 'couper': return modifier((n) => couperEnDeux(n, i));
       case 'effacer': if (this.notes.length > 1) modifier((n) => effacer(n, i)); return undefined;
+      case 'garder': return this.garderFichier(b);
       case 'nommer': this.taire(); return this.nommer();
       case 'corriger': this.lireFiche(); return this.corriger();
       case 'image': this.lireFiche(); this.icone = b.dataset.v; return this.nommer();
@@ -75,18 +76,20 @@ export class AirVoix {
       <button class="gros" data-a="chanter" aria-label="Chanter mon air">${ICONES.micro}</button>
       <p>Chante ton air sur « la la la ».<br>L’application écrit les notes.</p>
       <div class="choix" role="group" aria-label="Vitesse">${VITESSES.map(([v, n]) => `<button data-a="vitesse" data-v="${v}" aria-pressed="${v === this.bpm}">${n}</button>`).join('')}</div>
-      <p class="discret-chant">Quatre coups donnent la vitesse. Chante chaque note bien détachée. Seules les notes sont gardées, pas ta voix.</p>
+      <div class="rang options-chant"><label><input type="checkbox" name="ecouteurs" ${this.reglages.ecouteurs ? 'checked' : ''}> J’ai des écouteurs</label>
+        <label><input type="checkbox" name="garder" ${this.garderEssai ? 'checked' : ''}> Enregistrer mon essai</label></div>
+      <p class="discret-chant">Quatre coups donnent la vitesse${this.reglages.ecouteurs ? ', puis continuent dans tes écouteurs' : ''}. Chante chaque note bien détachée. ${this.garderEssai ? 'Ta voix sera enregistrée sur cet appareil. Rien n’est envoyé.' : 'Seules les notes sont gardées, pas ta voix.'}</p>
     </div></div></div>`);
   }
 
   async chanter() {
     if (this.enAttente) return;
     this.enAttente = true;
-    try { await this.micro.ouvrir(this.son.ctx); } catch (e) { if (!this.ferme) this.accueil(e.message); return; } finally { this.enAttente = false; }
+    try { await this.micro.ouvrir(this.son.ctx, this.reglages.micro); } catch (e) { if (!this.ferme) this.accueil(e.message); return; } finally { this.enAttente = false; }
     if (this.ferme || document.hidden) { this.arreterMicro(); return; }
     this.trames = [];
-    this.micro.retenir();
-    let vu = -100; // Le dernier coup du décompte ne doit pas devenir une note.
+    this.essai = null;
+    this.prise = this.garderEssai ? enregistrer(this.micro.flux) : null;
     const temps = 60000 / this.bpm;
     this.zero = performance.now() + 4 * temps + 200;
     this.ecrire(`<div class="scene"><canvas role="img" aria-label="Tracé de la voix"></canvas><div class="decompte">4</div></div>
@@ -97,15 +100,13 @@ export class AirVoix {
       this.image = requestAnimationFrame(boucle);
       const t = performance.now() - this.zero;
       while (coup * temps <= t) {
-        if (coup < 0) { this.son.tic(coup === -4); this.$('.decompte').textContent = -coup; } else this.$('.decompte').hidden = true;
+        if (coup < 0) { this.son.tic(coup === -4); this.$('.decompte').textContent = -coup; } else { this.$('.decompte').hidden = true; if (this.reglages.ecouteurs) this.son.tic(coup % 4 === 0); }
         const place = ((coup % 4) + 4) % 4;
         this.racine.querySelectorAll('.battement i').forEach((e, k) => e.classList.toggle('ici', k === place));
         coup += 1;
       }
-      const instants = [];
-      vu = Math.max(vu, t - RETARD);
-      while (vu + PAS <= t) { vu += PAS; instants.push(vu); }
-      if (instants.length) this.micro.mesurerAvant(instants.map((i) => t - i)).forEach((m, i) => this.trames.push({ t: instants[i], ...m }));
+      // Le dernier coup du décompte ne doit pas devenir une note.
+      for (const m of this.micro.mesurer(performance.now())) if (m.t - this.zero > -100) this.trames.push({ ...m, t: m.t - this.zero });
       this.tracer(t);
       if (t > MAX) this.finir();
     };
@@ -132,8 +133,10 @@ export class AirVoix {
   finir() {
     const lues = notesDeVoix(this.trames);
     if (lues.length < 2) { this.accueil('Je n’ai pas bien entendu. Approche-toi du micro et chante un peu plus longtemps.'); return; }
+    if (this.prise) this.essai = { prise: this.prise.finir(), zero: this.zero, trames: this.trames, details: { genre: 'air', bpm: this.bpm, ecouteurs: this.reglages.ecouteurs, lues, micro: this.micro.details } };
+    this.prise = null;
     this.arreterMicro();
-    const r = mettreEnRythme(lues, this.bpm);
+    const r = mettreEnRythme(lues, this.bpm, null, this.reglages.ecouteurs ? this.reglages.retards?.ecouteurs : undefined);
     this.pas = r.pas;
     this.notes = rendreFacile(r.notes);
     this.choisie = 0;
@@ -141,13 +144,20 @@ export class AirVoix {
     this.ecouter();
   }
 
-  arreterMicro() { cancelAnimationFrame(this.image); this.micro.fermer(); }
+  async garderFichier(bouton) {
+    const { prise, zero, trames, details } = this.essai;
+    bouton.disabled = true;
+    telecharger(await composerEssai({ prise: await prise, zero, trames, corrigees: this.notes, ...details }), 'essai-air');
+    bouton.textContent = 'Enregistrement gardé';
+  }
+
+  arreterMicro() { cancelAnimationFrame(this.image); this.prise?.oublier(); this.prise = null; this.micro.fermer(); }
 
   /* 2. Réécouter et corriger */
 
   corriger() {
     this.ecrire(`<div class="scene rouleau"><div class="piste-air"></div></div>
-      <div class="outils-air"><div class="rang"><button class="principal" data-a="ecouter"></button><button class="simple" data-a="recommencer">Rechanter</button><button class="principal" data-a="nommer">C’est bon</button></div>
+      <div class="outils-air"><div class="rang"><button class="principal" data-a="ecouter"></button><button class="simple" data-a="recommencer">Rechanter</button>${this.essai ? '<button class="simple" data-a="garder">Garder l’enregistrement</button>' : ''}<button class="principal" data-a="nommer">C’est bon</button></div>
       <div class="rang" role="group" aria-label="Corriger la note choisie">
         <button class="simple" data-a="haut">Plus haut</button><button class="simple" data-a="bas">Plus bas</button>
         <button class="simple" data-a="long">Plus long</button><button class="simple" data-a="court">Plus court</button>

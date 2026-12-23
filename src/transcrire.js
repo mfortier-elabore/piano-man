@@ -1,12 +1,12 @@
 // Un air chanté devient des notes. Rien d'autre n'est gardé : pas de son, seulement des hauteurs et des temps.
 
-import { centile, entendue } from './voix.js';
+import { centile, entendue, seuilDe } from './voix.js';
 import { proposerPas } from './lecon-maison.js';
 
-const TROU = 70; // ms : un silence plus long sépare deux notes
-const TENUE = 80; // ms : la voix doit rester sur la nouvelle hauteur pour qu'on change de note
-const COURTE = 120; // ms : plus bref, c'est un glissé ou une consonne
-const CREUX = 9; // dB : une baisse nette au milieu d'une hauteur (« la la »)
+const TROU = 60; // ms : un silence plus long sépare deux notes
+const COURTE = 110; // ms : plus bref, c'est un glissé ou une consonne
+const CREUX = 6; // dB : une baisse nette au milieu d'une hauteur (« la la »)
+const CHANGER = 7; // coût d'une nouvelle note : une glissade d'environ 100 ms coûte moins cher, une vraie note plus
 
 const milieu = (liste) => centile(liste, 0.5);
 
@@ -18,53 +18,138 @@ function accordage(hauteurs) {
   return Math.atan2(y, x) / (2 * Math.PI);
 }
 
+/**
+ * Suite de demi-tons la plus vraisemblable (Viterbi). Suivre la voix de près coûte peu, changer de note coûte CHANGER :
+ * l'attaque par en dessous, le vibrato et les glissades restent donc dans la note au lieu d'en créer une autre.
+ */
+function suivreHauteurs(hauteurs) {
+  const bas = Math.floor(Math.min(...hauteurs));
+  const n = Math.ceil(Math.max(...hauteurs)) - bas + 1;
+  let couts = new Float64Array(n);
+  const venu = [];
+  for (const h of hauteurs) {
+    let m = 0;
+    for (let k = 1; k < n; k++) if (couts[k] < couts[m]) m = k;
+    const suite = new Float64Array(n);
+    const de = new Int16Array(n);
+    for (let k = 0; k < n; k++) {
+      const change = couts[m] + CHANGER < couts[k];
+      de[k] = change ? m : k;
+      suite[k] = (change ? couts[m] + CHANGER : couts[k]) + Math.min(2, Math.max(0, Math.abs(h - bas - k) - 0.2));
+    }
+    venu.push(de);
+    couts = suite;
+  }
+  let k = couts.indexOf(Math.min(...couts));
+  const r = new Array(hauteurs.length);
+  for (let i = hauteurs.length - 1; i >= 0; i--) { r[i] = bas + k; k = venu[i][k]; }
+  return r;
+}
+
+/** Endroits où la voix faiblit puis reprend sans changer de hauteur : la reprise commence une nouvelle note. */
+function reprises(niveaux, pas) {
+  const large = Math.round(160 / pas);
+  const r = [];
+  for (let i = 2; i < niveaux.length - 2; i++) {
+    if (niveaux[i] > niveaux[i - 1] || niveaux[i] >= niveaux[i + 1]) continue;
+    const avant = Math.max(...niveaux.slice(Math.max(0, i - large), i));
+    const apres = Math.max(...niveaux.slice(i + 1, i + 1 + large));
+    if (Math.min(avant, apres) - niveaux[i] < CREUX) continue;
+    if (r.length && (i - r.at(-1)) * pas < COURTE) { if (niveaux[i] < niveaux[r.at(-1)]) r[r.length - 1] = i; } else r.push(i);
+  }
+  return r;
+}
+
+/** Hauteur une fois la note installée : l'attaque et la toute fin glissent souvent. */
+const tenue = ({ trames }) => milieu(trames.slice(Math.floor(trames.length * 0.35), Math.max(1, Math.ceil(trames.length * 0.9))).map((f) => f.h));
+
 /** Trames { t, midi, clarte, niveau } → notes { debut, duree, midi } en ms. */
-export function notesDeVoix(trames, { seuil = -60 } = {}) {
+export function notesDeVoix(trames, { seuil = seuilDe(trames) } = {}) {
   const x = trames.map((f) => ({ t: f.t, niveau: f.niveau, h: entendue(f, seuil) ? f.midi : null }));
   // La médiane sur cinq mesures efface les sauts d'octave d'un instant.
-  const lisse = x.map((f, i) => {
-    if (f.h === null) return null;
-    return milieu(x.slice(Math.max(0, i - 2), i + 3).map((v) => v.h).filter((h) => h !== null));
-  });
+  const lisse = x.map((f, i) => (f.h === null ? null : milieu(x.slice(Math.max(0, i - 2), i + 3).map((v) => v.h).filter((h) => h !== null))));
   const stables = lisse.filter((h, i) => h !== null && i && lisse[i - 1] !== null && Math.abs(h - lisse[i - 1]) < 0.15);
   if (stables.length < 5) return [];
   const accord = accordage(stables);
+  const pas = (x.at(-1).t - x[0].t) / (x.length - 1);
 
-  const segments = [];
-  let courant = null;
-  let essai = null; // nouvelle hauteur, pas encore confirmée
-  let creux = false;
-  const ouvrir = (t, vals) => { courant = { debut: t, fin: t, vals, fort: -Infinity }; segments.push(courant); essai = null; creux = false; };
+  // 1. Souffles : la voix sans interruption.
+  const souffles = [];
   x.forEach((f, i) => {
-    const h = lisse[i] === null ? null : lisse[i] - accord;
-    if (h === null) { if (courant && f.t - courant.fin > TROU) courant = null; return; }
-    if (!courant) { ouvrir(f.t, [h]); courant.fort = f.niveau; return; }
-    // Même hauteur, mais la voix a faibli puis repris : deux notes.
-    if (f.niveau < courant.fort - CREUX) creux = true;
-    else if (creux && f.niveau > courant.fort - CREUX / 2) { ouvrir(f.t, [h]); courant.fort = f.niveau; return; }
-    courant.fort = Math.max(f.niveau, courant.fort - 0.1);
-    const ici = Math.round(milieu(courant.vals.slice(-15)));
-    if (Math.abs(h - ici) > 0.65) {
-      if (essai && Math.abs(h - milieu(essai.vals)) < 0.8) essai.vals.push(h); else essai = { t: f.t, vals: [h] };
-      if (f.t - essai.t >= TENUE) { const e = essai; ouvrir(e.t, e.vals); courant.fort = f.niveau; }
-    } else { essai = null; courant.vals.push(h); }
-    courant.fin = f.t;
+    if (lisse[i] === null) return;
+    const s = souffles.at(-1);
+    const trame = { t: f.t, niveau: f.niveau, h: lisse[i] - accord };
+    if (s && f.t - s.at(-1).t <= TROU) s.push(trame); else souffles.push([trame]);
   });
 
+  // 2. Dans chaque souffle, une note par hauteur, coupée où la voix reprend.
   const notes = [];
-  for (const s of segments) {
-    const bord = Math.floor(s.vals.length / 5);
-    const midi = Math.round(milieu(s.vals.slice(bord, s.vals.length - bord)));
-    const avant = notes.at(-1);
-    if (s.fin - s.debut < COURTE) continue;
-    if (avant) avant.fin = Math.min(avant.fin, s.debut);
-    notes.push({ debut: s.debut, fin: s.fin, midi });
+  for (const s of souffles) {
+    const hauteurs = suivreHauteurs(s.map((f) => f.h));
+    const coupes = new Set(reprises(s.map((f) => f.niveau), pas));
+    const segments = [];
+    s.forEach((f, i) => {
+      if (!i || hauteurs[i] !== hauteurs[i - 1] || coupes.has(i)) segments.push({ reprise: coupes.has(i), trames: [] });
+      segments.at(-1).trames.push(f);
+    });
+    // Un bout trop court appartient à la note qui suit (attaque), sinon à la précédente (chute).
+    const duree = (g) => g.trames.at(-1).t - g.trames[0].t + pas;
+    const force = (g) => Math.max(...g.trames.map((f) => f.niveau));
+    for (let i = 0; i < segments.length; i++) {
+      // Une consonne qui sonne (l, m, n) est bien plus faible que la voyelle, et garde la hauteur d'avant.
+      const consonne = segments[i + 1] && !segments[i + 1].reprise && duree(segments[i]) < 2 * COURTE && force(segments[i]) < force(segments[i + 1]) - 6;
+      if (duree(segments[i]) >= COURTE && !consonne) continue;
+      if (segments[i + 1]) { segments[i + 1].trames.unshift(...segments[i].trames); segments[i + 1].reprise ||= segments[i].reprise; }
+      else if (segments[i - 1]) segments[i - 1].trames.push(...segments[i].trames);
+      else continue;
+      segments.splice(i--, 1);
+    }
+    // Un glissé lent dans la même note n'en fait pas deux : il faut un vrai pas de hauteur, ou une reprise.
+    for (let i = 1; i < segments.length; i++) {
+      if (segments[i].reprise || Math.abs(tenue(segments[i]) - tenue(segments[i - 1])) >= 0.7) continue;
+      segments[i - 1].trames.push(...segments[i].trames);
+      segments.splice(i--, 1);
+    }
+    for (const g of segments) {
+      if (duree(g) < COURTE) continue;
+      // La note commence quand la voix prend sa force, pas sur la consonne.
+      const fort = force(g);
+      const debut = g.trames.find((f) => f.niveau > fort - 10).t;
+      notes.push({ debut, duree: g.trames.at(-1).t + pas - debut, midi: tenue(g) });
+    }
   }
-  return notes.map((n) => ({ debut: n.debut, duree: n.fin - n.debut, midi: n.midi }));
+  return surLaGamme(notes);
 }
 
+const MAJEURE = [0, 2, 4, 5, 7, 9, 11];
+const HORS_GAMME = 0.3; // une note étrangère à la gamme doit être chantée nettement pour être crue
+
+/** Hauteurs chantées (avec des fractions) → demi-tons, d'après la gamme et l'accord qui expliquent le mieux l'air entier. */
+function surLaGamme(notes) {
+  let choix = null;
+  for (let ton = 0; ton < 12; ton++) {
+    for (let accord = -0.5; accord < 0.5; accord += 0.05) {
+      let cout = 0.3 * Math.abs(accord) * Math.sqrt(notes.length);
+      const midis = notes.map((n) => {
+        const h = n.midi - accord;
+        let mieux = null;
+        for (const m of [Math.floor(h), Math.ceil(h)]) {
+          const c = Math.abs(h - m) + (MAJEURE.includes((((m - ton) % 12) + 12) % 12) ? 0 : HORS_GAMME);
+          if (!mieux || c < mieux.c) mieux = { m, c };
+        }
+        cout += mieux.c * Math.min(1, n.duree / 300);
+        return mieux.m;
+      });
+      if (!choix || cout < choix.cout - 1e-9) choix = { cout, midis };
+    }
+  }
+  return notes.map((n, i) => ({ ...n, midi: choix.midis[i] }));
+}
+
+const HABITUEL = 150; // ms : retard ordinaire de la voix et du micro sur le compte
+
 /** Met les notes (ms) sur la grille du rythme. Cherche le petit retard et la petite différence de vitesse de la personne. */
-export function mettreEnRythme(notes, bpm, pas = null) {
+export function mettreEnRythme(notes, bpm, pas = null, retard = HABITUEL) {
   if (!notes.length) return { notes: [], pas: pas ?? 1 };
   const ms = 60000 / bpm;
   const poser = (f, o) => notes.map((n) => ({ midi: n.midi, debut: (n.debut / ms) * f + o, duree: (n.duree / ms) * f }));
@@ -73,7 +158,7 @@ export function mettreEnRythme(notes, bpm, pas = null) {
     for (let o = -0.5; o < 0.5; o += 0.05) {
       let e = 0;
       for (const n of notes) { const b = (n.debut / ms) * f + o; e += (b * 2 - Math.round(b * 2)) ** 2 + 0.25 * (b - Math.round(b)) ** 2; }
-      e = e / notes.length + 0.15 * Math.abs(f - 1) + 0.004 * Math.abs(o);
+      e = e / notes.length + 0.15 * Math.abs(f - 1) + 0.15 * (o + retard / ms) ** 2;
       if (!choix || e < choix.e) choix = { e, f, o };
     }
   }

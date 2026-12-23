@@ -1,15 +1,19 @@
 // Écran de chant : les paroles défilent, l'appareil accompagne et suit la hauteur de la voix.
-// Le son du micro est analysé ici même : il n'est ni enregistré ni envoyé.
+// Le son du micro est analysé ici même. Il n’est ni envoyé, ni enregistré, sauf si la personne coche « Enregistrer mon essai » (voir essai.js).
 
 import { transposer } from './chansons.js';
 import { COULEURS } from './scene.js';
 import { ICONES, etoiles } from './dessins.js';
 import { VOIES } from './midi.js';
+import { composerEssai, enregistrer, telecharger } from './essai.js';
 import { nomNote } from './musique.js';
-import { INDULGENT, centile, ecart, entendue, estimer, expliquer, noterLibre } from './voix.js';
+import { INDULGENT, centile, ecart, entendue, estimer, expliquer, hauteurTenue, mesurerRetard, noterLibre, seuilDe } from './voix.js';
 
 const SEUIL = -60; // dB : plus faible, on considère que c'est du silence
-const RETARD = 150; // ms entre la voix et sa mesure, pour placer le tracé
+const RETARD = 150; // ms entre la musique et la voix mesurée, tant qu'on ne l'a pas mesuré
+const PAS = 1000 / 60; // ms entre deux mesures du micro
+const TAMPON = 250; // ms de son encore disponible pour rattraper une image lente
+const SANS_FIL = /bluetooth|airpods|buds|hands-?free|mains libres/i;
 const REFERENCE = 1700; // ms : la note de départ
 const TRAINE = 700; // ms d'écoute après la dernière note
 const REPRISES = 2; // en apprenant : essais de plus sur une phrase, puis on avance quand même
@@ -21,46 +25,66 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 export class Micro {
   get ouvert() { return !!this.flux; }
+  /** Nom du micro en service, et tous ceux qu'on peut choisir : [{ id, nom }]. */
+  get nom() { return this.flux?.getAudioTracks()[0]?.label ?? ''; }
+  choix = [];
 
   /** Lève une erreur dont le message se montre tel quel. */
-  async ouvrir(ctx) {
+  async ouvrir(ctx, prefere = '') {
     if (this.flux) return;
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Ce navigateur ne donne pas accès au micro. Ouvre l’application dans Chrome.');
     let flux;
     try {
       // Les traitements prévus pour les appels déforment le chant et effacent les notes tenues.
-      flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      const demander = (id) => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, ...(id && { deviceId: { exact: id } }) } });
+      flux = await demander(prefere).catch((e) => { if (prefere && e.name !== 'NotAllowedError') return demander(''); throw e; });
+      await this.lister();
+      // Le micro d'écouteurs sans fil coupe les aigus, retarde le son et baisse la qualité de la musique : celui de l'appareil est meilleur.
+      if (!prefere && SANS_FIL.test(flux.getAudioTracks()[0]?.label)) {
+        const autre = this.choix.find((m) => !SANS_FIL.test(m.nom));
+        const mieux = autre && await demander(autre.id).catch(() => null);
+        if (mieux) { flux.getTracks().forEach((p) => p.stop()); flux = mieux; }
+      }
     } catch (e) {
       throw new Error(e.name === 'NotFoundError' ? 'Aucun micro trouvé sur cet appareil.' : 'Le micro est bloqué. Permets-le dans les autorisations du site, puis réessaie.');
     }
     this.flux = flux;
     this.ctx = ctx;
     this.analyseur = ctx.createAnalyser();
-    this.analyseur.fftSize = 2048;
-    this.tampon = new Float32Array(2048);
+    this.analyseur.fftSize = 16384; // environ 0,3 s
+    this.son = new Float32Array(16384);
+    this.vu = null;
     this.source = ctx.createMediaStreamSource(flux); // gardée : Firefox peut détruire une source sans référence
     this.source.connect(this.analyseur);
     flux.getAudioTracks()[0].onended = () => { this.fermer(); this.surPerte?.(); };
   }
 
-  mesurer() {
-    this.analyseur.getFloatTimeDomainData(this.tampon);
-    return estimer(this.tampon, this.ctx.sampleRate);
+  async lister() {
+    const tous = await navigator.mediaDevices.enumerateDevices?.().catch(() => []) ?? [];
+    this.choix = tous.filter((d) => d.kind === 'audioinput' && d.label && !['default', 'communications'].includes(d.deviceId)).map((d) => ({ id: d.deviceId, nom: d.label }));
   }
 
-  /** Garde environ 0,3 s de son, pour mesurer après coup ce qu'un appareil lent a laissé passer. */
-  retenir() {
-    this.analyseur.fftSize = 16384;
-    this.long = new Float32Array(16384);
+  /**
+   * Mesures depuis le dernier appel, 60 par seconde même si l'écran rame : [{ t, midi, clarte, niveau }].
+   * maintenant et t sont sur l'horloge de performance.now().
+   */
+  mesurer(maintenant) {
+    this.vu = Math.max(this.vu ?? maintenant - PAS, maintenant - TAMPON);
+    if (this.vu + PAS > maintenant) return [];
+    this.analyseur.getFloatTimeDomainData(this.son);
+    const trames = [];
+    while (this.vu + PAS <= maintenant) {
+      this.vu += PAS;
+      const fin = this.son.length - Math.round(((maintenant - this.vu) / 1000) * this.ctx.sampleRate);
+      trames.push({ t: this.vu, ...estimer(this.son.subarray(fin - 2048, fin), this.ctx.sampleRate) });
+    }
+    return trames;
   }
 
-  /** Mesures faites il y a « retards » ms, dans l'ordre reçu. */
-  mesurerAvant(retards) {
-    this.analyseur.getFloatTimeDomainData(this.long);
-    return retards.map((ms) => {
-      const fin = this.long.length - Math.round((ms / 1000) * this.ctx.sampleRate);
-      return estimer(this.long.subarray(fin - 2048, fin), this.ctx.sampleRate);
-    });
+  /** Ce qui explique la qualité du son, sans le nom des écouteurs, qui contient souvent celui d'une personne. */
+  get details() {
+    const { sampleRate, channelCount, latency } = this.flux?.getAudioTracks()[0]?.getSettings?.() ?? {};
+    return { sansFil: SANS_FIL.test(this.nom), choix: this.choix.length, frequence: sampleRate, canaux: channelCount, latence: latency, contexte: this.ctx?.sampleRate, sortie: this.ctx?.outputLatency };
   }
 
   fermer() {
@@ -90,10 +114,24 @@ export function ecarter(trame, voix, basses) {
 export const doublees = (notes, accompagnement) => new Set(notes.filter((n) => n.midi < 48.5
   && accompagnement.some((a) => a.midi === n.midi && a.debut < n.debut + n.duree && a.debut + a.duree > n.debut)));
 
-/** Pointe une ligne chantée. notes et trames en ms depuis le début de la chanson. */
-export function pointer(trames, notes, ignorees = new Set()) {
-  const r = noterLibre(trames, notes, { ...INDULGENT, seuil: SEUIL });
-  const detail = expliquer(trames, notes, { ...INDULGENT, seuil: SEUIL, retard: r.retard, decalage: r.decalage });
+/**
+ * Pointe une ligne chantée. notes et trames en ms depuis le début de la chanson.
+ * retard : celui déjà mesuré dans cette chanson, s'il est connu ; la ligne peut s'en écarter un peu.
+ */
+export function pointer(trames, notes, ignorees = new Set(), { retard = null, seuil = SEUIL } = {}) {
+  const marge = retard === null ? {} : { retardMin: Math.max(0, retard - 200), retardMax: retard + 250 };
+  const options = { ...INDULGENT, ...marge, seuil };
+  const r = noterLibre(trames, notes, options);
+  const detail = expliquer(trames, notes, { ...options, retard: r.retard, decalage: r.decalage });
+  // L'air bouge et la voix reste sur la même note : tomber juste au passage n'est pas suivre l'air.
+  const tenues = notes.map((n) => hauteurTenue(trames, n, r.retard, seuil));
+  let figee = false;
+  notes.forEach((n, i) => {
+    if (!i || tenues[i] === null || tenues[i - 1] === null) { figee = false; return; }
+    const bouge = Math.abs(tenues[i] - tenues[i - 1]) >= 0.35;
+    if (bouge) figee = false; else if (n.midi !== notes[i - 1].midi) figee = true;
+    if (figee && r.justes[i]) { r.justes[i] = false; detail[i].raison = 'faux'; }
+  });
   return notes.map((n, i) => ({ juste: r.justes[i], compte: n.duree >= COURTE && !ignorees.has(n), duree: n.duree, raison: r.justes[i] ? null : detail[i].raison }));
 }
 
@@ -173,6 +211,8 @@ export class LecteurChant {
   }
 
   get voix() { return this.profil.voix; }
+  /** Retard de la voix sur la musique, mesuré pendant les chansons et gardé pour l'appareil. */
+  get retard() { return this.reglages.retards?.[this.reglages.ecouteurs ? 'ecouteurs' : 'haut'] ?? RETARD; }
 
   /** Met la chanson au ton de la voix et à la vitesse choisie ; tout est ensuite en millisecondes. */
   preparer() {
@@ -214,15 +254,19 @@ export class LecteurChant {
       <div class="rang options-chant">
         <label><input type="checkbox" name="ecouteurs" ${this.reglages.ecouteurs ? 'checked' : ''}> J’ai des écouteurs</label>
         <label><input type="checkbox" name="lent" ${this.lent ? 'checked' : ''}> Plus lentement</label>
+        <label><input type="checkbox" name="garder" ${this.garderEssai ? 'checked' : ''}> Enregistrer mon essai</label>
+        ${this.micro.choix.length > 1 ? `<label>Micro <select name="micro"><option value="">Automatique</option>${this.micro.choix.map((m) => `<option value="${esc(m.id)}" ${m.id === this.reglages.micro ? 'selected' : ''}>${esc(m.nom)}</option>`).join('')}</select></label>` : ''}
         ${connue ? '<button class="simple" data-a="hauteur">Changer ma hauteur</button>' : ''}
       </div>
-      <p class="discret-chant">${this.reglages.ecouteurs ? 'Branche tes écouteurs là où sort la musique. L’air joue doucement pour te guider.' : 'Sans écouteurs, la musique joue moins fort pour laisser entendre ta voix.'} Ta voix n’est ni enregistrée ni envoyée.</p>
+      <p class="discret-chant">${this.reglages.ecouteurs ? 'Branche tes écouteurs là où sort la musique. L’air joue doucement pour te guider.' : 'Sans écouteurs, la musique joue moins fort pour laisser entendre ta voix.'} ${this.garderEssai ? 'Ta voix sera enregistrée sur cet appareil. Rien n’est envoyé.' : 'Ta voix n’est ni enregistrée ni envoyée.'}</p>
     </div>`);
     this.$('[data-a=reprendre]').disabled = true;
   }
 
-  regler({ name, checked }) {
+  regler({ name, checked, value }) {
     if (name === 'ecouteurs') { this.reglages.ecouteurs = checked; this.garderReglages(); }
+    if (name === 'garder') this.garderEssai = checked;
+    if (name === 'micro') { this.reglages.micro = value; this.garderReglages(); this.fermerMicro(); }
     if (name === 'lent') { this.lent = checked; this.preparer(); }
     this.accueil();
   }
@@ -235,15 +279,23 @@ export class LecteurChant {
       case 'chanter': return this.demarrer(true);
       case 'apprendre': return this.apprendre();
       case 'ecouter': return this.demarrer(false);
+      case 'garder': return this.garderFichier(b);
       case 'reprendre': this.arreter(); this.preparer(); return this.accueil();
       default: return undefined;
     }
   }
 
+  async garderFichier(bouton) {
+    const { prise, zero, trames, details } = this.essai;
+    bouton.disabled = true;
+    telecharger(await composerEssai({ prise: await prise, zero, trames, ...details }), `essai-${this.chanson.id}`);
+    bouton.textContent = 'Enregistrement gardé';
+  }
+
   async ouvrirMicro() {
     if (this.enAttente) return false;
     this.enAttente = true;
-    try { await this.micro.ouvrir(this.son.ctx); } catch (e) { if (!this.ferme) this.accueil(e.message); return false; } finally { this.enAttente = false; }
+    try { await this.micro.ouvrir(this.son.ctx, this.reglages.micro); } catch (e) { if (!this.ferme) this.accueil(e.message); return false; } finally { this.enAttente = false; }
     // L'écran a pu être quitté pendant que le navigateur demandait la permission.
     if (this.ferme || document.hidden) { this.fermerMicro(); return false; }
     this.$('.temoin').hidden = false;
@@ -327,8 +379,10 @@ export class LecteurChant {
     // En apprenant, on vient d'entendre la phrase : pas de note de départ, et un décompte plus court.
     const compte = lecon ? (chante ? 2 * this.pulsation : 700) : this.compte * this.pulsation;
     const reference = chante && !lecon;
-    this.jeu = { chante, lecon, de, fin, reference, zero: performance.now() + (reference ? REFERENCE : 0) + compte + 100 - de, compte, evenements, k: 0, trames: [], sonnent: new Map(), ligne: lecon?.ligne ?? 0, pointees: 0 };
+    this.jeu = { chante, lecon, de, fin, reference, zero: performance.now() + (reference ? REFERENCE : 0) + compte + 100 - de, compte, evenements, k: 0, trames: [], sonnent: new Map(), retard: null, ligne: lecon?.ligne ?? 0, pointees: 0 };
     this.trace = [];
+    this.essai = null;
+    if (chante && !lecon && this.garderEssai) this.jeu.prise = enregistrer(this.micro.flux);
     if (reference) this.donnerDepart(true);
     if (lecon) { this.montrerParoles(lecon.ligne); this.consigner(lecon.texte); }
     this.$('[data-a=reprendre]').disabled = false;
@@ -337,13 +391,14 @@ export class LecteurChant {
   arreter() {
     this.ecoute = null;
     if (!this.jeu) return;
+    this.jeu.prise?.oublier();
     this.jeu = null;
     this.piano.toutCouper();
     this.son.toutCouper();
     this.$('.decompte').hidden = true;
   }
 
-  avancer(maintenant, mesure) {
+  avancer(maintenant, mesures) {
     const j = this.jeu;
     const t = maintenant - j.zero;
     if (j.reference && !j.lache && t >= -j.compte - 100) { j.lache = true; this.donnerDepart(false); }
@@ -356,25 +411,39 @@ export class LecteurChant {
     d.hidden = t >= j.de || (j.reference && t < -j.compte) || (j.lecon && !j.chante);
     if (!d.hidden) d.textContent = Math.max(1, Math.ceil((j.de - t) / this.pulsation));
     if (!j.lecon) this.consigner(t < -j.compte ? `♪ Écoute ta note : ${nomNote(this.notes[0].midi)}` : '');
-    if (mesure && j.chante && t >= j.de - 200) {
-      const trame = { ...ecarter(mesure, this.voix, this.reglages.ecouteurs ? [] : [...j.sonnent.keys()]), t };
+    for (const mesure of j.chante ? mesures : []) {
+      const quand = mesure.t - j.zero;
+      if (quand < j.de - 200) continue;
+      const trame = { ...ecarter(mesure, this.voix, this.reglages.ecouteurs ? [] : [...j.sonnent.keys()]), t: quand };
       j.trames.push(trame);
-      const cible = this.noteA(t - RETARD);
-      this.trace.push({ t: t - RETARD, midi: cible && entendue(trame, SEUIL) ? cible.midi + ecart(trame.midi, cible.midi) : null, juste: !!cible && trame.midi !== null && Math.abs(ecart(trame.midi, cible.midi)) <= 1 });
+      const chantee = quand - this.retard;
+      const cible = this.noteA(chantee);
+      this.trace.push({ t: chantee, midi: cible && entendue(trame, SEUIL) ? cible.midi + ecart(trame.midi, cible.midi) : null, juste: !!cible && trame.midi !== null && Math.abs(ecart(trame.midi, cible.midi)) <= 1 });
     }
     const i = this.lignes.findIndex((l) => t < l.at(-1).debut + l.at(-1).duree);
     if (!j.lecon && i >= 0 && i !== j.ligne) { j.ligne = i; this.montrerParoles(i); }
     this.suivreSyllabe(t);
-    if (j.chante && !j.lecon) while (j.pointees < this.lignes.length && t > this.finLigne(j.pointees) + INDULGENT.retardMax + 50) this.pointerLigne(j.pointees++);
-    if (t > j.fin + (j.chante || !j.lecon ? TRAINE : 150)) { if (j.lecon) this.suivreLecon(); else this.terminer(); }
+    if (j.chante && !j.lecon) while (j.pointees < this.lignes.length && t > this.finLigne(j.pointees) + this.attente) this.pointerLigne(j.pointees++);
+    if (t > j.fin + (j.chante ? Math.max(TRAINE, this.attente) : j.lecon ? 150 : TRAINE)) { if (j.lecon) this.suivreLecon(); else this.terminer(); }
   }
 
+  /** Temps à laisser après une ligne pour que la fin de la voix arrive, retard compris. */
+  get attente() { return Math.max(600, this.retard + 300); }
   finLigne(i) { const n = this.lignes[i].at(-1); return n.debut + n.duree; }
   noteA(t) { return this.notes.find((n) => t < n.debut + n.duree) ?? null; }
 
   pointerLigne(i) {
     const notes = this.lignes[i];
-    pointer(this.jeu.trames, notes, this.ignorees).forEach((p, k) => this.points.set(notes[k], p));
+    const { jeu } = this;
+    // En apprenant, une phrase seule ne suffit pas toujours : on garde alors le dernier retard connu.
+    const faites = this.jeu.lecon ? notes : this.lignes.slice(0, i + 1).flat();
+    const seuil = seuilDe(jeu.trames);
+    const r = mesurerRetard(jeu.trames, faites, { seuil });
+    if (r.part >= 0.6) {
+      jeu.retard = r.retard;
+      if (faites.length >= 8) { this.reglages.retards = { ...this.reglages.retards, [this.reglages.ecouteurs ? 'ecouteurs' : 'haut']: r.retard }; this.retenu = true; }
+    }
+    pointer(jeu.trames, notes, this.ignorees, { retard: jeu.retard, seuil }).forEach((p, k) => this.points.set(notes[k], p));
   }
 
   /** Après l'exemple, c'est à la personne ; après son essai, on refait la phrase ou on passe à la suivante. */
@@ -397,9 +466,15 @@ export class LecteurChant {
   }
 
   terminer() {
-    const { chante, pointees } = this.jeu;
+    const { chante, pointees, prise, trames, zero, retard } = this.jeu;
+    if (prise) {
+      this.jeu.prise = null;
+      const notes = this.notes.map((n) => [Math.round(n.debut), Math.round(n.duree), n.midi, n.texte]);
+      this.essai = { prise: prise.finir(), zero, trames, details: { genre: 'chanson', chanson: this.chanson.id, ms: this.ms, voix: this.voix, ecouteurs: this.reglages.ecouteurs, retard, notes, micro: this.micro.details } };
+    }
     if (chante) for (let i = pointees; i < this.lignes.length; i++) this.pointerLigne(i);
     this.arreter();
+    if (this.retenu) { this.retenu = false; this.garderReglages(); }
     if (!chante) { this.preparer(); this.accueil(); return; }
     const r = bilan([...this.points.values()]);
     const avant = this.precedent;
@@ -412,7 +487,8 @@ export class LecteurChant {
       <div class="rang"><button class="gros second" data-a="reprendre" aria-label="Rechanter">${ICONES.reprendre}</button>
       <button class="gros" data-a="retour" aria-label="Continuer">${ICONES.jouer}</button></div>
       ${r.part < 0.75 ? `<div class="rang"><button class="principal" data-a="apprendre">Apprendre phrase par phrase</button>
-        ${r.raison === 'silence' ? '' : '<button class="simple" data-a="hauteur">Trop haut ou trop bas ?</button>'}</div>` : ''}</div>`);
+        ${r.raison === 'silence' ? '' : '<button class="simple" data-a="hauteur">Trop haut ou trop bas ?</button>'}</div>` : ''}
+      ${this.essai ? '<div class="rang"><button class="simple" data-a="garder">Garder l’enregistrement</button></div>' : ''}</div>`);
   }
 
   /* Paroles */
@@ -449,9 +525,9 @@ export class LecteurChant {
     if (this.ferme) return;
     this.image = requestAnimationFrame(() => this.trame());
     const maintenant = performance.now();
-    const mesure = this.micro.ouvert && (this.ecoute || this.jeu?.chante) ? this.micro.mesurer() : null;
-    if (this.ecoute && mesure) this.chercherHauteur(mesure, maintenant);
-    if (this.jeu) this.avancer(maintenant, mesure);
+    const mesures = this.micro.ouvert && (this.ecoute || this.jeu?.chante) ? this.micro.mesurer(maintenant) : [];
+    for (const m of mesures) if (this.ecoute) this.chercherHauteur(m, maintenant);
+    if (this.jeu) this.avancer(maintenant, mesures);
     this.dessiner(this.jeu ? maintenant - this.jeu.zero : this.points.size ? this.duree : 0);
   }
 

@@ -2,7 +2,7 @@
 // Tout est écrit sur l'appareil ; synchro.js l'échange avec les autres appareils de la famille, si on le demande.
 
 const CLE = 'piano-man:v1';
-const REGLAGES = { canal: 11, instrument: 0, volume: 0.8, sonTablette: false, gauches: {}, sonClaviers: {}, metronome: true, ecouteurs: false };
+const REGLAGES = { canal: 11, instrument: 0, volume: 0.8, sonTablette: false, gauches: {}, sonClaviers: {}, metronome: true, ecouteurs: false, micro: '', retards: {} };
 
 let etat = null;
 let prevenir = () => {};
