@@ -55,27 +55,29 @@ export function apercu(bas, haut) {
   return `<svg class="apercu" viewBox="0 0 520 44" role="img" aria-label="Position sur le piano">${blanches}${noires}<circle cx="234.5" cy="36" r="4.5" fill="${COULEURS.feutre}"/></svg>`;
 }
 
+/** Main vue de dessus, comme quand on la pose sur le piano : la droite a le pouce à gauche. */
 export function main({ main: cote = 'D', doigts = [] }) {
-  // Main droite vue de dessus : le pouce (1) est à gauche.
-  const formes = [
-    { n: 1, x: 62, y: 212, r: -48, h: 104 }, { n: 2, x: 104, y: 128, r: -9, h: 122 }, { n: 3, x: 150, y: 112, r: 0, h: 136 },
-    { n: 4, x: 196, y: 124, r: 7, h: 124 }, { n: 5, x: 238, y: 158, r: 16, h: 100 },
-  ];
-  const peau = COULEURS[cote];
   const miroir = cote === 'G';
-  const corps = formes.map((f) => `<g transform="translate(${f.x} ${f.y}) rotate(${f.r})">
-      <rect x="-20" y="-62" width="40" height="${f.h + 40}" rx="20" fill="${peau}" stroke="${COULEURS.encre}" stroke-width="4"/></g>`).join('');
-  const pastilles = formes.map((f) => {
-    const a = (f.r * Math.PI) / 180;
-    const x = f.x + Math.sin(a) * 40;
-    const y = f.y - Math.cos(a) * 40;
-    const on = doigts.includes(f.n);
-    return `<g class="${on ? 'saute' : ''}"><circle cx="${miroir ? 300 - x : x}" cy="${y}" r="${on ? 27 : 14}" fill="${on ? COULEURS.ivoire : 'rgba(21,48,44,.3)'}" ${on ? `stroke="${COULEURS.encre}" stroke-width="5"` : ''}/>
-      <text x="${miroir ? 300 - x : x}" y="${y + (on ? 11 : 6)}" text-anchor="middle" fill="${on ? COULEURS.encre : COULEURS.ivoire}" font-weight="700" font-size="${on ? 32 : 17}">${f.n}</text></g>`;
+  const formes = [
+    { n: 1, de: [140, 318], a: [38, 236], l: 62 }, { n: 2, de: [138, 250], a: [92, 98], l: 57 }, { n: 3, de: [174, 240], a: [168, 62], l: 58 },
+    { n: 4, de: [212, 248], a: [245, 88], l: 57 }, { n: 5, de: [240, 284], a: [312, 156], l: 52 },
+  ];
+  const paume = 'M118 246Q180 222 262 262Q268 322 238 358Q226 374 222 396H134Q132 372 120 352Q104 310 118 246Z';
+  // Même silhouette deux fois : plus large et foncée pour le contour, puis la couleur.
+  const silhouette = (couleur, plus) => `<g fill="none" stroke="${couleur}" stroke-linecap="round" stroke-linejoin="round">
+    ${formes.map((f) => `<path d="M${f.de}L${f.a}" stroke-width="${f.l + plus}"/>`).join('')}<path d="${paume}" fill="${couleur}" stroke-width="${plus + 8}"/></g>`;
+  const X = (x) => (miroir ? 350 - x : x);
+  const pastilles = formes.map(({ n, a: [x, y] }) => {
+    const on = doigts.includes(n);
+    return `<g class="${on ? 'saute' : ''}">${on ? `<circle cx="${X(x)}" cy="${y}" r="23" fill="${COULEURS.ivoire}" stroke="${COULEURS.encre}" stroke-width="3"/>` : ''}
+      <text x="${X(x)}" y="${y + (on ? 12 : 11)}" text-anchor="middle" fill="${COULEURS.encre}" font-weight="800" font-size="${on ? 35 : 30}" ${on ? '' : 'opacity=".55"'}>${n}</text></g>`;
   }).join('');
-  return `<svg class="dessin" viewBox="0 0 300 380" role="img" aria-label="Main ${cote === 'D' ? 'droite' : 'gauche'}">
-    <g ${miroir ? 'transform="translate(300 0) scale(-1 1)"' : ''}>${corps}
-    <path d="M86 215Q150 180 250 215L240 300Q232 356 170 356T96 300Z" fill="${peau}"/></g>${pastilles}</svg>`;
+  return `<svg class="dessin" viewBox="0 0 350 444" role="img" aria-label="Main ${miroir ? 'gauche' : 'droite'}">
+    <g ${miroir ? 'transform="translate(350 0) scale(-1 1)"' : ''}>${silhouette(COULEURS.encre, 12)}${silhouette(COULEURS[cote], 0)}
+      <circle cx="166" cy="300" r="7" fill="${COULEURS.encre}"/><circle cx="212" cy="300" r="7" fill="${COULEURS.encre}"/>
+      <path d="M168 320q21 22 42 0" fill="none" stroke="${COULEURS.encre}" stroke-width="6" stroke-linecap="round"/>
+      <rect x="106" y="384" width="144" height="52" rx="16" fill="${miroir ? COULEURS.ivoire : COULEURS.feutre}" stroke="${COULEURS.encre}" stroke-width="6"/>
+    </g>${pastilles}</svg>`;
 }
 
 /** Notes sur la portée, reliées aux touches du clavier. */
