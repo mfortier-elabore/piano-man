@@ -66,6 +66,17 @@ export function estimer(son, frequence) {
   return { midi: 69 + 12 * Math.log2(hz / 440), clarte: Math.min(1, b), niveau };
 }
 
+/** Trames, triées par temps, de l'instant « de » à l'instant « a ». */
+function entre(trames, de, a) {
+  const rang = (t) => {
+    let bas = 0;
+    let haut = trames.length;
+    while (bas < haut) { const m = (bas + haut) >> 1; if (trames[m].t < t) bas = m + 1; else haut = m; }
+    return bas;
+  };
+  return trames.slice(rang(de), rang(a));
+}
+
 /** Écart en demi-tons sans tenir compte de l'octave, de -6 à 6. */
 export const ecart = (midi, cible) => { const e = midi - cible; return e - 12 * Math.round(e / 12); };
 
@@ -79,23 +90,34 @@ export function centile(valeurs, p) {
 export const entendue = (trame, seuil) => trame.midi !== null && trame.clarte >= CLARTE_MIN && trame.niveau > seuil;
 
 /**
+ * Réglages pour chanter en apprenant : une note courte ou en retard compte, si ce qu'on entend est surtout juste.
+ * La tolérance reste sous un demi-ton : à un demi-ton et plus, une seule note tenue validerait deux notes voisines de l'air.
+ */
+export const INDULGENT = { tolerance: 0.8, retardMax: 600, courtes: true };
+const PART_CHANTEE = 0.3; // part minimale de la note à entendre, avec « courtes »
+
+/** Part de bonnes mesures à atteindre pour valider une note : sur sa durée, ou sur ce qui est chanté. */
+const reussie = (bonnes, nettes, toutes, courtes) => toutes > 0
+  && (courtes ? bonnes >= 0.55 * Math.max(nettes, PART_CHANTEE * toutes) : bonnes / toutes >= PART_JUSTE);
+
+/**
  * Compare les trames { t, midi, clarte, niveau } aux notes { debut, duree, midi }, en millisecondes.
  * Cherche le retard du micro et du chanteur, le même pour toute la phrase.
  */
-export function noter(trames, notes, { seuil = -60, transposition = 0 } = {}) {
+export function noter(trames, notes, { seuil = -60, transposition = 0, tolerance = TOLERANCE, retardMax = 400, courtes = false } = {}) {
   let bilan = null;
-  for (let retard = 0; retard <= 400; retard += 50) {
+  for (let retard = 0; retard <= retardMax; retard += 50) {
     const ecarts = [];
     let nettete = 0;
     const justes = notes.map((note) => {
       const de = note.debut + retard + note.duree * 0.1;
       const a = note.debut + retard + note.duree * 0.9;
-      const dedans = trames.filter((x) => x.t >= de && x.t < a);
-      const bons = dedans.filter((x) => entendue(x, seuil)).map((x) => ecart(x.midi, note.midi + transposition)).filter((e) => Math.abs(e) <= TOLERANCE);
+      const dedans = entre(trames, de, a);
+      const nettes = dedans.filter((x) => entendue(x, seuil));
+      const bons = nettes.map((x) => ecart(x.midi, note.midi + transposition)).filter((e) => Math.abs(e) <= tolerance);
       ecarts.push(...bons);
-      const part = dedans.length ? bons.length / dedans.length : 0;
-      nettete += part;
-      return part >= PART_JUSTE;
+      nettete += dedans.length ? bons.length / dedans.length : 0;
+      return reussie(bons.length, nettes.length, dedans.length, courtes);
     });
     const nombre = justes.filter(Boolean).length;
     if (!bilan || nombre > bilan.nombre || (nombre === bilan.nombre && nettete > bilan.nettete + 1e-9)) bilan = { nombre, nettete, retard, justes, justesse: centile(ecarts, 0.5) };
@@ -122,14 +144,14 @@ export function noterLibre(trames, notes, options = {}) {
  * Pour chaque note, ce qui a été entendu : parts de silence, de son sans hauteur nette, de fausse note et de bonne note.
  * ecart : demi-tons entre la voix et la note voulue, une fois le décalage commun retiré.
  */
-export function expliquer(trames, notes, { seuil = -60, retard = 0, decalage = 0 } = {}) {
+export function expliquer(trames, notes, { seuil = -60, retard = 0, decalage = 0, tolerance = TOLERANCE, courtes = false } = {}) {
   return notes.map((note) => {
     const de = note.debut + retard + note.duree * 0.1;
     const a = note.debut + retard + note.duree * 0.9;
-    const dedans = trames.filter((x) => x.t >= de && x.t < a);
+    const dedans = entre(trames, de, a);
     const part = (test) => (dedans.length ? dedans.filter(test).length / dedans.length : 0);
     const nettes = dedans.filter((x) => entendue(x, seuil));
-    const faux = (x) => Math.abs(ecart(x.midi, note.midi + decalage)) > TOLERANCE;
+    const faux = (x) => Math.abs(ecart(x.midi, note.midi + decalage)) > tolerance;
     const r = {
       mesures: dedans.length,
       silence: part((x) => x.niveau <= seuil),
@@ -140,6 +162,6 @@ export function expliquer(trames, notes, { seuil = -60, retard = 0, decalage = 0
       ecart: centile(nettes.map((x) => ecart(x.midi, note.midi + decalage)), 0.5),
     };
     const pires = [['silence', r.silence], ['flou', r.flou], ['faux', r.faux]].sort((x, y) => y[1] - x[1]);
-    return { ...r, raison: r.juste >= PART_JUSTE ? null : dedans.length < 5 ? 'mesures' : pires[0][0] };
+    return { ...r, raison: reussie(dedans.filter((x) => entendue(x, seuil) && !faux(x)).length, nettes.length, dedans.length, courtes) ? null : dedans.length < 5 ? 'mesures' : pires[0][0] };
   });
 }

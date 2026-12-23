@@ -11,7 +11,7 @@ npm start            # puis http://localhost:8080
 ```
 
 - `?essai` ajoute un clavier tactile, pour naviguer sans piano.
-- `test-midi.html` vérifie la connexion, le délai et la sortie MIDI.
+- `test-midi.html` vérifie la connexion, le délai et la sortie MIDI. `chant/` vérifie que le micro suit la voix.
 
 ## Tester
 
@@ -20,6 +20,7 @@ npm install
 npm test                   # moteur, musique, import MIDI
 npm run test:navigateur    # parcours complets dans Chrome, avec un faux piano
 npm run test:navigateur -- import   # une partie seulement
+node tests/chant-navigateur.mjs     # chant, avec un faux micro
 ```
 
 La variable `CHROME` donne le chemin de Chrome s'il n'est pas à `/usr/bin/google-chrome`.
@@ -33,6 +34,7 @@ La variable `CHROME` donne le chemin de Chrome s'il n'est pas à `/usr/bin/googl
 | `src/scene.js`, `src/disposition.js` | Notes qui tombent et partition |
 | `src/lecteur.js`, `src/app.js`, `src/dessins.js` | Écrans, navigation, dessins |
 | `src/seance.js`, `src/studio.js` | Improvisation en boucle et enregistrement de cinq pistes : moteur, puis écran |
+| `src/voix.js`, `src/chansons.js`, `src/chant.js` | Hauteur de la voix et pointage, paroles, écran de chant. Le son du micro reste sur l'appareil. |
 | `src/grilles.js` | Suites d'accords et styles d'accompagnement |
 | `src/lecons.js`, `src/repertoire.js`, `src/partition-texte.js` | Parcours, répertoire et petit langage pour écrire les morceaux |
 | `src/fichier-midi.js`, `src/musicxml.js` | Import |
@@ -41,6 +43,10 @@ La variable `CHROME` donne le chemin de Chrome s'il n'est pas à `/usr/bin/googl
 ## Ajouter un morceau
 
 Dans `src/repertoire.js`, avec `ecrire({ … })`, un `groupe` et un `niveau` de 1 à 3. `C4:.5` est une croche, `R` un silence, `^3` un doigté, `|` une barre de mesure. Une mesure au mauvais nombre de temps lève une erreur.
+
+## Ajouter une chanson à chanter
+
+Dans `src/chansons.js`, placer les paroles sur un morceau du répertoire, une syllabe par note de la main droite. Un mauvais compte lève une erreur. Seulement des paroles du domaine public.
 
 ## Ajouter une suite d'accords
 

@@ -118,6 +118,7 @@ export const ICONES = {
   drapeau: trace('<path d="M6 21V4m0 1c4-3 7 2 12-1v9c-5 3-8-2-12 1" fill="none"/>'),
   haut: trace('<path d="M4 10v4h4l5 4V6L8 10zM16.500 9a4 4 0 0 1 0 6m2.500-8.500a8 8 0 0 1 0 11"/>'),
   muet: trace('<path d="M4 10v4h4l5 4V6L8 10zM17 10l4 4m0-4l-4 4"/>'),
+  micro: trace('<rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21M8.500 21h7"/>'),
   baguette: trace('<path d="M4 20L15 9M13 7l4 4M18 3v4m2-2h-4M7 5v3m1.500-1.500h-3M19 14v3m1.500-1.500h-3"/>'),
   boucle: trace('<path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4"/>'),
   outils: trace('<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),

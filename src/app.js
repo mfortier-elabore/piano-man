@@ -6,6 +6,8 @@ import { Son } from './son.js';
 import { LecteurMorceau, touchDo } from './lecteur.js';
 import { Studio } from './studio.js';
 import { EMOTIONS, GRILLES } from './grilles.js';
+import { CHANSONS, GROUPES_CHANT } from './chansons.js';
+import { LecteurChant } from './chant.js';
 import { assembler, lireMidi, proposerRoles } from './fichier-midi.js';
 import { lireMusicXML, ouvrirMxl } from './musicxml.js';
 import { IMAGES, PAS, composerLecon, etapesMaison, proposer } from './lecon-maison.js';
@@ -238,13 +240,14 @@ function entete(onglet) {
       <button data-a="accueil" aria-current="${onglet === 'lecons' ? 'page' : 'false'}">${ICONES.piano}<span>Leçons</span></button>
       <button data-a="morceaux" aria-current="${onglet === 'morceaux' ? 'page' : 'false'}">${ICONES.accords}<span>Morceaux</span></button>
       <button data-a="improviser" aria-current="${onglet === 'improviser' ? 'page' : 'false'}">${ICONES.baguette}<span>Improviser</span></button>
+      <button data-a="chant" aria-current="${onglet === 'chant' ? 'page' : 'false'}">${ICONES.micro}<span>Chanter</span></button>
     </nav>
     <button class="etat ${piano.branche || essai ? 'ok' : ''}" data-a="piano">${etatPiano}</button>
     <button class="rond clair" data-a="reglages" aria-label="Réglages">${ICONES.reglages}</button>
   </header>`;
 }
 const navigation = {
-  profils: () => ecranProfils(), accueil: () => ecranAccueil(), morceaux: () => ecranMorceaux(), improviser: () => ecranImproviser(),
+  profils: () => ecranProfils(), accueil: () => ecranAccueil(), morceaux: () => ecranMorceaux(), improviser: () => ecranImproviser(), chant: () => ecranChant(),
   reglages: () => ecranReglages(), piano: () => ecranPiano(ecranAccueil, true),
 };
 
@@ -436,6 +439,31 @@ async function ecranMorceaux(message = '') {
   filtrer();
   surveillerEntete(signal, 'morceaux');
   racine.querySelector('input[type=file]').addEventListener('change', (e) => importer(e.target.files[0]), { signal });
+}
+
+/* ---------- Chanter ---------- */
+
+// Les étoiles du chant vivent avec celles des morceaux : elles se partagent et se fusionnent de la même façon.
+const cleChant = (id) => `chant-${id}`;
+
+function ecranChant() {
+  const tuile = (c) => `<button class="tuile" data-a="chanson" data-id="${c.id}"><b>${esc(c.icone)}</b><span>${esc(c.titre)}</span>${etoiles(profil.morceaux[cleChant(c.id)] ?? 0)}</button>`;
+  const signal = ecran(`${entete('chant')}<main class="page">
+    ${GROUPES_CHANT.map(([cle, titre, couleur]) => `<section class="unite ${couleur}"><h2>${titre}</h2><div class="tuiles">${CHANSONS.filter((c) => c.groupe === cle).map(tuile).join('')}</div></section>`).join('')}
+  </main>`, { ...navigation, chanson: (b) => ouvrirChanson(CHANSONS.find((c) => c.id === b.dataset.id)) });
+  surveillerEntete(signal, 'chant');
+}
+
+function ouvrirChanson(chanson) {
+  let lecteur = null;
+  ecran('', {}, () => lecteur?.fermer());
+  lecteur = new LecteurChant(racine, {
+    chanson, profil, piano, son, reglages,
+    garderReglages: () => stock.sauver(),
+    garderVoix: (midi) => { profil.voix = midi; profil.modif = Date.now(); stock.sauver(); },
+    surFin: (n) => stock.noter(profil, 'morceaux', cleChant(chanson.id), n),
+    surRetour: ecranChant,
+  });
 }
 
 /* ---------- Improviser et enregistrer ---------- */
@@ -653,7 +681,7 @@ function ecranReglages(message = '') {
       <label>Métronome en mode Au tempo <input type="checkbox" name="metronome" ${reglages.metronome ? 'checked' : ''}></label>
       <label>Accompagnement par la tablette plutôt que le piano <input type="checkbox" name="sonTablette" ${reglages.sonTablette ? 'checked' : ''}></label>
       <label>Canal MIDI de l’accompagnement <select name="canal">${Array.from({ length: 16 }, (_, i) => `<option ${reglages.canal === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
-      <a class="simple" href="test-midi.html">Vérifier le piano</a>
+      <div class="rang"><a class="simple" href="test-midi.html">Vérifier le piano</a><a class="simple" href="chant/">Vérifier le micro</a></div>
     </section>
     <section class="reglages"><h2>Tous les appareils de la famille</h2>
       ${synchro.active ? `<p data-synchro>${esc(etatSynchro())}</p>
