@@ -5,7 +5,7 @@ import { INSTRUMENTS, PianoMidi, VOIES } from './midi.js';
 import { Son } from './son.js';
 import { LecteurMorceau, touchDo } from './lecteur.js';
 import { Studio } from './studio.js';
-import { EMOTIONS, GRILLES } from './grilles.js';
+import { EMOTIONS, GRILLES, partie } from './grilles.js';
 import { CHANSONS, GROUPES_CHANT, chansonMaison, melodieChantable } from './chansons.js';
 import { couperParoles, lireParoles } from './paroles.js';
 import { AirVoix } from './air-voix.js';
@@ -582,7 +582,7 @@ function ouvrirStudio(grille, sauvegarde = null, retour = ecranImproviser) {
 const ROLES_PISTE = [['DG', 'Les deux mains'], ['D', 'Main droite'], ['G', 'Main gauche'], ['A', 'Joué par le piano'], ['X', 'Ne pas garder']];
 
 function ecranLeconMaison(grille, seance, retour, choix = null) {
-  const c = choix ?? { titre: `L’air de ${profil.nom}`, icone: IMAGES[0], accompagnement: true, ...proposer(seance.pistes) };
+  const c = choix ?? { titre: `L’air de ${profil.nom}`, icone: IMAGES[0], accompagnement: (seance.role ?? 'haut') === 'haut', ...proposer(seance.pistes) };
   const options = (liste, valeur) => liste.map(([v, n]) => `<option value="${v}" ${String(v) === String(valeur) ? 'selected' : ''}>${n}</option>`).join('');
   const touches = [53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71]
     .map((m) => [m, `${nomNote(m, 0, profil.notes === 'lettres' ? 'lettres' : 'solfege')}${m < 60 ? ', à gauche du milieu' : m === 60 ? ' du milieu' : ', à droite du milieu'}`]);
@@ -628,7 +628,7 @@ function ecranLeconMaison(grille, seance, retour, choix = null) {
     lire();
     try {
       if (!c.titre) throw new Error('Donne un nom à ta leçon');
-      return composerLecon({ ...seance, grille }, { ...c, auteur: profil.nom });
+      return composerLecon({ ...seance, grille: partie(grille, seance) }, { ...c, auteur: profil.nom });
     } catch (erreur) { racine.querySelector('.alerte').textContent = `${erreur.message}.`; return null; }
   };
   marquer();
