@@ -38,7 +38,7 @@ const PAROLES = {
   'divin-enfant': `${DIVIN} / De-puis plus de qua-tre mille ans / Nous le pro-met-taient les pro-phè-tes, /
     De-puis plus de qua-tre mille ans / Nous at-ten-dions cet heu-reux temps. / ${DIVIN}`,
   anges: `Les an-ges dans nos cam-pagnes / Ont en-ton-né l’hymn’ des cieux, / Et l’é-cho de nos mon-tagnes / Re-dit ce chant mé-lo-dieux : /
-    ${GLORIA} in ex-cel-sis De-o ! / ${GLORIA} in ex-cel-sis De _ o !`,
+    ${GLORIA} in ex-cel-sis De-o ! / ${GLORIA} in ex-cel-sis De-_-o !`,
   'bergere-noel': `D’où viens--tu, ber-gè-re, d’où viens--tu ? / Je viens de l’é-ta-ble, de m’y pro-me-ner, / J’ai vu un mi-ra-cle ce soir ar-ri-vé.`,
   tabac: 'J’ai du bon ta-bac dans ma ta-ba-tiè-re, / J’ai du bon ta-bac, tu n’en au-ras pas.',
   maman: `Ah ! vous di-rai--je, ma-man, / Ce qui cau-se mon tour-ment ? / Pa-pa veut que je rai-sonne /
@@ -54,7 +54,7 @@ const PAROLES = {
   guilleri: `Il é-tait un p’tit hom-me / Qui s’ap-p’lait Guil-le-ri, / Ca-ra-bi ; il s’en fut à la chas-se, / À la chasse aux per-drix, / Ca-ra-bi, /
     Ti-ti, ca-ra-bi, / To-to, ca-ra-bo, / Com-pè-re Guil-le-ri. / Te lai-ras--tu, te lai-ras--tu, / Te lai-ras--tu mou-_-rir ?`,
   tartine: `Il é-tait un’ da-me Tar-ti-ne / Dans un beau pa-lais de beurr’ frais. / La mu-raille é-tait de fa-ri-ne, / Le par-quet é-tait de cro-quets. /
-    La chambre à cou-cher, / É-tait d’é-chau-dés, / Le lit de bis-cuits, / C’est fort bon la nuit.`,
+    Sa chambre à cou-cher, / É-tait d’é-chau-dés, / Son lit de bis-cuits, / C’est fort bon la nuit.`,
   dumollet: `Bon vo-ya-ge, cher Du-mol-let, / À Saint--Ma-lo dé-bar-quez sans nau-fra-ge ! / Bon vo-ya-ge, cher Du-mol-let, / Et re-ve-nez si le pa-ys vous plaît !`,
   lapalisse: `Mes-sieurs, vous plaît--il d’ou-ïr / L’air du fa-meux La Pa-lis-se ? / Il pour-ra vous ré-jou-ir / Pour-vu qu’il vous di-ver-tis-se. /
     La Pa-lisse eut peu de bien / Pour sou-te-nir sa nais-san-ce, / Mais il ne man-qua de rien / Dès qu’il fut dans l’a-bon-dan-ce.`,
