@@ -315,6 +315,42 @@ essai('morceaux : styles, filtre par niveau, un nouvel air joué au complet', as
   await page.waitForSelector('.resultat', { timeout: 9000 });
 }, {});
 
+essai('sans piano : on écoute un morceau et une grille, l’appareil joue', async (page) => {
+  await page.evaluate(() => fauxPiano.brancher(false));
+  const compter = () => page.evaluate(async () => {
+    const { Son } = await import('/src/son.js');
+    if (!Son.prototype.vrai) { Son.prototype.vrai = Son.prototype.jouer; window.joues = 0; Son.prototype.jouer = function (on, ...r) { if (on) window.joues++; return this.vrai(on, ...r); }; }
+    const n = window.joues; window.joues = 0; return n;
+  });
+  await compter();
+  await ouvrir(page, 'clair');
+  await page.waitForSelector('text=Branche le piano et allume-le');
+  await page.click('text=Écouter sans piano');
+  await attendre(2500);
+  assert.ok(await page.locator('.voile').isHidden(), 'la partition est visible');
+  assert.ok(await compter() > 1, 'le son sort de l’appareil');
+  await page.click('[data-a=pause]');
+  await page.click('.voile [data-a=partir]');
+  await attendre(1500);
+  assert.ok(await compter() > 0, 'pause et reprise marchent aussi');
+  await page.click('[data-mode=attente]');
+  await page.waitForSelector('text=Branche le piano et allume-le');
+  await page.evaluate(() => fauxPiano.brancher(true));
+  await page.waitForSelector('.voile [data-a=partir]');
+  await page.click('[data-a=retour]');
+  await page.evaluate(() => fauxPiano.brancher(false));
+  await page.click('nav [data-a=improviser]');
+  await page.click('[data-id=carillon]');
+  await page.click('text=Écouter sans piano');
+  await attendre(4000);
+  assert.ok(await compter() > 1);
+  assert.ok(await page.locator('.piste-c button').first().isDisabled(), 'pas d’enregistrement sans piano');
+  await page.evaluate(() => fauxPiano.brancher(true));
+  await attendre(200);
+  assert.equal(await page.locator('[aria-label=Pause]').count(), 1, 'la musique continue au branchement');
+  assert.ok(await page.locator('.piste-c button').first().isEnabled());
+});
+
 essai('câble débranché : pause, puis reprise au même endroit', async (page) => {
   await ouvrir(page, 'clair');
   await attendre(900);

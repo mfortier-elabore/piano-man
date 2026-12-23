@@ -276,7 +276,7 @@ export class Studio {
     const pistes = seance.pistes.map((p, i) => {
       const enPrise = seance.prise?.piste === i;
       if (enPrise) return `<div class="piste-c prise"><button data-piste="${i}">${ICONES.stop}<span>${seance.longueur ? 'Annuler' : 'Terminer'}</span></button></div>`;
-      if (!p) return `<div class="piste-c vide"><button data-piste="${i}" aria-label="Enregistrer la piste ${i + 1}" ${seance.prise ? 'disabled' : ''}><i></i><span>${i + 1}</span></button></div>`;
+      if (!p) return `<div class="piste-c vide"><button data-piste="${i}" aria-label="Enregistrer la piste ${i + 1}" ${seance.prise || this.debranche ? 'disabled' : ''}><i></i><span>${i + 1}</span></button></div>`;
       return `<div class="piste-c pleine p${i}" ${p.muette ? 'data-muette' : ''}><button data-piste="${i}" aria-pressed="${!p.muette}" aria-label="Piste ${i + 1}, ${p.muette ? 'muette' : 'audible'}">${p.muette ? ICONES.muet : ICONES.haut}<span>${i + 1}</span></button>
         <button data-options="${i}" aria-label="Options de la piste ${i + 1}" aria-expanded="${ouverte === i}">${ICONES.outils}</button></div>`;
     }).join('');
@@ -370,7 +370,7 @@ export class Studio {
   }
 
   partir() {
-    if (this.debranche || (!this.grille && this.seance.vide)) return;
+    if (!this.grille && this.seance.vide) return;
     this.cacherVoile();
     this.seance.demarrer(performance.now());
     this.afficher();
@@ -392,7 +392,7 @@ export class Studio {
   }
 
   deplacer(bouger) {
-    if (this.debranche || this.seance.prise) return;
+    if (this.seance.prise) return;
     if (this.invite) this.cacherVoile();
     bouger();
     this.afficher();
@@ -470,12 +470,16 @@ export class Studio {
     if (!this.piano.branche) {
       this.debranche = true;
       this.suspendre();
-      this.montrerVoile(`${cable}<p>Branche le piano et allume-le.</p>`);
+      // Sans piano, on peut quand même écouter la grille et les pistes ; l'appareil joue.
+      const ecouter = this.grille || !this.seance.vide;
+      this.montrerVoile(`${cable}<p>Branche le piano et allume-le.</p>${ecouter ? `<button class="ligne" data-a="jouer">${ICONES.oreille}<span>Écouter sans piano</span></button>` : ''}`);
+      this.afficher();
     } else if (this.debranche) {
       this.debranche = false;
       this.placerClavier();
-      this.cacherVoile();
-      this.inviter();
+      this.son.toutCouper();
+      if (!this.seance.enCours) { this.cacherVoile(); this.inviter(); }
+      this.afficher();
     }
   }
 

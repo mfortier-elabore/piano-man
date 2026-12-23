@@ -21,6 +21,8 @@ export class LecteurMorceau {
     const presentes = ['D', 'G'].filter((m) => this.morceau.notes.some((n) => n.main === m));
     this.presentes = presentes.join('');
     this.mains = options.mains ?? this.presentes;
+    this.modeEtape = this.mode;
+    this.debranche = false;
     this.boucle = null;
     this.accompagnement = true;
     this.outils = !this.profil.petit;
@@ -191,12 +193,19 @@ export class LecteurMorceau {
     this.montrerPlace();
   }
 
+  /** Il faut un piano pour jouer, pas pour écouter. */
+  get bloque() { return this.debranche && this.mode !== 'ecoute'; }
+
   surveillerPiano() {
     if (this.essai || this.fini) return;
-    if (!this.piano.branche) {
+    if (this.mode === 'ecoute') {
+      // Pas besoin de piano pour écouter : l'appareil joue. S'il arrive en route, la suite sort du piano.
+      if (this.debranche !== !this.piano.branche) this.son.toutCouper();
+      this.debranche = !this.piano.branche;
+    } else if (!this.piano.branche) {
       this.moteur.pause();
       this.debranche = true;
-      this.montrerVoile(`${cable}<p>Branche le piano et allume-le.</p>`);
+      this.montrerVoile(`${cable}<p>Branche le piano et allume-le.</p><button class="ligne" data-a="ecouter">${ICONES.oreille}<span>Écouter sans piano</span></button>`);
     } else if (this.debranche) {
       this.debranche = false;
       // Le clavier rebranché n'est peut-être pas le même.
@@ -227,7 +236,7 @@ export class LecteurMorceau {
       else this.scene.enfoncer(midi, 'libre');
       return;
     }
-    if (this.debranche) return;
+    if (this.bloque) return;
     if (this.pret) {
       this.scene.enfoncer(midi, 'libre');
       if (this.moteur.groupes[0]?.notes.some((n) => n.midi === midi)) this.partir();
@@ -264,8 +273,9 @@ export class LecteurMorceau {
     this.fini = performance.now();
     this.surFin?.(bilan, this.mode);
     if (this.mode === 'ecoute') {
-      if (this.guide) return this.suite();
-      this.mode = 'attente';
+      // Écouter pendant une étape à jouer ne la fait pas passer.
+      if (this.guide && this.modeEtape === 'ecoute') return this.suite();
+      this.mode = this.modeEtape === 'ecoute' ? 'attente' : this.modeEtape;
       return this.nouveau();
     }
     const faibles = this.mesuresFaibles();
@@ -313,10 +323,11 @@ export class LecteurMorceau {
     switch (b.dataset.a) {
       case 'retour': return this.surRetour();
       case 'reprendre': return this.nouveau();
-      case 'pause': return this.moteur.enCours ? this.suspendre() : !this.fini && !this.debranche ? this.partir() : undefined;
+      case 'pause': return this.moteur.enCours ? this.suspendre() : !this.fini && !this.bloque ? this.partir() : undefined;
       case 'reculer': return this.deplacer(this.moteur.mesure - 1);
       case 'avancer': return this.deplacer(this.moteur.mesure + 1);
-      case 'partir': return this.debranche ? undefined : this.partir();
+      case 'partir': return this.bloque ? undefined : this.partir();
+      case 'ecouter': this.mode = 'ecoute'; return this.nouveau();
       case 'ralentir':
         this.vitesse = Math.max(0.4, this.vitesse - 0.2);
         this.$('input').value = this.vitesse * 100;
