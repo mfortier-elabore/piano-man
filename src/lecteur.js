@@ -188,7 +188,8 @@ export class LecteurMorceau {
   accompagner(on, midi, velocite, n) {
     if (on && !this.accompagnement && this.mode !== 'ecoute') return;
     const force = velocite * this.reglages.volume;
-    if (this.reglages.sonTablette || !this.piano.sortie) this.son.jouer(on, midi, force, 0, `${n?.main === 'A' ? 'accompagnement' : 'mains'}:${midi}`);
+    // Les accords graves s'entendent moins dans des écouteurs que sur le piano : on les joue un peu plus fort.
+    if (this.reglages.sonTablette || !this.piano.sortie) this.son.jouer(on, midi, n?.main === 'A' ? force * 1.3 : force, 0, `${n?.main === 'A' ? 'accompagnement' : 'mains'}:${midi}`);
     else this.piano.jouer(on, midi, force, n?.main === 'A' ? VOIES.accompagnement : VOIES.mains);
   }
 

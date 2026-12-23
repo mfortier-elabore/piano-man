@@ -24,7 +24,7 @@ test('sortie : jamais un clavier sans son ni la synthèse de Windows', () => {
   assert.ok(!monter(['Keystation Mini 32']).sortie);
   assert.equal(monter(['CASIO USB-MIDI'], ['Microsoft GS Wavetable Synth', 'CASIO USB-MIDI']).sortie.name, 'CASIO USB-MIDI');
   const deux = monter(['Keystation Mini 32', 'CASIO USB-MIDI']);
-  assert.equal(deux.sortie.name, 'CASIO USB-MIDI');
+  assert.ok(!deux.sortie, 'tout sort de l’application');
   assert.deepEqual(deux.claviers.map((c) => c.son), [true, false]);
   assert.equal(deux.petit, null);
 });
@@ -54,4 +54,16 @@ test('fenêtre : le plus de notes possible, en octaves entières', () => {
   const z = placerFenetre([36, 60, 62, 64, 84], 32);
   assert.ok([60, 62, 64].every((m) => m >= z.bas && m <= z.haut));
   assert.equal(z.bas % 12, 0);
+});
+
+test('son activé à la main : aucune sortie, même si elle porte un autre nom ; désactivé, le piano reprend', () => {
+  const p = monter(['CASIO USB-MIDI 1'], ['CASIO USB-MIDI 2']);
+  const envois = [];
+  p.sortie.send = (d) => envois.push([...d]);
+  p.jouer(true, 60);
+  p.choisirSon('CASIO USB-MIDI 1', true);
+  assert.ok(!p.sortie);
+  assert.ok(envois.some(([s, c]) => (s & 0xf0) === 0xb0 && c === 123), 'la note en cours est coupée');
+  p.choisirSon('CASIO USB-MIDI 1', false);
+  assert.equal(p.sortie.name, 'CASIO USB-MIDI 2');
 });

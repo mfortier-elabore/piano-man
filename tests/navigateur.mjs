@@ -171,6 +171,66 @@ essai('clavier sans son : tout sort de l’appareil, réglage retenu', async (pa
   assert.deepEqual((await etat(page)).reglages.sonClaviers, { 'Keystation Mini 32': false });
 }, { clavier: KEYSTATION });
 
+/** Tout ce que l'application joue doit s'entendre dans l'appareil, et rien ne doit partir vers le clavier. */
+const toutDansLAppareil = async (page) => {
+  await ecouter(page);
+  if ((await page.locator('[data-son]').count()) === 0) await page.click('[data-a=reglages]');
+  if (!await page.isChecked('[data-son]')) await page.check('[data-son]');
+  await page.click('[data-a=accueil]');
+  await page.evaluate(() => { fauxPiano.envois.length = 0; });
+  // Niveau réel envoyé au haut-parleur, sans que l'élève joue.
+  const niveau = async (partie, ms = 1500) => {
+    await page.evaluate(() => { window.sons = []; });
+    let pic = 0;
+    for (let t = 0; t < ms; t += 50) {
+      await attendre(50);
+      pic = Math.max(pic, await page.evaluate(() => {
+        if (!window.leSon?.ctx) return 0;
+        window.sonde ??= (() => { const a = leSon.ctx.createAnalyser(); leSon.sortie.connect(a); return a; })();
+        const d = new Float32Array(2048); sonde.getFloatTimeDomainData(d);
+        return Math.max(...d.map(Math.abs)) * 4;
+      }));
+    }
+    assert.ok((await sons(page)).some((s) => s[1] === partie), `${partie} : ${JSON.stringify(await sons(page))}`);
+    assert.ok(pic > 0.05, `${partie} s'entend (${pic})`);
+    assert.equal((await envoisNotes(page)).length, 0, `${partie} : rien vers le clavier`);
+    return pic;
+  };
+  await ouvrir(page, 'clair');
+  await page.click('[data-mode=ecoute]');
+  await niveau('mains', 1200);
+  await niveau('accompagnement', 3500);
+  await page.click('[data-mode=attente]');
+  await attendre(900);
+  await enfoncer(page, 60);
+  await niveau('accompagnement', 100).catch(async () => { await enfoncer(page, 60); });
+  await page.click('[data-a=retour]');
+  await page.click('nav [data-a=improviser]');
+  await page.click('[data-e=jazz]');
+  await page.click('[data-id=blues]');
+  await page.click('.voile [data-a=jouer]');
+  await niveau('accompagnement', 4500);
+  await page.click('[data-a=retour]');
+};
+essai('son dans l’application, Casio réglé à la main : accompagnement, impro et démonstration dans l’appareil', toutDansLAppareil);
+essai('son dans l’application, sortie au nom différent : même chose', toutDansLAppareil, { clavier: { nom: 'USB MIDI 1', nomSortie: 'USB MIDI 2' } });
+essai('son dans l’application, Keystation : même chose', toutDansLAppareil, { clavier: KEYSTATION });
+essai('son dans l’application : la piste enregistrée est rejouée dans l’appareil', async (page) => {
+  await ecouter(page);
+  await page.click('[data-a=improviser]');
+  await page.click('[data-a=libre]');
+  await page.locator('[type=range]').fill('180');
+  await page.click('[data-piste="0"]');
+  await page.waitForSelector('text=Enregistrement : mesure 1');
+  await enfoncer(page, 64);
+  await attendre(500);
+  await page.click('[data-piste="0"]');
+  await page.waitForSelector('.pleine.p0');
+  await attendre(1800);
+  assert.ok((await sons(page)).some(([m, p]) => m === 64 && p === '0'), 'piste rejouée');
+  assert.equal((await envoisNotes(page)).length, 0);
+}, { clavier: KEYSTATION });
+
 essai('clavier sans aucune sortie : le son de l’application s’active aussi', async (page) => {
   await ecouter(page);
   await enfoncer(page, 62);

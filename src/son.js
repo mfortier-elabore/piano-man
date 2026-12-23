@@ -61,7 +61,7 @@ export class Son {
     }
     const f = 440 * 2 ** ((midi - 69) / 12);
     const vigueur = Math.max(1, Math.min(127, velocite)) / 127;
-    const force = vigueur ** 1.4 * 0.7;
+    const force = vigueur ** 1.1 * 0.6;
     const tenue = 2.6 * 2 ** ((60 - midi) / 24); // le grave résonne plus longtemps
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0, t);

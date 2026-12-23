@@ -34,6 +34,7 @@ piano.addEventListener('note', ({ detail: d }) => { if (d.muet) son.jouer(d.on, 
 piano.addEventListener('pedale', ({ detail: d }) => { if (d.muet) son.pedaler(d.valeur, 'clavier'); });
 piano.addEventListener('etat', () => { if (!piano.branche) son.pedaler(0, 'clavier'); });
 const choixSon = () => piano.claviers.map((c) => `<label>Son du piano dans l’application${piano.claviers.length > 1 ? ` (${esc(c.nom)})` : ''} <input type="checkbox" data-son="${esc(c.nom)}" ${c.son ? 'checked' : ''}></label>`).join('');
+const lieuAccompagnement = () => (!piano.branche ? '' : `<p>L’accompagnement sort de : <b>${reglages.sonTablette || !piano.sortie ? 'cet appareil' : esc(piano.sortie.name)}</b></p>`);
 /** Le choix est retenu pour ce clavier, sur cet appareil. */
 function changerSon({ dataset, checked }) {
   reglages.sonClaviers = { ...reglages.sonClaviers, [dataset.son]: checked };
@@ -646,7 +647,7 @@ function ecranReglages(message = '') {
     </section>
     <section class="reglages"><h2>Son</h2>
       <label>Instrument de l’accompagnement <select name="instrument">${INSTRUMENTS.map(([n], i) => `<option value="${i}" ${reglages.instrument === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      <div class="sons-claviers">${choixSon() || '<p>Branche un clavier pour choisir si l’application joue son piano.</p>'}</div>
+      <div class="sons-claviers">${choixSon() || '<p>Branche un clavier pour choisir si l’application joue son piano.</p>'}${lieuAccompagnement()}</div>
       ${son.delai > 60 ? `<p>Le son sort environ ${son.delai} ms après la touche. Un haut-parleur Bluetooth ajoute du retard : préfère un fil.</p>` : ''}
       <label>Volume de l’accompagnement <input type="range" name="volume" min="0.2" max="1.4" step="0.1" value="${reglages.volume}"></label>
       <label>Métronome en mode Au tempo <input type="checkbox" name="metronome" ${reglages.metronome ? 'checked' : ''}></label>
@@ -677,7 +678,7 @@ function ecranReglages(message = '') {
       setTimeout(() => URL.revokeObjectURL(url), 10000);
     },
   });
-  piano.addEventListener('etat', () => { racine.querySelector('.sons-claviers').innerHTML = choixSon(); }, { signal });
+  piano.addEventListener('etat', () => { racine.querySelector('.sons-claviers').innerHTML = choixSon() + lieuAccompagnement(); }, { signal });
   synchro.addEventListener('etat', () => { const p = racine.querySelector('[data-synchro]'); if (p) p.textContent = etatSynchro(); }, { signal });
   racine.addEventListener('change', async (e) => {
     const { name, value, checked, type, files } = e.target;
@@ -694,7 +695,7 @@ function ecranReglages(message = '') {
     if (['notes', 'petit', 'toutOuvert'].includes(name)) profil.modif = Date.now();
     if (name === 'notes') profil.notes = value;
     else if (name === 'petit' || name === 'toutOuvert') profil[name] = checked;
-    else if (name === 'metronome' || name === 'sonTablette') reglages[name] = checked;
+    else if (name === 'metronome' || name === 'sonTablette') { reglages[name] = checked; racine.querySelector('.sons-claviers').innerHTML = choixSon() + lieuAccompagnement(); }
     else if (name === 'volume') reglages.volume = Number(value);
     else if (name === 'instrument') {
       reglages.instrument = Number(value);

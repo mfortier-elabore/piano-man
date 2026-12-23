@@ -80,9 +80,13 @@ export class PianoMidi extends EventTarget {
       if (e.connection !== 'open') e.open?.().then(() => this.occupes.delete(e.id), () => { this.occupes.add(e.id); this.prevenir(); });
     }
     // Un clavier sans son peut quand même annoncer une sortie : y jouer ne ferait rien entendre.
-    const sonores = sorties.filter((s) => !SYNTHESE_LOGICIELLE.test(s.name ?? '') && !decrireClavier(s.name ?? '').muet && !this.sons[s.name ?? '']);
-    const sortie = sonores.find((s) => this.entrees.some((e) => e.name === s.name)) ?? sonores[0] ?? null;
+    const sonores = sorties.filter((s) => !SYNTHESE_LOGICIELLE.test(s.name ?? '') && !decrireClavier(s.name ?? '').muet);
+    // Dès que l'application joue les touches d'un clavier, elle joue tout le reste : l'étudiant n'écoute qu'à un endroit.
+    const parAppli = this.entrees.some((e) => this.sons[e.name ?? ''] ?? decrireClavier(e.name ?? '').muet);
+    this.sortiePossible = sonores.length > 0;
+    const sortie = parAppli ? null : sonores.find((s) => this.entrees.some((e) => e.name === s.name)) ?? sonores[0] ?? null;
     if (sortie?.id !== this.sortie?.id) {
+      this.toutCouper(); // rien ne doit rester tenu sur la sortie qu'on quitte
       this.sortie = sortie;
       this.preparer();
     }
@@ -95,7 +99,7 @@ export class PianoMidi extends EventTarget {
   decrire(entree) {
     const nom = entree?.name ?? '';
     const d = decrireClavier(nom);
-    return { ...d, muet: this.sons[nom] ?? (d.muet || !this.sortie) };
+    return { ...d, muet: this.sons[nom] ?? (d.muet || !this.sortiePossible) };
   }
   /** Claviers branchés : { nom, son }, son vrai si l'application fait entendre leurs touches. */
   get claviers() { return (this.entrees ?? []).map((e) => ({ nom: e.name ?? '', son: this.decrire(e).muet })); }
