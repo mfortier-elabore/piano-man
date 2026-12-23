@@ -93,7 +93,7 @@ export const entendue = (trame, seuil) => trame.midi !== null && trame.clarte >=
  * Réglages pour chanter en apprenant : une note courte ou en retard compte, si ce qu'on entend est surtout juste.
  * La tolérance reste sous un demi-ton : à un demi-ton et plus, une seule note tenue validerait deux notes voisines de l'air.
  */
-export const INDULGENT = { tolerance: 0.8, retardMax: 600, courtes: true };
+export const INDULGENT = { tolerance: 0.8, retardMax: 900, courtes: true };
 const PART_CHANTEE = 0.3; // part minimale de la note à entendre, avec « courtes »
 
 /** Part de bonnes mesures à atteindre pour valider une note : sur sa durée, ou sur ce qui est chanté. */
@@ -104,9 +104,9 @@ const reussie = (bonnes, nettes, toutes, courtes) => toutes > 0
  * Compare les trames { t, midi, clarte, niveau } aux notes { debut, duree, midi }, en millisecondes.
  * Cherche le retard du micro et du chanteur, le même pour toute la phrase.
  */
-export function noter(trames, notes, { seuil = -60, transposition = 0, tolerance = TOLERANCE, retardMax = 400, courtes = false } = {}) {
+export function noter(trames, notes, { seuil = -60, transposition = 0, tolerance = TOLERANCE, retardMin = 0, retardMax = 400, courtes = false } = {}) {
   let bilan = null;
-  for (let retard = 0; retard <= retardMax; retard += 50) {
+  for (let retard = retardMin; retard <= retardMax; retard += 50) {
     const ecarts = [];
     let nettete = 0;
     const justes = notes.map((note) => {
@@ -123,6 +123,50 @@ export function noter(trames, notes, { seuil = -60, transposition = 0, tolerance
     if (!bilan || nombre > bilan.nombre || (nombre === bilan.nombre && nettete > bilan.nettete + 1e-9)) bilan = { nombre, nettete, retard, justes, justesse: centile(ecarts, 0.5) };
   }
   return bilan;
+}
+
+/**
+ * Retard entre la musique et la voix mesurée : écouteurs, micro et personne ensemble. Le Bluetooth peut dépasser 300 ms.
+ * Rend { retard, part } : part est la part de la voix qui tombe juste avec ce retard.
+ */
+export function mesurerRetard(trames, notes, { seuil = -60, max = 900 } = {}) {
+  const nettes = trames.filter((x) => entendue(x, seuil));
+  let mieux = { retard: 0, part: 0 };
+  // Une voix qui ne change pas de note tombe juste par hasard : elle ne dit rien du retard.
+  const hauteurs = nettes.map((x) => x.midi);
+  if (nettes.length < 30 || centile(hauteurs, 0.9) - centile(hauteurs, 0.1) < 1.5) return mieux;
+  const parts = [];
+  for (let retard = 0; retard <= max; retard += 25) {
+    let k = 0;
+    let dedans = 0;
+    let bons = 0;
+    for (const x of nettes) {
+      const t = x.t - retard;
+      while (k < notes.length && notes[k].debut + notes[k].duree <= t) k++;
+      if (k >= notes.length) break;
+      if (t < notes[k].debut) continue;
+      dedans++;
+      if (Math.abs(ecart(x.midi, notes[k].midi)) <= 1) bons++;
+    }
+    parts.push({ retard, part: dedans > 30 ? bons / dedans : 0 });
+  }
+  const haut = Math.max(...parts.map((p) => p.part));
+  // Le sommet est plat : on prend son milieu.
+  const sommet = parts.filter((p) => p.part >= haut - 0.02);
+  mieux = { retard: sommet[Math.floor(sommet.length / 2)].retard, part: haut };
+  return mieux;
+}
+
+/** Hauteur tenue pendant la note, sans l'attaque ; null si on n'a rien entendu. */
+export function hauteurTenue(trames, note, retard, seuil) {
+  return centile(entre(trames, note.debut + retard + note.duree * 0.35, note.debut + retard + note.duree * 0.9).filter((x) => entendue(x, seuil)).map((x) => x.midi), 0.5);
+}
+
+/** Seuil de silence selon le bruit du lieu, en dB : une voix douce compte dans une pièce calme, le souffle d'un ventilateur non. */
+export function seuilDe(trames) {
+  const fond = centile(trames.map((f) => f.niveau), 0.1) ?? -90;
+  const fort = centile(trames.map((f) => f.niveau), 0.9) ?? -30;
+  return Math.max(-75, Math.min(-45, fond + 10, fort - 15));
 }
 
 /**

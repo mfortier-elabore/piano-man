@@ -211,6 +211,36 @@ await Promise.all([
     await page.waitForSelector('.piste-air button');
     assert.equal(await page.locator('.piste-air button').count(), 6);
   }, { profil: {} }),
+  lancer('application, inventer un air : enregistrement demandé, et micro sans fil évité', async (page) => {
+    // Le micro par défaut est celui d'écouteurs sans fil ; l'appareil a aussi le sien.
+    await page.evaluate(() => {
+      const vrai = navigator.mediaDevices.getUserMedia;
+      window.demandes = [];
+      navigator.mediaDevices.getUserMedia = async (c) => {
+        const id = c.audio.deviceId?.exact ?? 'bt';
+        window.demandes.push(id);
+        const flux = await vrai(c);
+        Object.defineProperty(flux.getAudioTracks()[0], 'label', { value: id === 'bt' ? 'Casque Bluetooth de Léa' : 'Micro intégré' });
+        return flux;
+      };
+      navigator.mediaDevices.enumerateDevices = async () => [['bt', 'Casque Bluetooth de Léa'], ['int', 'Micro intégré']].map(([deviceId, label]) => ({ kind: 'audioinput', deviceId, label }));
+    });
+    await page.click('[data-a=inventer]');
+    assert.match(await page.textContent('.discret-chant'), /pas ta voix/);
+    await page.check('[name=garder]');
+    assert.match(await page.textContent('.discret-chant'), /sera enregistrée sur cet appareil/);
+    await page.click('[data-a=chanter]');
+    await page.evaluate(() => chanter([[60, 0, 0.6], [62, 0.67, 0.6], [64, 1.33, 1.3]], 3));
+    await page.waitForTimeout(6000);
+    assert.deepEqual(await page.evaluate(() => window.demandes), ['bt', 'int']);
+    await page.click('[data-a=fini]');
+    const [fichier] = await Promise.all([page.waitForEvent('download'), page.click('.air [data-a=garder]')]);
+    const texte = fs.readFileSync(await fichier.path(), 'utf8');
+    const essai = JSON.parse(texte);
+    assert.equal(essai.format, 'piano-man-essai');
+    assert.ok(essai.son.donnees.length > 5000 && essai.trames.length > 100 && essai.lues.length === 3, `${essai.lues.length} notes`);
+    assert.ok(!/Léa|Test/.test(texte), 'aucun nom');
+  }, { profil: {} }),
   lancer('application, inventer un air : silence, petit écran', async (page) => {
     await page.click('[data-a=inventer]');
     await apercu(page, 'air-petit');

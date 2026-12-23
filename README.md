@@ -34,6 +34,7 @@ La variable `CHROME` donne le chemin de Chrome s'il n'est pas à `/usr/bin/googl
 | `src/scene.js`, `src/disposition.js` | Notes qui tombent et partition |
 | `src/lecteur.js`, `src/app.js`, `src/dessins.js` | Écrans, navigation, dessins |
 | `src/seance.js`, `src/studio.js` | Improvisation en boucle et enregistrement de cinq pistes : moteur, puis écran |
+| `src/essai.js` | Fichier d'essai pour améliorer la détection : créé sur l'appareil, seulement si on le demande, jamais envoyé. Il contient la voix : ne pas le mettre dans le dépôt. |
 | `src/voix.js`, `src/paroles.js`, `src/chansons.js`, `src/chant.js` | Hauteur de la voix et pointage, syllabes, chansons, écran de chant. Le son du micro reste sur l'appareil. |
 | `src/transcrire.js`, `src/air-voix.js` | Un air chanté devient des notes, puis une leçon maison |
 | `src/grilles.js` | Suites d'accords et styles d'accompagnement |

@@ -483,7 +483,7 @@ function inventerAir() {
   let lecteur = null;
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new AirVoix(racine, {
-    profil, piano, son, reglages, surRetour: ecranChant,
+    profil, piano, son, reglages, surRetour: ecranChant, garderReglages: () => stock.sauver(),
     garder: async (m) => { await stock.garderMorceau({ ...m, id: `maison-${crypto.randomUUID()}` }); ecranChant(); },
   });
 }
