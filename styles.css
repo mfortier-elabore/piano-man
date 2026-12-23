@@ -208,6 +208,7 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .rouleau { overflow: auto hidden; } .piste-air { position: relative; min-width: 100%; height: calc(100% - 64px); }
 .piste-air button { position: absolute; min-height: 56px; border-radius: 14px; background: var(--ambre); color: var(--encre); font-weight: 700; font-size: 20px; overflow: hidden; }
 .piste-air > i { position: absolute; min-height: 20px; margin-top: 18px; border-radius: 8px; background: #4d8b7e; }
+.piste-air > s { position: absolute; top: 0; height: calc(100% + 56px); border: 2px dashed #4d8b7e; border-radius: 12px; pointer-events: none; } .outils-air button:disabled { opacity: .45; }
 .tempo { display: flex; align-items: center; gap: 12px; } .tempo button { width: 56px; height: 56px; border-radius: 50%; background: var(--feutre-clair); color: var(--ivoire); font-size: 32px; line-height: 1; } .tempo output { min-width: 2.2em; font-size: 30px; font-variant-numeric: tabular-nums; }
 .gros:disabled { opacity: .4; } .outils-air .simple[aria-pressed=true] { background: var(--ambre); }
 .piste-air [aria-pressed=true] { outline: 5px solid var(--ivoire); z-index: 1; } .piste-air .sonne { background: var(--vert); }
