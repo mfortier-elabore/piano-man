@@ -51,6 +51,17 @@ export function reussites(profil, profils, morceaux) {
   })).sort(recent);
 }
 
+const JOURS_NOUVEAU = 14;
+const cleOuvert = (id) => `n-${id}`;
+export const marquerOuverts = (profil, ids) => marquerLus(profil, ids.map(cleOuvert));
+
+/** Ce que les autres ont ajouté depuis deux semaines et que ce joueur n'a pas encore ouvert, joué ni chanté. */
+export const nouveautes = (profil, morceaux, maintenant = Date.now()) => morceaux
+  .map((m) => ({ m, date: m.ajoute ?? m.date ?? 0 }))
+  .filter(({ m, date }) => date > maintenant - JOURS_NOUVEAU * 86400000 && !estDe(m, profil) && !profil.lus?.[cleOuvert(m.id)]
+    && ![m.id, `chant-${m.id}`].some((id) => profil.essais?.[id] || profil.morceaux[id]))
+  .sort(recent).map(({ m }) => m);
+
 export const nonLus = (profil, profils, morceaux) => [...recus(profil, profils), ...reussites(profil, profils, morceaux)].filter((x) => !x.lu).length;
 
 /** Une fiche par création ou envoi : qui l'a reçu, ouvert, joué et réussi. Une création que personne n'a jouée reste visible si c'est une leçon maison. */

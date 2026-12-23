@@ -11,7 +11,7 @@ const DO = 60;
 
 /**
  * options : morceau, mode, mains, vitesse, vue, titre, profil, piano, son, reglages, essai,
- *   guide (étape de leçon : { index, total }), surFin(bilan), surRetour(), surSuite()
+ *   guide (étape de leçon : { index, total }), surFin(bilan), surRetour(), surSuite(), surEnvoyer() facultatif
  */
 export class LecteurMorceau {
   constructor(racine, options) {
@@ -39,6 +39,7 @@ export class LecteurMorceau {
         <button class="rond" data-a="retour" aria-label="Retour">${ICONES.retour}</button>
         <h1>${esc(this.titre ?? this.morceau.titre)}</h1>
         ${guide ? `<span class="points" role="img" aria-label="Étape ${guide.index + 1} sur ${guide.total}">${Array.from({ length: guide.total }, (_, i) => `<i class="${i < guide.index ? 'fait' : i === guide.index ? 'ici' : ''}"></i>`).join('')}</span>` : ''}
+        ${this.surEnvoyer ? `<button class="rond discret" data-a="envoyer" aria-label="Envoyer à quelqu’un">${ICONES.envoyer}</button>` : ''}
         <button class="rond" data-a="reprendre" aria-label="Recommencer">${ICONES.reprendre}</button>
         <button class="rond" data-a="pause" aria-label="Pause">${ICONES.pause}</button>
         <button class="rond discret" data-a="outils" aria-label="Outils de pratique" aria-expanded="false">${ICONES.outils}</button>
@@ -322,6 +323,7 @@ export class LecteurMorceau {
     if (b.dataset.mesure) return this.choisirMesure(Number(b.dataset.mesure));
     switch (b.dataset.a) {
       case 'retour': return this.surRetour();
+      case 'envoyer': return this.surEnvoyer();
       case 'reprendre': return this.nouveau();
       case 'pause': return this.moteur.enCours ? this.suspendre() : !this.fini && !this.bloque ? this.partir() : undefined;
       case 'reculer': return this.deplacer(this.moteur.mesure - 1);

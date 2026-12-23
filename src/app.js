@@ -325,9 +325,10 @@ async function remplirCourrier() {
   if (!zone || profil !== pour || !pour) return;
   const { profils } = stock.lire();
   const neufs = courrier.recus(profil, profils).filter((r) => !r.lu);
+  const nouveaux = courrier.nouveautes(profil, morceaux).filter((m) => !neufs.some((r) => r.id === m.id)).length;
   const bravos = courrier.reussites(profil, profils, morceaux).filter((r) => !r.lu);
   zone.innerHTML = profils.length < 2 ? '' : `${neufs.slice(0, 3).map(carteRecu).join('')}${bravos.slice(0, 3).map((r) => carteReussite(r, true)).join('')}
-    <button class="simple" data-a="messages">✉️ Messages${neufs.length + bravos.length ? ` (${neufs.length + bravos.length})` : ''}</button>`;
+    <div class="rang gauche"><button class="simple" data-a="messages">✉️ Messages${neufs.length + bravos.length ? ` (${neufs.length + bravos.length})` : ''}</button>${nouveaux ? `<button class="simple" data-a="morceaux">🆕 Nouveautés (${nouveaux})</button>` : ''}</div>`;
 }
 
 async function ouvrirRecu(r) {
@@ -335,6 +336,7 @@ async function ouvrirRecu(r) {
   const m = r.quoi === 'seance' ? await stock.element('seance', r.id).catch(() => null)
     : REPERTOIRE.find((x) => x.id === r.id) ?? await stock.element('morceau', r.id).catch(() => null);
   if (!m) return ecranMessages(`« ${r.titre} » n’est pas sur cet appareil. Il a été retiré, ou il n’est pas encore arrivé.`);
+  if (m.jete) return ecranMessages(`« ${r.titre} » est dans la corbeille.${r.quoi === 'morceau' ? ' On peut l’y récupérer.' : ''}`);
   if (courrier.marquerLus(profil, [r.cle])) stock.sauver();
   // Un enregistrement s'ouvre en copie : ajouter une piste ne change pas celui de l'autre.
   if (r.quoi === 'seance') return ouvrirStudio(GRILLES.find((g) => g.id === m.grille) ?? null, { ...m, id: undefined, profil: profil.id }, ecranAccueil);
@@ -406,6 +408,39 @@ function ecranEnvoyer(objet, retour, neuf = false) {
     ecran(`<main class="page centre bravo"><h1>C’est envoyé !</h1><p>${esc(noms.join(', '))} ${noms.length > 1 ? 'le verront' : 'le verra'} en ouvrant l’application.</p>
       <button class="principal" data-a="suite">Continuer</button></main>`, { suite: () => retour() });
   }, { signal });
+}
+
+/* ---------- Corbeille ---------- */
+
+const nomDe = (genre, x) => (genre === 'seance' ? seanceAEnvoyer(x) : aEnvoyer(x));
+const boutonCorbeille = (n) => (n ? `<button class="simple avec-icone" data-a="corbeille">${ICONES.corbeille} Corbeille (${n})</button>` : '');
+
+/** Met à la corbeille, puis propose d'annuler sur l'écran qui suit. */
+async function mettreALaCorbeille(genre, x, retour) {
+  await stock.jeter(genre, x.id, profil.nom);
+  retour({ genre, id: x.id, titre: nomDe(genre, x).titre });
+}
+const avisJete = (j) => (j ? `<p class="avis-jete" role="status"><span>« ${esc(j.titre)} » est dans la corbeille.</span> <button class="simple" data-a="annuler-jete">Annuler</button></p>` : '');
+const annulerJete = (j, retour) => async () => { await stock.recuperer(j.genre, j.id); retour(); };
+
+async function ecranCorbeille(retour) {
+  const jetes = await stock.corbeille(profil.id).catch(() => []);
+  const trouver = (b) => jetes[Number(b.dataset.i)];
+  const signal = ecran(`${entete('')}<main class="page"><div class="rang gauche"><button class="simple" data-a="revenir">Retour</button><h1>Corbeille</h1></div>
+    <p class="note-corbeille">${jetes.length ? `Tout ce qui est ici disparaît après ${stock.JOURS_CORBEILLE} jours. Les morceaux sont ceux de toute la famille, les enregistrements sont seulement les tiens.` : 'La corbeille est vide.'}</p>
+    ${jetes.map(({ genre, x }, i) => { const o = nomDe(genre, x); return `<article class="courrier"><b>${esc(o.icone)}</b><p><strong>${esc(o.titre)}</strong><small>${genre === 'seance' ? 'Enregistrement, jeté' : 'Jeté'}${x.jetePar ? ` par ${esc(x.jetePar)}` : ''} le ${jourDe(x.jete)}</small></p>
+      <button class="oter" data-a="detruire" data-i="${i}">Supprimer</button><button class="principal" data-a="recuperer" data-i="${i}">Récupérer</button></article>`; }).join('')}</main>`, {
+    ...navigation,
+    revenir: () => retour(),
+    recuperer: async (b) => { const { genre, x } = trouver(b); await stock.recuperer(genre, x.id); ecranCorbeille(retour); },
+    detruire: async (b) => {
+      if (!b.dataset.sur) { b.dataset.sur = '1'; b.textContent = 'Supprimer pour de bon ?'; return; }
+      const { genre, x } = trouver(b);
+      await (genre === 'seance' ? stock.oublierSeance(x.id) : stock.oublierMorceau(x.id));
+      ecranCorbeille(retour);
+    },
+  });
+  surveillerEntete(signal, '');
 }
 
 /* ---------- Leçons ---------- */
@@ -522,11 +557,16 @@ function finLecon(i, etoilesGagnees) {
 
 /* ---------- Morceaux et import ---------- */
 
+const ouvert = (m) => { if (courrier.marquerOuverts(profil, [m.id])) stock.sauver(); };
+/** Bouton « Envoyer » d'un morceau, s'il y a quelqu'un à qui l'envoyer. */
+const envoiDepuis = (m, revenir) => (autres().length && !m.horsPartage ? { surEnvoyer: () => ecranEnvoyer(aEnvoyer(m), revenir) } : {});
+
 function jouerMorceau(m) {
+  ouvert(m);
   let lecteur = null;
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurMorceau(racine, {
-    ...optionsJeu(), morceau: m, vue: profil.petit ? 'chute' : 'portee',
+    ...optionsJeu(), ...envoiDepuis(m, () => jouerMorceau(m)), morceau: m, vue: profil.petit ? 'chute' : 'portee',
     surFin: (bilan, mode) => { 
       if (mode === 'ecoute') return;
       courrier.noterEssai(profil, m.id, { reussi: bilan.etoiles > 0 });
@@ -539,7 +579,9 @@ function jouerMorceau(m) {
 let niveauChoisi = 0; // 0 : tous
 let rechercheMorceaux = ''; // gardée en revenant d'un morceau
 
-async function ecranMorceaux(message = '') {
+async function ecranMorceaux(message = '', jete = null) {
+  const apresJete = (j) => ecranMorceaux('', j);
+  const nbJetes = (await stock.corbeille(profil.id).catch(() => [])).filter((x) => x.genre === 'morceau').length;
   const ajoutes = await stock.morceauxImportes().catch(() => []);
   const maison = ajoutes.filter((m) => m.maison);
   const importes = ajoutes.filter((m) => !m.maison);
@@ -547,13 +589,17 @@ async function ecranMorceaux(message = '') {
   const dossiers = ranger(importes);
   const aEcouter = courrier.recus(profil, stock.lire().profils).filter((r) => r.quoi === 'morceau' && !r.reussi);
   const recus = [...new Map(aEcouter.map((r) => [r.id, r])).values()].map((r) => ({ r, m: tous.find((m) => m.id === r.id) })).filter((x) => x.m);
+  const nouveaux = courrier.nouveautes(profil, ajoutes).filter((m) => !recus.some((x) => x.m.id === m.id));
   const tuile = (m, bouton) => `<div class="cadre"${m.niveau ? ` data-niveau="${m.niveau}"` : ''}><button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span>
       ${m.auteur || m.histoire || m.par ? `<small>${esc(m.auteur ?? m.histoire ?? `Ajouté par ${m.par}`)}</small>` : ''}${m.horsPartage && synchro.active ? '<small>Sur cet appareil seulement</small>' : ''}${m.niveau ? `<i class="niveau" role="img" aria-label="${NIVEAUX[m.niveau - 1]}">${'<u></u>'.repeat(m.niveau)}</i>` : ''}${etoiles(profil.morceaux[m.id] ?? 0)}</button>
-      ${bouton ? `<div class="sous">${autres().length && !m.horsPartage ? `<button class="oter" data-a="envoyer" data-id="${esc(m.id)}">Envoyer</button>` : ''}<button class="oter" data-a="${bouton}" data-id="${esc(m.id)}">${bouton === 'oublier' ? 'Retirer' : 'Modifier'}</button></div>` : ''}</div>`;
+      ${bouton ? `<div class="sous">${autres().length && !m.horsPartage ? `<button class="oter" data-a="envoyer" data-id="${esc(m.id)}">Envoyer</button>` : ''}<button class="oter" data-a="${bouton}" data-id="${esc(m.id)}">${bouton === 'oublier' ? 'Supprimer' : 'Modifier'}</button></div>` : ''}</div>`;
   const signal = ecran(`${entete('morceaux')}<main class="page">
     ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}
+    ${avisJete(jete)}
     ${champRecherche('Chercher un morceau', esc(rechercheMorceaux))}
     ${recus.length ? `<section class="unite corail"><h2>Pour toi</h2><div class="tuiles">${recus.map(({ r, m }) => `<button class="tuile ${r.lu ? '' : 'neuve'}" data-a="ouvrir-recu" data-cle="${esc(r.cle)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span><small>De ${esc(r.de.nom)}</small></button>`).join('')}</div></section>` : ''}
+    ${nouveaux.length ? `<section class="unite violet" data-nouveautes><h2>Nouveautés</h2><div class="tuiles">${nouveaux.slice(0, 8).map((m) => `<button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span>${m.auteur || m.par ? `<small>De ${esc(m.auteur ?? m.par)}</small>` : ''}</button>`).join('')}</div>
+      <button class="simple" data-a="tout-vu">Tout marquer comme vu${nouveaux.length > 8 ? ` (${nouveaux.length})` : ''}</button></section>` : ''}
     <section class="unite vert"><h2>Leçons maison</h2><div class="tuiles">
       <button class="tuile" data-outil data-a="creer"><b>🎙️</b><span>Créer une leçon</span><small>Joue un air pour les autres</small></button>
       ${maison.map((m) => tuile(m, 'oublier')).join('')}</div></section>
@@ -564,6 +610,7 @@ async function ecranMorceaux(message = '') {
       ${liste.map((m) => tuile(m, 'modifier')).join('')}</div></section>`).join('')}
     <div class="choix filtre" role="group" aria-label="Niveau">${['Tous', ...NIVEAUX].map((n, i) => `<button data-a="niveau" data-n="${i}" aria-pressed="${i === niveauChoisi}">${n}${i ? `<i class="niveau">${'<u></u>'.repeat(i)}</i>` : ''}</button>`).join('')}</div>
     ${GROUPES.map((g) => `<section class="unite ${g.couleur}"><h2>${g.titre}</h2><div class="tuiles">${REPERTOIRE.filter((m) => m.groupe === g.cle).map((m) => tuile(m)).join('')}</div></section>`).join('')}
+    ${boutonCorbeille(nbJetes)}
   </main>`, {
     ...navigation,
     ...actionsCourrier(() => ecranMorceaux()),
@@ -576,9 +623,10 @@ async function ecranMorceaux(message = '') {
     creer: () => ouvrirStudio(null, null, ecranMorceaux),
     morceau: (b) => { const m = tous.find((x) => x.id === b.dataset.id); if (m.maison) lancerMaison(m); else jouerMorceau(m); },
     modifier: (b) => ecranFiche(importes.find((m) => m.id === b.dataset.id), importes),
-    oublier: async (b) => {
-      if (b.dataset.sur) { await stock.oublierMorceau(b.dataset.id); ecranMorceaux(); } else { b.dataset.sur = '1'; b.textContent = 'Retirer pour de bon ?'; }
-    },
+    oublier: (b) => mettreALaCorbeille('morceau', ajoutes.find((m) => m.id === b.dataset.id), apresJete),
+    'annuler-jete': jete && annulerJete(jete, ecranMorceaux),
+    corbeille: () => ecranCorbeille(ecranMorceaux),
+    'tout-vu': () => { courrier.marquerOuverts(profil, nouveaux.map((m) => m.id)); stock.sauver(); ecranMorceaux(); },
   });
   function filtrer() {
     filtrerTuiles(racine, rechercheMorceaux, (c) => !niveauChoisi || !c.dataset.niveau || Number(c.dataset.niveau) === niveauChoisi);
@@ -620,7 +668,10 @@ function inventerAir(airs) {
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new AirVoix(racine, {
     profil, piano, son, reglages, airs, surRetour: ecranChant, garderReglages: () => stock.sauver(),
-    garder: async (m) => { await stock.garderMorceau({ ...m, id: `maison-${crypto.randomUUID()}` }); ecranChant(); },
+    garder: async (m) => { const garde = { ...m, id: `maison-${crypto.randomUUID()}`, parId: profil.id };
+      await stock.garderMorceau(garde);
+      if (autres().length) ecranEnvoyer(aEnvoyer(garde), ecranChant, true); else ecranChant();
+    },
   });
 }
 
@@ -672,7 +723,8 @@ function ouvrirChanson(chanson) {
 
 let emotionChoisie = 'noel';
 
-async function ecranImproviser() {
+async function ecranImproviser(jete = null) {
+  const nbJetes = (await stock.corbeille(profil.id).catch(() => [])).filter((x) => x.genre === 'seance').length;
   const gardees = await stock.seances(profil.id).catch(() => []);
   const grille = (id) => GRILLES.find((g) => g.id === id) ?? null;
   const tuile = (g) => `<button class="tuile" data-a="grille" data-id="${g.id}"><b>${g.icone}</b><span>${g.titre}</span><small>${g.ton}</small></button>`;
@@ -683,13 +735,13 @@ async function ecranImproviser() {
     return `<div class="cadre"><button class="tuile" data-a="seance" data-id="${esc(s.id)}"><b>${g?.icone ?? '🎙️'}</b><span>${g?.titre ?? 'Mon enregistrement'}</span><small>${n} piste${n > 1 ? 's' : ''}, ${jour}</small></button>
       <div class="sous">${autres().length ? `<button class="oter" data-a="envoyer" data-id="${esc(s.id)}">Envoyer</button>` : ''}<button class="oter" data-a="oublier" data-id="${esc(s.id)}">Supprimer</button></div></div>`;
   };
-  const signal = ecran(`${entete('improviser')}<main class="page">${champRecherche('Chercher une grille')}
+  const signal = ecran(`${entete('improviser')}<main class="page">${avisJete(jete)}${champRecherche('Chercher une grille')}
     <div class="emotions" role="group" aria-label="Émotion">${EMOTIONS.map((e) => `<button class="${e.couleur}" data-a="emotion" data-e="${e.cle}"><b>${e.icone}</b><span>${e.titre}</span></button>`).join('')}
       <button data-a="surprise"><b>🎲</b><span>Surprise</span></button></div>
     <section class="unite" id="emotion"></section>
     <section class="unite corail"><h2>Mes enregistrements</h2><div class="tuiles">
       <button class="tuile" data-a="libre"><b>🎙️</b><span>Page blanche</span><small>Enregistrer sans accords</small></button>
-      ${gardees.map(enregistrement).join('')}</div></section></main>`, {
+      ${gardees.map(enregistrement).join('')}</div>${boutonCorbeille(nbJetes)}</section></main>`, {
     ...navigation,
     emotion: (b) => { racine.querySelector('.recherche').value = ''; chercher(''); emotionChoisie = b.dataset.e; montrerEmotion(true); },
     envoyer: (b) => ecranEnvoyer(seanceAEnvoyer(gardees.find((x) => x.id === b.dataset.id)), ecranImproviser),
@@ -697,9 +749,9 @@ async function ecranImproviser() {
     grille: (b) => ouvrirStudio(grille(b.dataset.id)),
     libre: () => ouvrirStudio(null),
     seance: (b) => { const s = gardees.find((x) => x.id === b.dataset.id); ouvrirStudio(grille(s.grille), s); },
-    oublier: async (b) => {
-      if (b.dataset.sur) { await stock.oublierSeance(b.dataset.id); ecranImproviser(); } else { b.dataset.sur = '1'; b.textContent = 'Supprimer pour de bon ?'; }
-    },
+    oublier: (b) => mettreALaCorbeille('seance', gardees.find((s) => s.id === b.dataset.id), ecranImproviser),
+    'annuler-jete': jete && annulerJete(jete, () => ecranImproviser()),
+    corbeille: () => ecranCorbeille(() => ecranImproviser()),
   });
   function montrerEmotion(defiler = false) {
     const e = EMOTIONS.find((x) => x.cle === emotionChoisie);
@@ -726,10 +778,11 @@ function ouvrirStudio(grille, sauvegarde = null, retour = ecranImproviser) {
   ecran('', {}, () => studio?.fermer());
   studio = new Studio(racine, {
     ...optionsJeu(), grille, sauvegarde,
-    garder: (s, vide) => (vide ? stock.oublierSeance(s.id) : stock.garderSeance(s)).catch(() => {}),
+    garder: (s, vide) => (vide ? stock.jeter('seance', s.id, profil.nom) : stock.garderSeance(s)).catch(() => {}),
     garderReglages: () => stock.sauver(),
     surRetour: () => retour(),
     surLecon: (s) => ecranLeconMaison(grille, s, retour),
+    ...(autres().length ? { surEnvoyer: (s) => ecranEnvoyer(seanceAEnvoyer(s), () => ouvrirStudio(grille, s, retour)) } : {}),
   });
 }
 
@@ -802,6 +855,7 @@ function ecranLeconMaison(grille, seance, retour, choix = null) {
 }
 
 function lancerMaison(m, n = 0) {
+  ouvert(m);
   const etapes = etapesMaison(m);
   let lecteur = null;
   if (n === etapes.length) {
@@ -813,7 +867,7 @@ function lancerMaison(m, n = 0) {
   }
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurMorceau(racine, {
-    ...optionsJeu(), ...etapes[n], morceau: m, vue: profil.petit ? 'chute' : 'portee', guide: { index: n, total: etapes.length },
+    ...optionsJeu(), ...envoiDepuis(m, () => lancerMaison(m, n)), ...etapes[n], morceau: m, vue: profil.petit ? 'chute' : 'portee', guide: { index: n, total: etapes.length },
     surFin: (bilan, mode) => { 
       if (mode === 'ecoute') return;
       const derniere = n === etapes.length - 1;
@@ -888,6 +942,7 @@ function ecranImport(lus, rates, ajoutes) {
       bouton.disabled = false;
       return;
     }
+    if (seul && autres().length && !prets[0].horsPartage) { ecranEnvoyer(aEnvoyer(prets[0]), ecranMorceaux, true); return; }
     const gros = prets.filter((m) => m.horsPartage).map((m) => `« ${m.titre} »`);
     ecranMorceaux(gros.length && synchro.active ? `Trop gros pour être partagé : ${gros.join(', ')}. Il reste sur cet appareil. Pour le partager, importe-le de nouveau en mettant quelques pistes à « Ne pas jouer ».` : '');
   }, { signal });
@@ -902,20 +957,18 @@ function ecranFiche(m, ajoutes) {
     ${champDossier(ajoutes, m.dossier ?? '')}
     <div class="avatars images" role="group" aria-label="Image">${['🎵', ...IMAGES].map((i) => `<button type="button" data-a="image" data-v="${i}" aria-label="Image ${i}" aria-pressed="${i === (icone || '🎵')}">${i}</button>`).join('')}</div>
     <p>Le changement vaut ${LIEU()}.</p>
-    <div class="rang"><button type="button" class="danger" data-a="retirer">Retirer</button><button type="button" class="simple" data-a="annuler">Annuler</button><button class="principal">Garder</button></div>
+    <div class="rang"><button type="button" class="danger" data-a="retirer">Mettre à la corbeille</button><button type="button" class="simple" data-a="annuler">Annuler</button><button class="principal">Garder</button></div>
   </form></main>`, {
     annuler: () => ecranMorceaux(),
     image: (b) => { icone = b.dataset.v; racine.querySelectorAll('[data-a=image]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); },
-    retirer: async (b) => {
-      if (b.dataset.sur) { await stock.oublierMorceau(m.id); ecranMorceaux(); } else { b.dataset.sur = '1'; b.textContent = 'Retirer pour tous ?'; }
-    },
+    retirer: () => mettreALaCorbeille('morceau', m, (j) => ecranMorceaux('', j)),
   });
   racine.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
     const actuel = await stock.element('morceau', m.id);
-    if (!actuel) { ecranMorceaux('Ce morceau a été retiré sur un autre appareil.'); return; }
-    await stock.garderMorceau({ ...actuel, titre: f.get('titre').trim() || m.titre, dossier: f.get('dossier').trim(), icone: icone || undefined, date: Date.now() });
+    if (!actuel || actuel.jete) { ecranMorceaux('Ce morceau a été retiré sur un autre appareil.'); return; }
+    await stock.garderMorceau({ ...actuel, ajoute: actuel.ajoute ?? actuel.date, titre: f.get('titre').trim() || m.titre, dossier: f.get('dossier').trim(), icone: icone || undefined, date: Date.now() });
     ecranMorceaux();
   }, { signal });
 }
@@ -1016,6 +1069,7 @@ function ecranReglages(message = '') {
 }
 
 ecranProfils();
+stock.viderAncienne().catch(() => {});
 synchro.suivre();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || new URLSearchParams(location.search).has('horsligne'))) {
   // Une nouvelle version s'installe pendant qu'on regarde l'ancienne : on recharge si personne ne joue encore.

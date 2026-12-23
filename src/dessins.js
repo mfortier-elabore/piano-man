@@ -125,6 +125,8 @@ export const ICONES = {
   boucle: trace('<path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4"/>'),
   outils: trace('<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
   reglages: trace('<circle cx="12" cy="12" r="3.200"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.600 5.600l2.100 2.100m8.600 8.600l2.100 2.100M5.600 18.400l2.100-2.100m8.600-8.600l2.100-2.100"/>'),
+  envoyer: trace('<path d="M3 6h18v12H3zM3 7l9 7 9-7"/>'),
+  corbeille: trace('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'),
   plus: trace('<path d="M12 5v14M5 12h14"/>'),
   cadenas: trace('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   portee: trace('<path d="M3 6h18M3 10h18M3 14h18M3 18h18" stroke-width="1.300"/><ellipse cx="9" cy="15.500" rx="2.600" ry="2" fill="currentColor"/><path d="M11.500 15V5"/>'),

@@ -160,11 +160,28 @@ try {
   await A.page.waitForSelector('.tuile:has-text("Air de la cuisine")');
   await A.page.click('.cadre:has-text("Air de la cuisine") [data-a=modifier]');
   await A.page.click('[data-a=retirer]');
-  await A.page.click('[data-a=retirer]');
   await A.page.waitForSelector('.tuile:has-text("Air de la cuisine")', { state: 'detached' });
   await A.echanger();
   await B.echanger();
   await B.page.waitForSelector('.tuile:has-text("Air de la cuisine")', { state: 'detached' });
+  // Jeté sur A, récupéré sur B : il revient partout. Puis supprimé pour de bon.
+  await B.page.click('[data-a=corbeille]');
+  await B.page.click('[data-a=recuperer]');
+  await B.page.waitForSelector('text=La corbeille est vide');
+  await B.page.click('[data-a=revenir]');
+  await B.echanger();
+  await A.echanger();
+  await A.page.waitForSelector('.tuile:has-text("Air de la cuisine")');
+  await B.page.click('.cadre:has-text("Air de la cuisine") [data-a=modifier]');
+  await B.page.click('[data-a=retirer]');
+  await B.page.click('[data-a=corbeille]');
+  await B.page.click('[data-a=detruire]');
+  await B.page.click('[data-a=detruire]');
+  await B.page.waitForSelector('text=La corbeille est vide');
+  await B.echanger();
+  await A.echanger();
+  assert.equal((await A.dans('(s) => s.elements()')).some(([, x]) => x.titre === 'Air de la cuisine'), false, 'plus aucune trace');
+  await B.page.click('[data-a=revenir]');
   fait('fichier importé : visible, modifiable et retirable sur les deux appareils');
 
   // Léa envoie un morceau à Zoé depuis A ; Zoé le reçoit sur B, le réussit, et Léa l'apprend sur A.

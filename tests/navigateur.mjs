@@ -442,9 +442,8 @@ essai('import : MIDI, MusicXML, MXL, fichier invalide, retrait', async (page) =>
   await page.waitForSelector('text=Importation impossible');
   await page.locator('[data-a=modifier]').first().click();
   await page.click('[data-a=retirer]');
-  await page.click('text=Retirer pour tous');
-  await page.waitForSelector('nav [data-a=morceaux]');
-  assert.equal((await importes(page)).length, 2);
+  await page.waitForSelector('text=est dans la corbeille');
+  assert.equal((await importes(page)).filter((m) => !m.jete).length, 2);
 });
 
 essai('import de plusieurs fichiers : dossier, doublon, fichier illisible, puis titre et image changés', async (page) => {
@@ -855,6 +854,68 @@ essai('pédale : enregistrée, rejouée sur le canal de sa piste, relâchée en 
   assert.equal((await pedales()).at(-1)[1], 0);
 });
 
+essai('corbeille, nouveautés et bouton Envoyer dans le morceau', async (page) => {
+  await page.evaluate(async () => {
+    const d = JSON.parse(localStorage['piano-man:v1']); d.profils.push({ ...d.profils[0], id: 'p2', nom: 'Zoé' }); localStorage['piano-man:v1'] = JSON.stringify(d);
+    const { MORCEAUX } = await import('/src/lecons.js');
+    const stock = await import('/src/stockage.js');
+    const base = { ...MORCEAUX['joie-deux'], maison: true, auteur: 'Zoé', parId: 'p2', date: Date.now() };
+    await stock.garderMorceau({ ...base, id: 'maison-a', titre: 'Air neuf' });
+    await stock.garderMorceau({ ...base, id: 'maison-b', titre: 'Air ancien', date: Date.now() - 20 * 86400000 });
+    await stock.garderMorceau({ ...base, id: 'maison-c', titre: 'Vieux déchet', jete: Date.now() - 40 * 86400000 });
+    await stock.garderSeance({ id: 's1', profil: d.profils[0].id, grille: null, bpm: 90, temps: 4, longueur: 4, date: Date.now(), pistes: [{ notes: [{ debut: 0, duree: 1, midi: 60, velocite: 80 }], muette: false, instrument: 0 }] });
+  });
+  await page.reload();
+  await page.click('[data-a=choisir]');
+  await page.waitForTimeout(400);
+  if (await page.locator('[data-a=ouvrir]').count()) { await page.click('[data-a=ouvrir]'); await page.click('text=Continuer'); }
+  await page.click('text=Nouveautés (1)');
+  const nouveautes = page.locator('[data-nouveautes] .tuile');
+  await nouveautes.first().waitFor();
+  assert.match(await nouveautes.first().textContent(), /Air neuf.*De Zoé/s);
+  await nouveautes.first().click();
+  await page.click('[data-a=envoyer]');
+  await page.click('.profil');
+  await page.waitForSelector('text=À qui l’envoyer');
+  await page.click('text=Annuler');
+  await page.waitForSelector('canvas');
+  await page.click('[data-a=retour]');
+  await page.waitForSelector('text=Leçons maison');
+  assert.equal(await nouveautes.count(), 0, 'ouvert une fois, ce n’est plus nouveau');
+  assert.equal((await importes(page)).some((m) => m.id === 'maison-c'), false, 'vidé après trente jours');
+
+  await page.click('[data-a=oublier][data-id=maison-a]');
+  await page.click('[data-a=annuler-jete]');
+  await page.waitForSelector('[data-a=oublier][data-id=maison-a]');
+  await page.click('[data-a=oublier][data-id=maison-a]');
+  await page.waitForSelector('text=« Air neuf » est dans la corbeille');
+  assert.equal(await page.locator('[data-id=maison-a]').count(), 0);
+  await page.click('text=Corbeille (1)');
+  await page.waitForSelector('text=Jeté par');
+  await page.screenshot({ path: '/tmp/corbeille.png' });
+  await page.click('[data-a=recuperer]');
+  await page.waitForSelector('text=La corbeille est vide');
+  await page.click('[data-a=revenir]');
+  await page.click('[data-a=oublier][data-id=maison-a]');
+  await page.click('text=Corbeille (1)');
+  await page.click('[data-a=detruire]');
+  await page.click('text=Supprimer pour de bon');
+  await page.waitForSelector('text=La corbeille est vide');
+  assert.deepEqual((await importes(page)).map((m) => m.id), ['maison-b']);
+
+  await page.click('nav [data-a=improviser]');
+  await page.click('[data-a=seance]');
+  await page.click('[data-a=envoyer]');
+  await page.waitForSelector('text=À qui l’envoyer');
+  await page.click('text=Annuler');
+  await page.click('[data-a=retour]');
+  await page.click('[data-a=oublier]');
+  await page.click('text=Corbeille (1)');
+  await page.click('[data-a=recuperer]');
+  await page.click('[data-a=revenir]');
+  await page.waitForSelector('[data-a=seance]');
+});
+
 essai('leçon maison : un joueur enregistre un air, un autre l’apprend', async (page) => {
   await page.evaluate(() => { const d = JSON.parse(localStorage['piano-man:v1']); d.profils.push({ ...d.profils[0], id: 'p2', nom: 'Zoé' }); localStorage['piano-man:v1'] = JSON.stringify(d); });
   await page.reload();
@@ -888,7 +949,7 @@ essai('leçon maison : un joueur enregistre un air, un autre l’apprend', async
   await page.waitForSelector('.filtre');
   await page.click('[data-a=profils]');
   await entrer('Zoé');
-  const tuile = page.locator('[data-id^=maison-].tuile');
+  const tuile = page.locator('.cadre [data-id^=maison-].tuile');
   assert.match(await tuile.innerText(), /🚀[\s\S]*<b>Petit air<\/b>[\s\S]*Test/);
   await tuile.click();
   await page.waitForSelector('[aria-label="Étape 1 sur 3"]');

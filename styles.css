@@ -133,6 +133,9 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .profil { position: relative; } .bulle { position: absolute; top: 6px; right: 6px; padding: 2px 12px; border-radius: 99px; background: var(--rouge); color: #fff; font-style: normal; font-weight: 700; font-size: 20px; } .bulle[hidden] { display: none; }
 .profil[aria-pressed=true] { border-radius: 44px; box-shadow: 0 0 0 5px var(--rouge); } .mots { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 
+.rang.gauche { justify-content: start; flex-wrap: wrap; gap: 12px; } .avec-icone { display: inline-flex; align-items: center; gap: 10px; margin-top: 16px; } .avec-icone svg { width: 28px; height: 28px; }
+.note-corbeille { margin: 16px 0; } .avis-jete { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; padding: 10px 20px; border-radius: 18px; background: #fff; font-weight: 700; } [data-nouveautes] > .simple { margin-top: 12px; }
+
 /* Improviser et enregistrer */
 .touches { position: relative; } .touches.pedale::after { content: 'Pédale'; position: absolute; right: 12px; top: 8px; padding: 4px 14px; border-radius: 99px; background: var(--ambre); color: var(--encre); font-weight: 700; pointer-events: none; }
 .emotions { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; }
