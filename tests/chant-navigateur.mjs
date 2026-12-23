@@ -97,6 +97,12 @@ await Promise.all([
     assert.equal(accords, 3 + 2 * 24); // une note de départ par essai, huit accords de trois notes
     if (process.env.APERCU) await page.screenshot({ path: `${process.env.APERCU}/chant.png`, fullPage: true });
   }, { fuite: 0.02 }),
+  lancer('tout l’air un demi-ton trop haut avec le piano : reconnu et signalé', async (page) => {
+    await ouvrir(page);
+    await essai(page, 'deux', 61);
+    assert.match(await page.textContent('#resultats'), /Voix et piano : (9|10|11) notes sur 11 reconnues, avec tout l’air chanté 1 demi-ton plus haut\./);
+    assert.match(await page.textContent('#technique'), /Chrome \d+.*piano branché/);
+  }, { fuite: 0.02 }),
   lancer('voix absente : rien n’est reconnu et la page le dit', async (page) => {
     await ouvrir(page);
     await hauteur(page, 57);
@@ -106,7 +112,7 @@ await Promise.all([
   }),
   lancer('sans piano, sur petit écran : arrêter, fermer le micro et rouvrir', async (page) => {
     await ouvrir(page);
-    assert.match(await page.textContent('#etat-micro'), /Aucun piano/);
+    assert.match(await page.textContent('#etat-micro'), /ne peut pas parler au piano/);
     await page.click('[data-essai=deux]');
     await page.waitForTimeout(3600);
     if (process.env.APERCU) await page.screenshot({ path: `${process.env.APERCU}/chant-petit.png`, fullPage: true });
