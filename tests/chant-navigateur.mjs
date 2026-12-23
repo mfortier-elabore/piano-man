@@ -151,6 +151,42 @@ await Promise.all([
     await apercu(page, 'app-phrase-bravo');
     assert.match(await page.textContent('.ligne-chant'), /^Prête.moi ta plume/);
   }, { profil: { voix: 62 }, fuite: 0.02 }),
+  lancer('application, pause et choix d’une phrase : rien ne sonne en pause, on repart à la phrase choisie', async (page) => {
+    await page.click('[data-id=clair]');
+    await page.click('[data-a=chanter]');
+    const c = transposer(CHANSONS.find((x) => x.id === 'clair'), 62);
+    await page.waitForTimeout(1500);
+    await page.click('[data-a=pause]');
+    await page.waitForSelector('.phrases');
+    assert.equal(await page.locator('.phrases button').count(), c.lignes.length);
+    assert.equal(await page.evaluate(() => window.pistes.some((p) => p.enabled)), false, 'le micro n’entend rien en pause');
+    const envois = () => page.evaluate(() => window.fauxPiano.envois.filter((e) => (e.d[0] & 0xf0) === 0x90 && e.d[2]).length + window.sons);
+    const avant = await envois();
+    await page.waitForTimeout(1200);
+    assert.equal(await envois(), avant, 'silence en pause');
+    await apercu(page, 'app-pause');
+    await page.setViewportSize({ width: 740, height: 360 });
+    assert.equal(await page.locator('.phrases button').first().isVisible(), true);
+    assert.ok(await page.evaluate(() => document.querySelector('.phrases').getBoundingClientRect().bottom <= innerHeight), 'les phrases tiennent sur un téléphone couché');
+    await apercu(page, 'app-pause-telephone');
+    await page.setViewportSize({ width: 360, height: 740 });
+    await apercu(page, 'app-pause-telephone-debout');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await page.setViewportSize({ width: 1280, height: 752 });
+    await page.click('[data-a=avancer]');
+    assert.equal(await page.getAttribute('.phrases [aria-pressed=true]', 'data-i'), '1');
+    await page.click('[data-a=reculer]');
+    assert.equal(await page.getAttribute('.phrases [aria-pressed=true]', 'data-i'), '0');
+    const derniere = c.lignes.length - 1;
+    await page.click(`.phrases [data-i="${derniere}"]`);
+    assert.equal(await page.evaluate(() => window.pistes.some((p) => p.enabled)), true);
+    const mots = c.lignes[derniere].map((n) => n.texte + (n.finMot ? ' ' : '')).join('').trim();
+    assert.equal((await page.textContent('.ligne-chant')).trim(), mots);
+    await page.waitForSelector('.resultat', { timeout: 40000 });
+    assert.match(await page.textContent('.resultat'), /Chante-la au complet/);
+    assert.equal(await page.locator('.deplacer').isVisible(), false);
+    await apercu(page, 'app-pause-fin');
+  }, { profil: { voix: 62 }, fuite: 0.02 }),
   lancer('application, inventer un air : chanté, corrigé, gardé, avec des paroles, puis chanté et joué', async (page) => {
     await page.click('[data-a=inventer]');
     await page.click('[data-a=chanter]');
