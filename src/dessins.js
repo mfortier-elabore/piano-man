@@ -115,6 +115,8 @@ export const ICONES = {
   pause: trace('<path d="M8 5v14M16 5v14" stroke-width="4"/>'),
   reprendre: trace('<path d="M5 12a7 7 0 1 0 2.500-5.300M5 4v4.500h4.500"/>'),
   stop: trace('<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>'),
+  reculer: trace('<path d="M11 6l-7 6 7 6zM20 6l-7 6 7 6z" fill="currentColor"/>'),
+  avancer: trace('<path d="M13 6l7 6-7 6zM4 6l7 6-7 6z" fill="currentColor"/>'),
   drapeau: trace('<path d="M6 21V4m0 1c4-3 7 2 12-1v9c-5 3-8-2-12 1" fill="none"/>'),
   haut: trace('<path d="M4 10v4h4l5 4V6L8 10zM16.500 9a4 4 0 0 1 0 6m2.500-8.500a8 8 0 0 1 0 11"/>'),
   muet: trace('<path d="M4 10v4h4l5 4V6L8 10zM17 10l4 4m0-4l-4 4"/>'),

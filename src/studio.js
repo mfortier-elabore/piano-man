@@ -10,6 +10,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const CLAVIERS = { haut: [48, 84], bas: [36, 72], deux: [36, 84] }; // touches montrées selon la place de l'étudiant
 const ROLES = [['haut', 'Je joue en haut'], ['bas', 'Je joue en bas'], ['deux', 'À deux au piano']];
 const MILIEU = 60;
+const marquerPage = (racine, page) => racine.querySelectorAll('[data-page]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.page) === page)));
 const pcDe = (nom) => (midiDepuisNom(`${nom}4`) + 12) % 12;
 
 /**
@@ -57,7 +58,10 @@ export class Studio {
         <h1>${esc(grille?.titre ?? 'Mon enregistrement')}${grille?.sections ? '<small data-section></small>' : ''}</h1>
         ${grille ? `<button class="finir" data-a="finir" hidden>${ICONES.drapeau}<span>Finir</span></button>` : ''}
         <button class="finir" data-a="lecon" hidden>${ICONES.piano}<span>En faire une leçon</span></button>
+        <button class="rond discret" data-a="recommencer" aria-label="Revenir au début">${ICONES.reprendre}</button>
+        <button class="rond" data-a="reculer" aria-label="Reculer d’une mesure">${ICONES.reculer}</button>
         <button class="rond" data-a="jouer"></button>
+        <button class="rond" data-a="avancer" aria-label="Avancer d’une mesure">${ICONES.avancer}</button>
       </header>
       <section class="outils" aria-label="Accompagnement">
         ${grille ? `<div class="choix" role="group" aria-label="Style" data-styles>${grille.styles.map((s) => `<button data-style="${s}">${STYLES[s].nom}</button>`).join('')}</div>`
@@ -73,7 +77,7 @@ export class Studio {
       </section>
       <section class="grille ${grille ? '' : 'libre'}" aria-label="${grille ? 'Suite d’accords' : 'Position'}">${grille ? '<div class="cases"></div>' : '<p data-position></p>'}
         <div class="decompte" hidden></div><div class="voile" hidden></div></section>
-      ${grille ? '<p class="suite"></p>' : ''}
+      ${grille ? '<p class="suite"></p><div class="endroits" role="group" aria-label="Aller à une partie" hidden></div>' : ''}
       <section class="pistes" aria-label="Pistes enregistrées"></section>
       <div class="touches"></div>
     </main>`;
@@ -97,7 +101,7 @@ export class Studio {
       this.$('.touches').classList.toggle('pedale', detail.valeur >= 64);
     }, { signal });
     this.piano.addEventListener('etat', () => this.surveillerPiano(), { signal });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.arreter(); else this.garderAllume(); }, { signal });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.suspendre(); else this.garderAllume(); }, { signal });
     window.addEventListener('pagehide', () => this.arreter(), { signal });
     if (this.essai) this.clavierTactile(signal);
     this.garderAllume();
@@ -116,7 +120,7 @@ export class Studio {
     this.$('.touches').innerHTML = this.dessinClavier(this.forme);
     this.touches = new Map([...this.racine.querySelectorAll('[data-m]')].map((e) => [Number(e.dataset.m), e]));
     this.segment = null;
-    if (!this.seance.enCours) this.placerCurseur(null);
+    if (!this.seance.enCours) this.placerCurseur(this.seance.repere);
   }
 
   /** Montre une section : ses mesures, son nom, et les notes qui y sonnent bien. */
@@ -215,7 +219,7 @@ export class Studio {
   enHaut(m) { return this.role === 'haut' || (this.role === 'deux' && m >= MILIEU); }
 
   inviter() {
-    if (!this.grille || this.debranche) return;
+    if (!this.grille || this.debranche || this.seance.repere !== null) return;
     const { conseil, bas, sections } = this.source;
     const trait = '<i class="accord"></i> notes de l’accord';
     const legende = this.role === 'bas' ? `<i class="but"></i> basse, main gauche ${trait}, main droite` : `${sections ? '<i class="but"></i> à viser ' : ''}${trait} <i class="sure"></i> sonne toujours bien`;
@@ -247,14 +251,24 @@ export class Studio {
     this.$('[data-metronome]').hidden = !!this.grille && this.role !== 'deux';
     this.$('[data-v]').textContent = `${seance.battue === 1 ? '♩' : '♩.'} ${Math.round(seance.bpm / seance.battue)}`;
     const jouer = this.$('.barre [data-a=jouer]');
-    jouer.innerHTML = seance.enCours ? ICONES.stop : ICONES.jouer;
-    jouer.setAttribute('aria-label', seance.enCours ? 'Arrêter' : 'Jouer');
+    jouer.innerHTML = seance.prise ? ICONES.stop : seance.enCours ? ICONES.pause : ICONES.jouer;
+    jouer.setAttribute('aria-label', seance.prise ? 'Arrêter' : seance.enCours ? 'Pause' : 'Jouer');
+    for (const a of ['recommencer', 'reculer', 'avancer']) this.$(`[data-a=${a}]`).disabled = !seance.longueur || !!seance.prise;
+    const pause = !seance.enCours && seance.repere !== null;
+    this.$('.studio').classList.toggle('pause', pause);
+    // En pause, les parties de la grille remplacent l'annonce : on touche celle où aller.
+    const endroits = this.$('.endroits');
+    if (endroits) {
+      endroits.hidden = !pause || (this.grille.pages?.length ?? 1) < 2;
+      this.$('.suite').hidden = !endroits.hidden;
+      endroits.innerHTML = endroits.hidden ? '' : this.grille.pages.map((p, i) => `<button data-page="${i}" aria-pressed="${i === this.page}">${esc(p.nom)}</button>`).join('');
+    }
     jouer.disabled = !this.grille && seance.vide && !seance.enCours;
     this.$('[data-a=lecon]').hidden = seance.vide || !!seance.prise || seance.enCours;
     const finir = this.$('[data-a=finir]');
     if (finir) { finir.hidden = !seance.enCours || !!seance.prise; finir.setAttribute('aria-pressed', String(seance.finir !== null)); }
     this.$('.pistes').innerHTML = this.dessinPistes();
-    if (!seance.enCours) this.placerCurseur(null);
+    if (!seance.enCours) this.placerCurseur(seance.repere);
   }
 
   dessinPistes() {
@@ -274,6 +288,7 @@ export class Studio {
   /** Éclaire la case et les touches de l'accord en cours. */
   placerCurseur(pos) {
     const { seance } = this;
+    if (pos !== null && !seance.prise && seance.longueur) pos = Math.max(pos, seance.enCours ? seance.depart : 0);
     if (!this.grille) {
       const p = this.$('[data-position]');
       const texte = seance.prise && pos !== null && pos >= seance.prise.debut ? `Enregistrement : mesure ${Math.floor((pos - seance.prise.debut) / seance.temps) + 1}${seance.longueur ? ` sur ${seance.longueur / seance.temps}` : ''}`
@@ -289,6 +304,7 @@ export class Studio {
     const mesure = this.segments[Math.max(0, k)].mesure;
     if (this.grille.pages) this.montrerPage(k < 0 ? this.page ?? 0 : this.grille.pages.findIndex((p) => mesure < p.a)); else this.montrerPage(0);
     this.segment = k;
+    marquerPage(this.racine, this.page);
     this.racine.querySelectorAll('.case span').forEach((e, i) => {
       e.classList.toggle('ici', i + this.premier === k);
       e.classList.toggle('suivant', k >= 0 && i + this.premier === k + 1);
@@ -311,18 +327,24 @@ export class Studio {
 
   clic(e) {
     const b = e.target.closest('button');
+    const place = e.target.closest('[data-case]');
+    if (!b && place) return this.deplacer(() => this.seance.allerA(Number(place.dataset.case) * this.seance.temps, performance.now()));
     if (!b || b.disabled) return undefined;
     this.son.reveiller();
     const { seance } = this;
     const maintenant = performance.now();
     if (b.dataset.style) { seance.changerStyle(b.dataset.style); this.enregistrerSeance(); return this.afficher(); }
     if (b.dataset.temps) { seance.temps = Number(b.dataset.temps); return this.afficher(); }
+    if (b.dataset.page) return this.deplacer(() => seance.allerA(this.grille.pages[b.dataset.page].de * seance.temps, maintenant));
     if (b.dataset.options) { this.ouverte = this.ouverte === Number(b.dataset.options) ? null : Number(b.dataset.options); return this.afficher(); }
     if (b.dataset.effacer) return this.effacer(b);
     if (b.dataset.piste) return this.toucherPiste(Number(b.dataset.piste), maintenant);
     switch (b.dataset.a) {
       case 'retour': return this.surRetour();
-      case 'jouer': return seance.enCours ? this.arreter() : this.partir();
+      case 'jouer': return seance.enCours ? this.suspendre() : this.partir();
+      case 'reculer': return this.deplacer(() => seance.bouger(-1, maintenant));
+      case 'avancer': return this.deplacer(() => seance.bouger(1, maintenant));
+      case 'recommencer': return this.deplacer(() => seance.recommencer(maintenant));
       case 'lecon': return this.surLecon(this.contenu());
       case 'finir': seance.terminerBientot(); this.annoncer(); return this.afficher();
       case 'riche': return this.regler({ riche: !this.riche });
@@ -359,6 +381,22 @@ export class Studio {
     this.seance.arreter();
     this.$('.decompte').hidden = true;
     this.afficher();
+  }
+
+  /** Pause : la grille reste à l'écran, on repart du début de la mesure ou d'un accord qu'on touche. */
+  suspendre() {
+    if (!this.seance.enCours) return;
+    this.seance.suspendre();
+    this.$('.decompte').hidden = true;
+    this.afficher();
+  }
+
+  deplacer(bouger) {
+    if (this.debranche || this.seance.prise) return;
+    if (this.invite) this.cacherVoile();
+    bouger();
+    this.afficher();
+    if (this.seance.enCours) this.placerCurseur(this.seance.depart);
   }
 
   toucherPiste(i, maintenant) {
@@ -417,7 +455,7 @@ export class Studio {
       const prise = this.seance.prise;
       const avantPrise = prise ? prise.debut - e.temps : 0;
       if (e.decompte || ((!this.grille || this.role === 'deux') && this.metronome) || (avantPrise > 0 && avantPrise <= this.seance.temps)) this.son.tic(e.fort);
-      const reste = e.decompte ? -e.temps : avantPrise > 0 && avantPrise <= this.seance.temps ? avantPrise : 0;
+      const reste = e.decompte ? e.reste : avantPrise > 0 && avantPrise <= this.seance.temps ? avantPrise : 0;
       const d = this.$('.decompte');
       d.hidden = !reste;
       d.textContent = Math.round(reste / this.seance.battue) || '';
@@ -431,7 +469,7 @@ export class Studio {
     if (this.essai) return;
     if (!this.piano.branche) {
       this.debranche = true;
-      this.arreter();
+      this.suspendre();
       this.montrerVoile(`${cable}<p>Branche le piano et allume-le.</p>`);
     } else if (this.debranche) {
       this.debranche = false;

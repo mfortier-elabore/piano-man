@@ -31,6 +31,8 @@ export class Seance {
     this.pedales = new Map(); // pédales tenues par les pistes : voie → heure du dernier envoi
     this.accompagnement = true;
     this.enCours = false;
+    this.depart = 0; // début de la lecture en cours
+    this.repere = null; // en pause : la mesure d'où l'on repartira
     this.prise = null;
     this.arrets = [];
     this.composer();
@@ -61,7 +63,7 @@ export class Seance {
   /** Autre section ou accords enrichis. La longueur ne change pas quand des pistes existent. */
   changerGrille(grille) {
     if (!this.vide && grille.longueur !== this.longueur) return false;
-    if (grille.longueur !== this.longueur) this.arreter();
+    if (grille.longueur !== this.longueur) { this.arreter(); this.repere = null; }
     this.grille = grille;
     this.longueur = grille.longueur;
     this.couper('accompagnement');
@@ -71,20 +73,70 @@ export class Seance {
   changerRole(role) { this.role = role; this.couper('accompagnement'); this.composer(); }
   changerStyle(style) { this.style = style; this.composer(); }
 
-  /** Départ avec une mesure de décompte. */
+  /** Départ avec une mesure de décompte, du début ou de l'endroit choisi pendant la pause. */
   demarrer(maintenant) {
     this.enCours = true;
-    this.origine = maintenant + this.enMs(this.temps) + 60;
-    this.fait = 0; // notes déjà envoyées jusqu'à ce temps
-    this.vu = -this.temps; // position annoncée à l'écran
-    this.battu = -this.temps;
-    this.finir = null;
+    this.dernier = maintenant;
+    this.partirDe(this.repere ?? 0, maintenant + this.enMs(this.temps) + 60, this.temps);
   }
+
+  /** La mesure qui commence à « depart » sonnera à l'heure « ms », après « decompte » temps. */
+  partirDe(depart, ms, decompte = 0) {
+    this.repere = null;
+    this.finir = null;
+    this.depart = depart;
+    this.origine = ms - this.enMs(depart);
+    this.fait = depart; // notes déjà envoyées jusqu'à ce temps
+    this.vu = depart - decompte; // position annoncée à l'écran
+    this.battu = depart - decompte;
+    if (depart) this.pistes.forEach((p, i) => { if (p && !p.muette) this.rattraperPedale(i); });
+  }
+
+  /** Début de la mesure en cours, dans la grille. */
+  get mesure() {
+    if (!this.enCours) return this.repere ?? 0;
+    const pos = Math.max(this.depart, this.vu) % this.longueur;
+    return Math.floor((pos + EPS) / this.temps) * this.temps;
+  }
+
+  /** Pause : tout se tait, et on repartira au début de la mesure en cours. */
+  suspendre() {
+    if (!this.enCours) return;
+    if (this.prise) this.annulerPrise();
+    const repere = this.longueur ? this.mesure : null;
+    this.taire();
+    this.arreter();
+    this.repere = repere;
+  }
+
+  /** Va au début d'une mesure. La musique y entre au battement suivant, sans perdre le tempo. */
+  allerA(temps, maintenant) {
+    if (!this.longueur || this.prise) return;
+    const but = ((temps % this.longueur) + this.longueur) % this.longueur;
+    if (!this.enCours) { this.repere = but; return; }
+    const pos = this.position(maintenant);
+    // Pendant un décompte, on garde ce qu'il en reste.
+    const attente = pos < this.depart ? this.depart - pos : (Math.floor((pos + 0.15) / this.battue) + 1) * this.battue - pos;
+    const decompte = pos < this.depart ? this.depart - this.battu : 0;
+    this.dernier = maintenant;
+    this.taire();
+    this.partirDe(but, maintenant + this.enMs(attente), decompte);
+  }
+
+  /** Avance (1) ou recule (-1) d'une mesure. On ne recule pas avant le début. */
+  bouger(sens, maintenant) { this.allerA(Math.max(0, this.mesure + sens * this.temps), maintenant); }
+
+  /** Au début, sans rejouer tout de suite si on est en pause. */
+  recommencer(maintenant) { this.allerA(0, maintenant); }
+
+  /** Coupe tout de suite toutes les notes, même celles envoyées un peu d'avance. */
+  taire() { for (const voie of new Set([...this.arrets.map((a) => a.voie), ...this.pedales.keys()])) this.couper(voie); }
 
   arreter() {
     if (this.prise) this.annulerPrise();
     this.enCours = false;
     this.finir = null;
+    this.repere = null;
     const maintenant = this.dernier ?? 0;
     for (const a of this.arrets) this.envoyer(false, a.midi, 0, a.voie, Math.max(a.ms, maintenant));
     this.arrets = [];
@@ -106,7 +158,7 @@ export class Seance {
     this.finir = null;
     if (!this.enCours) this.demarrer(maintenant);
     const pos = this.position(maintenant);
-    const debut = pos < 0 ? 0 : (Math.floor((pos + 1) / this.temps) + 1) * this.temps; // au moins un temps pour se placer
+    const debut = pos < this.depart ? this.depart : (Math.floor((pos + 1) / this.temps) + 1) * this.temps; // au moins un temps pour se placer
     this.prise = { piste, debut, notes: [], tenues: new Map(), pedale: [{ debut: -Infinity, valeur: this.pedaleJouee }] };
     this.signaler({ type: 'prise' });
     return true;
@@ -228,7 +280,7 @@ export class Seance {
     this.relacherPedale(voie);
     this.arrets = this.arrets.filter((a) => {
       if (a.voie !== voie) return true;
-      this.envoyer(false, a.midi, 0, voie, this.dernier ?? 0);
+      this.envoyer(false, a.midi, 0, voie, Math.max(this.dernier ?? 0, a.debut + 5));
       return false;
     });
   }
@@ -251,7 +303,7 @@ export class Seance {
     });
 
     for (; this.battu <= pos + EPS; this.battu += this.battue) {
-      this.signaler({ type: 'pulsation', temps: this.battu, decompte: this.battu < 0, fort: Math.abs(this.battu % this.temps) < EPS });
+      this.signaler({ type: 'pulsation', temps: this.battu, reste: Math.max(0, this.depart - this.battu), decompte: this.battu < this.depart - EPS, fort: Math.abs(this.battu % this.temps) < EPS });
     }
     this.vu = pos;
     if (this.finir !== null && pos >= (this.finir + 1) * this.longueur + (this.grille.finRemplace ? 0 : this.temps)) {
@@ -289,6 +341,6 @@ export class Seance {
       this.envoyer(false, a.midi, 0, voie, Math.min(a.ms, ms));
     }
     this.envoyer(true, n.midi, n.velocite, voie, ms);
-    this.arrets.push({ midi: n.midi, voie, ms: ms + this.enMs(n.duree) });
+    this.arrets.push({ midi: n.midi, voie, debut: ms, ms: ms + this.enMs(n.duree) });
   }
 }

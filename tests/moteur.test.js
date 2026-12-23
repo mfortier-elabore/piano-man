@@ -181,3 +181,24 @@ test('attente : un petit retard ne fait pas hoqueter la musique, un long retard 
   a(5000);
   assert.ok(Math.abs(m.pos - 2.14) < 0.02, 'puis la musique attend');
 });
+
+test('choisir une mesure : on y va avec un décompte, et les notes sautées ne donnent pas d’étoile', () => {
+  const m = new Moteur(airs(), { mode: 'attente', mains: 'D' });
+  m.allerA(1);
+  assert.equal(m.mesure, 1);
+  let t = 0;
+  m.demarrer(t);
+  const jouer = (midi) => { for (let i = 0; i < 200 && !m.enAttente; i++) m.avancer(t += 16); m.noteJouee(midi, t); };
+  jouer(67);
+  while (!m.termine) m.avancer(t += 16);
+  assert.equal(m.bilan().etoiles, 0);
+
+  const r = new Moteur(airs(), { mode: 'attente', mains: 'D' });
+  r.allerA(1); r.allerA(-3);
+  assert.equal(r.mesure, 0);
+  assert.equal(r.attendues()[0].midi, 60);
+  r.allerA(99);
+  assert.equal(r.mesure, 1);
+  const b = new Moteur(airs(), { mode: 'tempo', mains: 'D', boucle: { de: 4, a: 8 } });
+  assert.equal(b.mesures.length, 1, 'dans un passage répété, on reste dans le passage');
+});

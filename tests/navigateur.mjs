@@ -485,6 +485,73 @@ essai('improviser : la première note lance la grille, en cordes, sur le canal 1
   assert.equal((await seances(page)).length, 0, 'rien à garder sans prise');
 });
 
+essai('improviser : pause, reculer, avancer et choisir un accord', async (page) => {
+  const ici = () => page.evaluate(() => [...document.querySelectorAll('.case')].findIndex((c) => c.querySelector('.ici')));
+  await page.click('[data-a=improviser]');
+  await page.click('[data-id=carillon]');
+  await enfoncer(page, 69);
+  await page.waitForSelector('.decompte');
+  await page.waitForSelector('.decompte', { state: 'hidden', timeout: 8000 });
+  await page.locator('.case').nth(4).click();
+  assert.equal(await ici(), 4, 'on saute sans arrêter');
+  await page.click('[aria-label=Pause]');
+  await attendre(150);
+  const avant = (await envoisNotes(page)).length;
+  await attendre(900);
+  assert.equal((await envoisNotes(page)).length, avant, 'silence');
+  assert.equal(await ici(), 4, 'la place reste montrée');
+  await page.click('[data-a=avancer]');
+  await page.click('[data-a=avancer]');
+  await page.click('[data-a=reculer]');
+  assert.equal(await ici(), 5);
+  await page.locator('.case').nth(2).click();
+  assert.equal(await ici(), 2);
+  await page.screenshot({ path: '/tmp/pause-impro.png' });
+  await page.click('.barre [data-a=jouer]');
+  await page.waitForSelector('.decompte:not([hidden])');
+  assert.equal(await ici(), 2);
+  await page.waitForSelector('.decompte', { state: 'hidden', timeout: 8000 });
+  assert.equal(await ici(), 2);
+  await page.click('[data-a=recommencer]');
+  assert.equal(await ici(), 0);
+});
+
+essai('quatre mains : la pause permet d’aller à la section suivante', async (page) => {
+  await page.click('[data-a=improviser]');
+  await page.click('[data-e=noel]');
+  await page.locator('[data-id^=quatre], [data-id*=anges]').first().click();
+  await page.waitForSelector('.case');
+  const nom = () => page.textContent('[data-section]');
+  const premier = await nom();
+  await page.click('[data-a=avancer]');
+  await page.locator('[data-page]').nth(1).click();
+  assert.notEqual(await nom(), premier);
+  assert.equal(await page.locator('.case .ici').count(), 1);
+  await page.click('[data-a=reculer]');
+  assert.equal(await nom(), premier, 'reculer revient à la page d’avant');
+});
+
+essai('morceaux : en pause, on recule, on avance ou on choisit une mesure', async (page) => {
+  await page.click('nav [data-a=morceaux]');
+  await page.locator('.tuile[data-id]').first().click();
+  await page.waitForSelector('canvas');
+  await page.click('[data-a=pause]');
+  await page.waitForSelector('.place');
+  assert.equal(await page.inputValue('[name=place]'), '0');
+  await page.click('[data-a=avancer]');
+  await page.click('[data-a=avancer]');
+  await page.click('[data-a=reculer]');
+  assert.equal(await page.inputValue('[name=place]'), '1');
+  await page.fill('[name=place]', '3');
+  assert.match(await page.textContent('[data-place]'), /Mesure/);
+  await attendre(200);
+  await page.screenshot({ path: '/tmp/pause-morceau.png' });
+  await page.click('.voile [data-a=partir]');
+  await attendre(300);
+  await page.click('[data-a=pause]');
+  assert.equal(await page.inputValue('[name=place]'), '3', 'on repart de là');
+});
+
 essai('émotions : chaque grille arrive avec son instrument, un autre choix est retenu pour elle seule', async (page) => {
   const programme = () => page.evaluate(() => fauxPiano.envois.filter((e) => e.d[0] === 0xca).at(-1)?.d[1]);
   await page.click('[data-a=improviser]');
@@ -811,7 +878,11 @@ essai('enregistrer : câble débranché pendant une prise, puis reprise', async 
   await page.waitForSelector('text=Branche le piano');
   assert.equal(await page.locator('.prise').count(), 0);
   await page.evaluate(() => fauxPiano.brancher(true));
-  await page.waitForSelector('text=Joue une note pour partir');
+  // La place est gardée : on repart d'un appui, sans tout recommencer.
+  await page.waitForSelector('.studio.pause');
+  assert.ok(await page.locator('.voile').isHidden());
+  await page.click('.barre [data-a=jouer]');
+  await page.waitForSelector('[aria-label=Pause]');
 });
 
 essai('sauvegarde et restauration', async (page) => {
@@ -885,6 +956,13 @@ for (const [nom, viewport] of [['portrait', { width: 800, height: 1232 }], ['pet
       await enfoncer(page, 60);
       await attendre(200);
       await verifier(id);
+      await page.locator('.barre [data-a=jouer]').click();
+      await verifier(`${id} en pause`);
+      const serre = await page.evaluate(() => [...document.querySelectorAll('.case span, .endroits button')].filter((e) => e.scrollWidth > e.clientWidth + 1 || [...e.children].some((x) => { const [r, c] = [x.getBoundingClientRect(), e.getBoundingClientRect()]; return r.top < c.top - 1 || r.bottom > c.bottom + 1; })).map((e) => e.textContent));
+      await page.screenshot({ path: `/tmp/pause-${id}-${viewport.width}.png` });
+      assert.deepEqual(serre, [], `coupé en pause : ${id}`);
+      await page.locator('.barre [data-a=jouer]').click();
+      await attendre(100);
       const c = await page.locator('.touches').boundingBox();
       await page.screenshot({ path: `/tmp/${id}-${viewport.width}.png` });
       assert.ok(c.y + c.height <= viewport.height + 1, 'clavier coupé');
