@@ -1,7 +1,12 @@
 // Son de la tablette : métronome, petits signaux, et piano de secours quand la sortie MIDI manque.
 
+const partie = (cle) => String(cle).split(':')[0];
+
 export class Son {
-  constructor() { this.voix = new Map(); }
+  constructor() {
+    this.voix = new Map();
+    this.retenues = new Map(); // partie dont la pédale est enfoncée : touches relâchées qui sonnent encore
+  }
 
   /** À appeler depuis un geste de l'utilisateur. */
   reveiller() {
@@ -18,6 +23,9 @@ export class Son {
   /** quand : heure (performance.now) si la note est prévue ; cle : distingue deux parties qui jouent la même touche. */
   jouer(on, midi, velocite = 64, quand = 0, cle = midi) {
     if (!this.ctx) return;
+    const retenue = this.retenues.get(partie(cle));
+    if (retenue && !on) { retenue.add(cle); return; }
+    retenue?.delete(cle);
     const t = this.ctx.currentTime + Math.max(0, quand - performance.now()) / 1000;
     const ancienne = this.voix.get(cle);
     if (ancienne) {
@@ -48,7 +56,16 @@ export class Son {
     this.voix.set(cle, { gain, osc });
   }
 
-  toutCouper() { for (const cle of [...this.voix.keys()]) this.jouer(false, 0, 0, 0, cle); }
+  /** Pédale d'une partie, dont les clés s'écrivent « partie:touche ». */
+  pedaler(valeur, nom, quand = 0) {
+    const p = String(nom);
+    if (valeur >= 64) { if (!this.retenues.has(p)) this.retenues.set(p, new Set()); return; }
+    const retenue = this.retenues.get(p);
+    this.retenues.delete(p);
+    for (const cle of retenue ?? []) this.jouer(false, 0, 0, quand, cle);
+  }
+
+  toutCouper() { this.retenues.clear(); for (const cle of [...this.voix.keys()]) this.jouer(false, 0, 0, 0, cle); }
 
   bip(frequence, duree = 0.05, force = 0.25, delai = 0) {
     if (!this.ctx) return;

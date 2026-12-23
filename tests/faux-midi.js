@@ -10,6 +10,7 @@
     envois,
     enfoncer: (m, canal = 1) => message(0x90 | (canal - 1), m, 80),
     relacher: (m, canal = 1) => message(0x80 | (canal - 1), m, 0),
+    pedale: (valeur, canal = 1) => message(0xb0 | (canal - 1), 64, valeur),
     brancher(oui) {
       entree.state = sortie.state = oui ? 'connected' : 'disconnected';
       acces.onstatechange?.();

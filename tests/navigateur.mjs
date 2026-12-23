@@ -370,6 +370,34 @@ essai('enregistrer : deux pistes en boucle, muet, instrument, gardées et rouver
   assert.equal((await seances(page)).length, 0);
 });
 
+essai('pédale : enregistrée, rejouée sur le canal de sa piste, relâchée en quittant et au retour du câble', async (page) => {
+  const pedales = () => page.evaluate(() => fauxPiano.envois.filter((e) => (e.d[0] & 0xf0) === 0xb0 && e.d[1] === 64).map((e) => [e.d[0] & 15, e.d[2]]));
+  await page.click('[data-a=improviser]');
+  await page.click('[data-a=libre]');
+  await page.locator('[type=range]').fill('180');
+  await page.click('[data-piste="0"]');
+  await page.waitForSelector('text=Enregistrement : mesure 1');
+  await page.evaluate(() => fauxPiano.pedale(127));
+  await page.waitForSelector('.touches.pedale');
+  await enfoncer(page, 64);
+  await attendre(500);
+  await page.evaluate(() => fauxPiano.pedale(0));
+  await attendre(300);
+  await page.click('[data-piste="0"]');
+  await attendre(1800);
+  assert.ok((await pedales()).some(([c, v]) => c === 12 && v === 127), 'canal de la piste');
+  assert.ok((await pedales()).every(([c, v]) => c === 12 || !v), 'aucune autre partie');
+  await page.click('[data-options="0"]');
+  await page.waitForSelector('text=Piste 1, avec pédale');
+  assert.ok((await seances(page))[0].pistes[0].pedale.length >= 3);
+  const n = (await pedales()).length;
+  await page.evaluate(() => { fauxPiano.brancher(false); fauxPiano.brancher(true); });
+  assert.ok((await pedales()).slice(n).some(([c, v]) => c === 12 && !v), 'relâchée au retour du câble');
+  await page.click('[data-a=retour]');
+  await attendre(300);
+  assert.equal((await pedales()).at(-1)[1], 0);
+});
+
 essai('leçon maison : un joueur enregistre un air, un autre l’apprend', async (page) => {
   await page.evaluate(() => { const d = JSON.parse(localStorage['piano-man:v1']); d.profils.push({ ...d.profils[0], id: 'p2', nom: 'Zoé' }); localStorage['piano-man:v1'] = JSON.stringify(d); });
   await page.reload();

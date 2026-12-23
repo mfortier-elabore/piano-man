@@ -81,6 +81,20 @@ function arrondir(notes, pas, longueur) {
 }
 
 /**
+ * Pédale de la leçon, pour l'écoute : celle de la piste d'une main (la plus travaillée s'il y en a deux).
+ * Chaque mouvement suit la note qui le précède, que l'arrondi a pu déplacer.
+ */
+function pedaleDe(pistes, roles, pas) {
+  const p = pistes.filter((x, i) => x?.pedale?.length && ['D', 'G', 'DG'].includes(roles[i])).sort((a, b) => b.pedale.length - a.pedale.length)[0];
+  if (!p) return [];
+  const debuts = p.notes.map((n) => n.debut).sort((a, b) => a - b);
+  return p.pedale.map((e) => {
+    const d = debuts.filter((x) => x <= e.debut + 0.1).at(-1) ?? 0;
+    return { temps: Math.max(0, e.debut + Math.round(d / pas) * pas - d), valeur: e.valeur };
+  }).sort((a, b) => a.temps - b.temps);
+}
+
+/**
  * seance : { grille (ou null), style, bpm, temps, longueur, pistes }
  * choix : { titre, icone, auteur, roles, partage, pas, accompagnement }
  */
@@ -98,6 +112,7 @@ export function composerLecon({ grille, style, bpm, temps, longueur, pistes }, {
   const morceau = assembler({
     pistes: voix, tempos: [{ temps: 0, bpm }], chiffrages: [{ temps: 0, num: temps, den: 4 }], exact: true,
     quintes: grille ? grille.quintes : devinerArmure(eleve),
+    pedale: pedaleDe(pistes, roles, pas),
     symboles: avecAccords ? segments(grille).map((s) => ({ temps: s.debut, symbole: s.accord.symbole })) : [],
   }, voix.map((v) => v.role), titre);
   return { ...morceau, icone, auteur, maison: true };

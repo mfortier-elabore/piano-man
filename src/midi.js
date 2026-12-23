@@ -63,6 +63,8 @@ export class PianoMidi extends EventTarget {
 
   /** À la connexion ou au changement de canal : chaque voie sera préparée de nouveau. */
   preparer() {
+    if (!this.sortie) return; // les voies connues servent encore au retour du câble
+    this.toutCouper(); // câble débranché pendant que l'application jouait : rien ne doit rester tenu
     this.pretes.clear();
     this.preparerVoie(0);
   }
@@ -85,9 +87,14 @@ export class PianoMidi extends EventTarget {
   recevoir({ data, timeStamp }) {
     if (!data || data.length < 3) return;
     const genre = data[0] & 0xf0;
-    if (genre !== 0x90 && genre !== 0x80) return;
+    const pedale = genre === 0xb0 && data[1] === 64;
+    if (genre !== 0x90 && genre !== 0x80 && !pedale) return;
     // Certains pianos renvoient ce qu'ils reçoivent : on n'écoute pas les canaux où l'application joue.
     if ((data[0] & 15) === this.canal - 1 || [...this.pretes].some((v) => this.canalDe(v) - 1 === (data[0] & 15))) return;
+    if (pedale) {
+      this.dispatchEvent(new CustomEvent('pedale', { detail: { valeur: data[2], quand: timeStamp || performance.now() } }));
+      return;
+    }
     const midi = data[1];
     const on = genre === 0x90 && data[2] > 0;
     const quand = timeStamp || performance.now();
@@ -109,7 +116,12 @@ export class PianoMidi extends EventTarget {
     if (!this.pretes.has(voie)) this.preparerVoie(voie);
     return this.message(voie, [on ? 0x90 : 0x80, midi, on ? Math.max(1, Math.min(127, Math.round(velocite))) : 0], quand);
   }
+  /** Pédale de la partie jouée par l'application : 0 relâchée, 127 au fond. */
+  pedaler(valeur, voie = 0, quand = undefined) {
+    if (!this.pretes.has(voie)) this.preparerVoie(voie);
+    return this.message(voie, [0xb0, 64, valeur], quand);
+  }
   toutCouper() {
-    for (const voie of this.pretes) { this.message(voie, [0xb0, 123, 0]); this.message(voie, [0xb0, 120, 0]); }
+    for (const voie of this.pretes) { this.message(voie, [0xb0, 64, 0]); this.message(voie, [0xb0, 123, 0]); this.message(voie, [0xb0, 120, 0]); }
   }
 }

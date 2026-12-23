@@ -101,8 +101,12 @@ export class LecteurMorceau {
     this.moteur?.pause();
     this.moteur = new Moteur(this.morceau, {
       mode: this.mode, mains: this.mains, vitesse: this.vitesse, boucle: this.boucle,
-      fenetreMs: this.profil.petit ? 320 : 200,
+      // On entend la musique avec un léger retard : la marge est plus large après la note qu'avant.
+      fenetreMs: this.profil.petit ? 320 : 220, apresMs: this.profil.petit ? 600 : 400, elanMs: this.profil.petit ? 200 : 140,
       envoyer: (on, midi, velocite, n) => this.accompagner(on, midi, velocite, n),
+      pedaler: (valeur) => {
+        if (this.reglages.sonTablette || !this.piano.sortie) this.son.pedaler(valeur, 'mains'); else this.piano.pedaler(valeur, VOIES.mains);
+      },
       signaler: (e) => this.evenement(e),
     });
     this.scene = new Scene(this.canvas, this.morceau, {
@@ -158,7 +162,7 @@ export class LecteurMorceau {
   accompagner(on, midi, velocite, n) {
     if (on && !this.accompagnement && this.mode !== 'ecoute') return;
     const force = velocite * this.reglages.volume;
-    if (this.reglages.sonTablette || !this.piano.sortie) this.son.jouer(on, midi, force);
+    if (this.reglages.sonTablette || !this.piano.sortie) this.son.jouer(on, midi, force, 0, `${n?.main === 'A' ? 'accompagnement' : 'mains'}:${midi}`);
     else this.piano.jouer(on, midi, force, n?.main === 'A' ? VOIES.accompagnement : VOIES.mains);
   }
 

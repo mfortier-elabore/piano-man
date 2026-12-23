@@ -120,6 +120,7 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .cadre[hidden] { display: none; }
 
 /* Improviser et enregistrer */
+.touches { position: relative; } .touches.pedale::after { content: 'Pédale'; position: absolute; right: 12px; top: 8px; padding: 4px 14px; border-radius: 99px; background: var(--ambre); color: var(--encre); font-weight: 700; pointer-events: none; }
 .emotions { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; }
 .emotions button { --c: var(--ambre); display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 88px; padding: 6px; border-radius: 20px; background: #fff; border: 4px solid transparent; font-weight: 700; line-height: 1.2; }
 .emotions b { font-size: 36px; line-height: 1.2; } .emotions [aria-pressed=true] { background: var(--c); border-color: var(--encre); }

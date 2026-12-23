@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GRILLES } from '../src/grilles.js';
 import { composerLecon, devinerArmure, etapesMaison, proposer } from '../src/lecon-maison.js';
+import { Moteur } from '../src/moteur.js';
 import { disposer } from '../src/disposition.js';
 
 const piste = (notes) => ({ notes: notes.map(([debut, duree, midi]) => ({ debut, duree, midi, velocite: 70 })), muette: false, instrument: 0 });
@@ -56,4 +57,26 @@ test('armure devinée', () => {
   assert.equal(de(60, 62, 64, 65), 0);
   assert.equal(de(67, 69, 71, 72, 74, 76, 78), 1);
   assert.equal(de(65, 67, 69, 70, 72), -1);
+});
+
+test('leçon maison : la pédale s’entend à l’écoute, jamais demandée à l’élève, notes inchangées', () => {
+  const avec = piste([[4.06, 0.4, 60], [5.05, 0.4, 62]]);
+  avec.pedale = [{ debut: 0, valeur: 0 }, { debut: 4.16, valeur: 127 }, { debut: 5.1, valeur: 0 }];
+  const s = libre([avec]);
+  const c = proposer(s.pistes);
+  const m = composerLecon(s, { ...c, titre: 'a' });
+  const sans = composerLecon(libre([{ ...avec, pedale: undefined }]), { ...c, titre: 'a' });
+  assert.deepEqual(m.notes, sans.notes);
+  assert.deepEqual(m.pedale.map((e) => [Math.round(e.temps * 100) / 100, e.valeur]), [[0.1, 127], [1.05, 0]]); // mesure vide du début retirée
+  const jouer = (mode, jusqua) => {
+    const recus = [];
+    const moteur = new Moteur(m, { mode, pedaler: (v) => recus.push(v) });
+    moteur.demarrer(0);
+    for (let t = 0; t < jusqua; t += 16) moteur.avancer(t);
+    moteur.pause();
+    return recus;
+  };
+  assert.deepEqual(jouer('ecoute', 5000), [127, 0]);
+  assert.deepEqual(jouer('ecoute', 1000), [127, 0], 'relâchée à la pause');
+  assert.deepEqual(jouer('tempo', 6000), []);
 });

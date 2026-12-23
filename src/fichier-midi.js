@@ -114,7 +114,7 @@ export function proposerRoles(pistes) {
 }
 
 /** Assemble un morceau à partir d'un fichier lu (MIDI ou MusicXML) et des rôles choisis. */
-export function assembler({ pistes, tempos, chiffrages, quintes, exact, levee = 0, symboles = [] }, roles, titre) {
+export function assembler({ pistes, tempos, chiffrages, quintes, exact, levee = 0, symboles = [], pedale = [] }, roles, titre) {
   let notes = [];
   pistes.forEach((p, i) => {
     const role = roles[i];
@@ -141,8 +141,9 @@ export function assembler({ pistes, tempos, chiffrages, quintes, exact, levee = 
     mesures = mesures.slice(premiere).map((m, i) => ({ ...m, debut: m.debut - decalage, numero: i + 1 }));
     notes = notes.map((n) => ({ ...n, debut: n.debut - decalage }));
     symboles = symboles.map((s) => ({ ...s, temps: Math.max(0, s.temps - decalage) }));
+    pedale = pedale.filter((e) => e.temps >= decalage).map((e) => ({ ...e, temps: e.temps - decalage }));
     const avant = tempos.filter((t) => t.temps <= decalage).at(-1);
     tempos = [{ temps: 0, bpm: avant.bpm }, ...tempos.filter((t) => t.temps > decalage).map((t) => ({ ...t, temps: t.temps - decalage }))];
   }
-  return { titre, quintes, notes, mesures, tempos, symboles, exact, longueur: finMesures(mesures) };
+  return { titre, quintes, notes, mesures, tempos, symboles, exact, longueur: finMesures(mesures), ...(pedale.length ? { pedale } : {}) };
 }

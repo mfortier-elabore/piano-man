@@ -13,15 +13,20 @@ const MAX_MESURES_LIBRES = 128;
 const EPS = 1e-6;
 
 export class Seance {
-  /** envoyer(on, midi, velocite, voie, heureMs) ; voie : 'accompagnement' ou le numéro de la piste. */
-  constructor({ grille = null, style = null, tempo, temps, longueur = null, pistes = [], envoyer = () => {}, signaler = () => {} }) {
+  /**
+   * envoyer(on, midi, velocite, voie, heureMs) ; voie : 'accompagnement' ou le numéro de la piste.
+   * pedaler(valeur, voie, heureMs) : pédale d'une piste, de 0 à 127.
+   */
+  constructor({ grille = null, style = null, tempo, temps, longueur = null, pistes = [], envoyer = () => {}, pedaler = () => {}, signaler = () => {} }) {
     this.grille = grille;
     this.style = style ?? grille?.styles[0] ?? null;
     this.temps = temps ?? grille?.temps ?? 4;
     this.bpm = tempo ?? grille?.tempo ?? 90;
     this.longueur = grille?.longueur ?? longueur; // null : pas encore connue (première prise libre)
     this.pistes = Array.from({ length: MAX_PISTES }, (_, i) => pistes[i] ?? null);
-    Object.assign(this, { envoyer, signaler });
+    Object.assign(this, { envoyer, pedaler, signaler });
+    this.pedaleJouee = 0; // position de la pédale de l'étudiant
+    this.pedales = new Map(); // pédales tenues par les pistes : voie → heure du dernier envoi
     this.accompagnement = true;
     this.enCours = false;
     this.prise = null;
@@ -67,6 +72,7 @@ export class Seance {
     const maintenant = this.dernier ?? 0;
     for (const a of this.arrets) this.envoyer(false, a.midi, 0, a.voie, Math.max(a.ms, maintenant));
     this.arrets = [];
+    for (const voie of [...this.pedales.keys()]) this.relacherPedale(voie);
   }
 
   /** Finit la grille en beauté : ce tour devient le dernier, ou le suivant s'il s'achève déjà. */
@@ -85,7 +91,7 @@ export class Seance {
     if (!this.enCours) this.demarrer(maintenant);
     const pos = this.position(maintenant);
     const debut = pos < 0 ? 0 : (Math.floor((pos + 1) / this.temps) + 1) * this.temps; // au moins un temps pour se placer
-    this.prise = { piste, debut, notes: [], tenues: new Map() };
+    this.prise = { piste, debut, notes: [], tenues: new Map(), pedale: [{ debut: -Infinity, valeur: this.pedaleJouee }] };
     this.signaler({ type: 'prise' });
     return true;
   }
@@ -108,6 +114,24 @@ export class Seance {
     p.tenues.set(midi, n);
   }
 
+  /** La pédale de l'étudiant bouge. valeur : 0 à 127, avec les positions intermédiaires si le piano les envoie. */
+  pedale({ valeur, quand }) {
+    const avant = this.pedaleJouee;
+    if (valeur === avant || (valeur > 0 && valeur < 127 && Math.abs(valeur - avant) < 4)) return;
+    this.pedaleJouee = valeur;
+    if (this.prise && this.enCours) this.prise.pedale.push({ debut: this.position(quand) - this.prise.debut, valeur });
+  }
+
+  /** Mouvements de pédale de la prise : l'état au départ, puis relâchée avant que la boucle recommence. */
+  pedaleGardee({ pedale, debut }) {
+    const fin = this.longueur - 0.03;
+    const depart = pedale.filter((e) => e.debut <= 0).at(-1).valeur;
+    const liste = [{ debut: 0, valeur: depart }, ...pedale.filter((e) => e.debut > 0 && e.debut < fin)];
+    if (liste.length === 1 && !depart) return [];
+    liste.push({ debut: fin, valeur: 0 });
+    return liste.map((e) => ({ debut: (debut + e.debut) % this.longueur, valeur: e.valeur })).sort((a, b) => a.debut - b.debut);
+  }
+
   /** Prise libre : l'arrêt fixe la longueur de la boucle, arrondie à la mesure. */
   arreterPrise(maintenant) {
     const p = this.prise;
@@ -121,19 +145,39 @@ export class Seance {
 
   garder() {
     const { piste, notes, debut } = this.prise;
+    const pedale = this.pedaleGardee(this.prise);
     this.prise = null;
     const propres = notes.filter((n) => n.debut < this.longueur - 0.02).map((n) => ({
       ...n, debut: (debut + n.debut) % this.longueur, duree: Math.min(n.duree ?? Infinity, this.longueur - n.debut),
     })).sort((a, b) => a.debut - b.debut);
     if (propres.length) {
-      this.pistes[piste] = { notes: propres, muette: false, instrument: 0 };
+      this.pistes[piste] = { notes: propres, muette: false, instrument: 0, ...(pedale.length ? { pedale } : {}) };
       this.rattraper(piste);
     }
     this.signaler({ type: propres.length ? 'gardee' : 'annulee', piste });
   }
 
+  /** Remet la pédale d'une piste où elle doit être quand la piste entre en cours de route. */
+  rattraperPedale(piste) {
+    const liste = this.pistes[piste].pedale;
+    if (!liste?.length || !this.enCours) return;
+    const t = ((this.fait % this.longueur) + this.longueur) % this.longueur;
+    this.actionner(piste, (liste.filter((e) => e.debut < t).at(-1) ?? liste.at(-1)).valeur, this.dernier ?? 0);
+  }
+
+  actionner(voie, valeur, ms) {
+    if (!valeur && !this.pedales.has(voie)) return;
+    this.pedaler(valeur, voie, ms);
+    if (valeur) this.pedales.set(voie, ms); else this.pedales.delete(voie);
+  }
+  relacherPedale(voie) {
+    const ms = this.pedales.get(voie);
+    if (ms !== undefined) this.actionner(voie, 0, Math.max(ms, this.dernier ?? 0));
+  }
+
   /** L'envoi a un peu d'avance : on ajoute les toutes premières notes de la piste qui vient d'entrer. */
   rattraper(piste) {
+    this.rattraperPedale(piste);
     const pos = this.position(this.dernier);
     for (const n of this.pistes[piste].notes) {
       const t = Math.floor((this.fait - n.debut) / this.longueur) * this.longueur + n.debut;
@@ -150,7 +194,7 @@ export class Seance {
   basculer(piste) {
     const p = this.pistes[piste];
     p.muette = !p.muette;
-    if (p.muette) this.couper(piste);
+    if (p.muette) this.couper(piste); else this.rattraperPedale(piste);
   }
 
   basculerAccompagnement() {
@@ -165,6 +209,7 @@ export class Seance {
   }
 
   couper(voie) {
+    this.relacherPedale(voie);
     this.arrets = this.arrets.filter((a) => {
       if (a.voie !== voie) return true;
       this.envoyer(false, a.midi, 0, voie, this.dernier ?? 0);
@@ -213,7 +258,11 @@ export class Seance {
       const apresFin = this.finir !== null && tour > this.finir;
       if (apresFin) break;
       if (this.accompagnement) jouer(tour === this.finir ? this.sortie : this.boucle, 'accompagnement');
-      this.pistes.forEach((p, i) => { if (p && !p.muette) jouer(p.notes, i); });
+      this.pistes.forEach((p, i) => {
+        if (!p || p.muette) return;
+        for (const e of p.pedale ?? []) if (debut + e.debut >= de && debut + e.debut < a) this.actionner(i, e.valeur, this.heure(debut + e.debut));
+        jouer(p.notes, i);
+      });
     }
   }
 

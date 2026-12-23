@@ -23,7 +23,7 @@ export class Studio {
     this.seance = new Seance({
       grille: this.grille, style: s?.style, tempo: s?.bpm, temps: this.grille ? undefined : s?.temps ?? 4, longueur: s?.longueur ?? null,
       pistes: s?.pistes ?? [],
-      envoyer: (...a) => this.envoyer(...a), signaler: (e) => this.evenement(e),
+      envoyer: (...a) => this.envoyer(...a), pedaler: (...a) => this.pedaler(...a), signaler: (e) => this.evenement(e),
     });
     this.id = s?.id ?? crypto.randomUUID();
     // Chaque grille propose son instrument ; un autre choix est retenu pour cette grille.
@@ -81,6 +81,10 @@ export class Studio {
     this.$('.studio').addEventListener('change', (e) => this.changement(e.target), { signal });
     this.$('input').addEventListener('input', (e) => { this.seance.changerTempo(Number(e.target.value), performance.now()); this.afficher(); }, { signal });
     this.piano.addEventListener('note', (e) => this.note(e.detail), { signal });
+    this.piano.addEventListener('pedale', ({ detail }) => {
+      this.seance.pedale(detail);
+      this.$('.touches').classList.toggle('pedale', detail.valeur >= 64);
+    }, { signal });
     this.piano.addEventListener('etat', () => this.surveillerPiano(), { signal });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.arreter(); else this.garderAllume(); }, { signal });
     window.addEventListener('pagehide', () => this.arreter(), { signal });
@@ -153,7 +157,7 @@ export class Studio {
         <button data-options="${i}" aria-label="Options de la piste ${i + 1}" aria-expanded="${ouverte === i}">${ICONES.outils}</button></div>`;
     }).join('');
     const p = seance.pistes[ouverte];
-    return pistes + (p ? `<div class="options-piste"><b>Piste ${ouverte + 1}</b><select name="instrument-piste" aria-label="Instrument de la piste">${this.choixInstrument(p.instrument)}</select>
+    return pistes + (p ? `<div class="options-piste"><b>Piste ${ouverte + 1}${p.pedale ? ', avec pédale' : ''}</b><select name="instrument-piste" aria-label="Instrument de la piste">${this.choixInstrument(p.instrument)}</select>
       <button class="ligne" data-effacer="${ouverte}">Effacer</button></div>` : '');
   }
 
@@ -268,6 +272,11 @@ export class Studio {
     const force = velocite * (voie === 'accompagnement' ? this.reglages.volume : 1);
     if (this.reglages.sonTablette || !this.piano.sortie) this.son.jouer(on, midi, force, ms, `${voie}:${midi}`);
     else this.piano.jouer(on, midi, force, voie === 'accompagnement' ? VOIES.accompagnement : VOIES.piste(voie), ms);
+  }
+
+  pedaler(valeur, voie, ms) {
+    if (this.reglages.sonTablette || !this.piano.sortie) this.son.pedaler(valeur, voie, ms);
+    else this.piano.pedaler(valeur, VOIES.piste(voie), ms);
   }
 
   note({ on, midi, velocite, quand }) {

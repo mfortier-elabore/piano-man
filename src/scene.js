@@ -95,8 +95,12 @@ export class Scene {
     const { c, L, yClavier, morceau } = this;
     const haut = this.yHaut();
     const visibles = this.grandes ? 4 : 6;
-    const ppb = (yClavier - haut) / visibles;
-    const y = (temps) => yClavier - (temps - moteur.pos) * ppb;
+    // Au tempo, la note se joue sur la ligne et reste visible tant qu'elle peut encore compter, même en retard.
+    const retard = moteur.mode === 'tempo' ? Math.min(0.9, Math.max(0.3, (moteur.apresMs * morceau.tempos[0].bpm * moteur.vitesse) / 60000)) : 0;
+    const ppb = (yClavier - haut) / (visibles + retard);
+    const yLigne = yClavier - retard * ppb;
+    const y = (temps) => yLigne - (temps - moteur.pos) * ppb;
+    if (retard) { c.fillStyle = COULEURS.grille; c.fillRect(0, yLigne, L, yClavier - yLigne); }
     c.save();
     c.beginPath(); c.rect(0, haut, L, yClavier - haut); c.clip();
     // Colonnes des do, repères pour l'œil
@@ -108,6 +112,7 @@ export class Scene {
       if (ym < haut || ym > yClavier) continue;
       c.beginPath(); c.moveTo(0, ym); c.lineTo(L, ym); c.stroke();
     }
+    if (retard) { c.fillStyle = COULEURS.ivoire; c.fillRect(0, yLigne - 2, L, 4); }
     const police = this.grandes ? 28 : 22;
     for (const n of moteur.notes) {
       if (n.main === 'A') continue;

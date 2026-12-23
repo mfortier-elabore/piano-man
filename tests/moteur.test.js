@@ -127,3 +127,57 @@ test('pause : coupe le son et reprend au même endroit', () => {
   m.avancer(90016);
   assert.ok(m.pos - pos < 0.05);
 });
+
+/** Joue le morceau au tempo avec un écart constant (ms) ; chaque frappe est reçue 49 ms plus tard, comme sur la tablette. */
+function decaler(texte, ecart, { tempo = 120, ...options } = {}) {
+  const { m, signaux } = monter(ecrire({ id: 'd', titre: 'd', tempo, D: texte }), { mode: 'tempo', fenetreMs: 220, apresMs: 400, ...options });
+  const temps = 60000 / tempo;
+  const frappes = m.eleve.map((n) => ({ midi: n.midi, t: (4 + n.debut) * temps + ecart }));
+  derouler(m, { duree: 20000, jouer: (_, t) => { while (frappes.length && frappes[0].t + 49 <= t) { const f = frappes.shift(); m.noteJouee(f.midi, t, t - f.t); } } });
+  return { ...m.bilan(), signaux };
+}
+
+test('tempo : autant de marge après la note qu’avant, et davantage', () => {
+  for (const ecart of [-200, -100, 0, 100, 200, 300, 380]) {
+    const b = decaler('C4 D4 E4 F4 | G4 G4 G4 G4', ecart);
+    assert.deepEqual([b.etoiles, b.fausses, b.manquees], [3, 0, 0], `${ecart} ms`);
+  }
+});
+
+test('tempo : une note trop en retard est manquée une seule fois, pas fausse en plus', () => {
+  const b = decaler('C4:4 | D4:4', 520);
+  assert.deepEqual([b.fausses, b.manquees], [0, 2]);
+});
+
+test('tempo : note répétée, le retard ne prend pas la suivante ; sauter une note ne décale pas les autres', () => {
+  const { m } = monter(ecrire({ id: 'r', titre: 'r', tempo: 120, D: 'C4 C4 C4 C4' }), { mode: 'tempo', fenetreMs: 220, apresMs: 400 });
+  m.demarrer(0);
+  const a = (t) => { while (m.dernier + 16 <= t) m.avancer(m.dernier + 16); };
+  a(2330); m.noteJouee(60, 2330); // 330 ms après la première, 170 ms avant la deuxième
+  assert.deepEqual(m.eleve.map((n) => n.etat), ['jouee', 'attendue', 'attendue', 'attendue']);
+  a(3010); m.noteJouee(60, 3010); // la deuxième est sautée, la troisième jouée à l'heure
+  assert.equal(m.eleve[2].etat, 'jouee');
+});
+
+test('tempo en boucle : la dernière note peut venir en retard', () => {
+  const { m, signaux } = monter(ecrire({ id: 'b', titre: 'b', tempo: 120, D: 'C4 D4 E4 F4:.5 A4:.5 | G4:4' }), { mode: 'tempo', apresMs: 400, boucle: { de: 0, a: 4 } });
+  m.demarrer(0);
+  for (let t = 0; t <= 4090; t += 16) m.avancer(t);
+  assert.equal(m.noteJouee(69, 4100).type, 'jouee'); // 350 ms après la note, 100 ms après la fin du passage
+  assert.equal(signaux.filter((s) => s.type === 'tour').length, 0);
+});
+
+test('attente : un petit retard ne fait pas hoqueter la musique, un long retard l’arrête', () => {
+  const { m, envois } = monter(ecrire({ id: 'e', titre: 'e', tempo: 60, D: 'C4 D4 E4 F4', accords: 'G:1 C:1 G:1 C:1' }), { mode: 'attente', elanMs: 140 });
+  m.demarrer(0);
+  const a = (t) => { while (m.dernier + 10 <= t) m.avancer(m.dernier + 10); };
+  a(1000); m.noteJouee(60, 1000);
+  const debut = m.pos;
+  a(2100);
+  const accords = envois.length;
+  m.noteJouee(62, 2100); // 100 ms en retard
+  assert.ok(envois.length > accords, 'l’accord sonne avec la note');
+  assert.ok(Math.abs(m.pos - debut - 1.1) < 0.02, 'le tempo continue');
+  a(5000);
+  assert.ok(Math.abs(m.pos - 2.14) < 0.02, 'puis la musique attend');
+});

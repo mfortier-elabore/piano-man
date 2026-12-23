@@ -9,10 +9,11 @@ const grille = (id) => GRILLES.find((g) => g.id === id);
 function monter(options) {
   const envois = [];
   const signaux = [];
-  const s = new Seance({ ...options, envoyer: (on, midi, velocite, voie, ms) => envois.push({ on, midi, voie, ms }), signaler: (e) => signaux.push(e) });
+  const pedales = [];
+  const s = new Seance({ ...options, envoyer: (on, midi, velocite, voie, ms) => envois.push({ on, midi, voie, ms }), signaler: (e) => signaux.push(e), pedaler: (valeur, voie, ms) => pedales.push({ valeur, voie, ms }) });
   let t = 1000;
   const aller = (jusqua) => { for (; t <= jusqua; t += 16) s.avancer(t); };
-  return { s, envois, signaux, aller, heure: () => t };
+  return { s, envois, signaux, pedales, aller, heure: () => t };
 }
 
 test('accords : lecture, renversements et noms bien écrits', () => {
@@ -155,4 +156,51 @@ test('émotions : au moins deux grilles chacune, suites et identifiants uniques'
   for (const g of GRILLES) { assert.ok(!vues.has(forme(g)), `${g.id} = ${vues.get(forme(g))}`); vues.set(forme(g), g.id); }
   assert.deepEqual(nomsAccord(lireAccord('F#dim7')), ['fa♯', 'la', 'do', 'mi♭']);
   assert.deepEqual(nomsAccord(lireAccord('Em7b5')), ['mi', 'sol', 'si♭', 'ré']);
+});
+
+test('pédale : enregistrée avec la piste, rejouée à chaque tour, relâchée à la boucle, à l’arrêt et en muet', () => {
+  const { s, pedales, aller } = monter({ tempo: 120, temps: 4 });
+  const a = (temps) => 3060 + temps * 500;
+  s.pedale({ valeur: 127, quand: 900 }); // déjà enfoncée avant le départ
+  s.enregistrer(0, 1000);
+  aller(a(1)); s.note({ on: true, midi: 60, quand: a(1) }); s.note({ on: false, midi: 60, quand: a(1.5) });
+  aller(a(2)); s.pedale({ valeur: 0, quand: a(2) });
+  aller(a(2.5)); s.pedale({ valeur: 50, quand: a(2.5) }); s.pedale({ valeur: 52, quand: a(2.55) }); // demi-pédale, tremblement ignoré
+  aller(a(3)); s.pedale({ valeur: 127, quand: a(3) });
+  aller(a(3.8)); s.arreterPrise(a(3.8));
+  const attendu = [[0, 127], [2, 0], [2.5, 50], [3, 127], [3.97, 0]];
+  assert.deepEqual(s.pistes[0].pedale.map((e) => [Math.round(e.debut * 100) / 100, e.valeur]), attendu);
+  assert.equal(s.pistes[0].notes[0].duree, 0.5, 'la pédale n’allonge pas les notes');
+  aller(a(12.2));
+  const tour2 = pedales.filter((p) => p.ms >= a(8) - 1 && p.ms < a(12) - 1);
+  assert.deepEqual(tour2.map((p) => p.valeur), [127, 0, 50, 127, 0]);
+  assert.ok(Math.abs(tour2[1].ms - a(10)) < 1 && tour2.every((p) => p.voie === 0));
+  s.basculer(0);
+  assert.equal(pedales.at(-1).valeur, 0, 'muet');
+  const n = pedales.length;
+  aller(a(15.3));
+  assert.equal(pedales.length, n, 'rien en muet');
+  s.basculer(0);
+  assert.equal(pedales.at(-1).valeur, 127, 'retrouvée en cours de route');
+  s.arreter();
+  assert.equal(pedales.at(-1).valeur, 0, 'arrêt');
+  assert.equal(s.pedales.size, 0);
+});
+
+test('pédale : prise commencée en pleine boucle, et anciens enregistrements sans pédale', () => {
+  const g = grille('promenade');
+  const ancienne = { notes: [{ debut: 0, duree: 1, midi: 60, velocite: 70 }], muette: false, instrument: 0 };
+  const { s, pedales, aller } = monter({ grille: g, tempo: 120, pistes: [ancienne] });
+  const a = (temps) => 3060 + temps * 500;
+  s.demarrer(1000);
+  aller(a(10));
+  assert.equal(pedales.length, 0);
+  s.enregistrer(1, a(10)); // commence au temps 12
+  aller(a(13)); s.note({ on: true, midi: 64, quand: a(13) }); s.pedale({ valeur: 127, quand: a(13) });
+  aller(a(44.3));
+  assert.deepEqual(s.pistes[1].pedale.map((e) => [Math.round(e.debut * 100) / 100, e.valeur]), [[11.97, 0], [12, 0], [13, 127]]);
+  aller(a(76.3));
+  assert.deepEqual(pedales.map((p) => [p.valeur, Math.round((p.ms - 3060) / 50) / 10]), [[127, 45], [0, 76]]);
+  s.arreter();
+  assert.equal(s.pistes[0].pedale, undefined);
 });

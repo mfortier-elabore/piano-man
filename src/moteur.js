@@ -7,14 +7,19 @@
 //   ecoute   démonstration : le piano joue tout
 
 const EPS = 1e-6;
+const RETARD_ENTREE_MS = 100; // une note arrive jusqu'à 100 ms après la frappe : on attend un peu avant de la dire manquée
+const SUR_LE_TEMPS_MS = 80;
 const FENETRE_AVANCE_TEMPS = 1.25; // en attente, l'étudiant peut devancer d'un peu plus d'un temps
 
 export class Moteur {
   constructor(morceau, {
     mode = 'attente', mains = 'DG', vitesse = 1, boucle = null, accompagnement = true,
-    fenetreMs = 220, envoyer = () => {}, signaler = () => {},
+    fenetreMs = 220, apresMs = 380, elanMs = 0, envoyer = () => {}, pedaler = () => {}, signaler = () => {},
   } = {}) {
-    Object.assign(this, { morceau, mode, mains, vitesse, boucle, accompagnement, fenetreMs, envoyer, signaler });
+    Object.assign(this, { morceau, mode, mains, vitesse, boucle, accompagnement, fenetreMs, apresMs, elanMs, envoyer, pedaler, signaler });
+    // La pédale d'un enregistrement s'entend à l'écoute ; on ne la demande jamais à l'étudiant.
+    this.pedale = mode === 'ecoute' ? morceau.pedale ?? [] : [];
+    this.pedaleBasse = false;
     this.notes = morceau.notes.map((n, i) => ({ ...n, i, etat: 'attendue' }));
     this.deLEtudiant = (n) => mode !== 'ecoute' && n.main !== 'A' && mains.includes(n.main);
     this.eleve = this.notes.filter(this.deLEtudiant);
@@ -60,6 +65,8 @@ export class Moteur {
     if (this.ig < 0) this.ig = this.groupes.length;
     this.ie = this.evenements.findIndex((e) => e.temps >= temps - EPS && e.on);
     if (this.ie < 0) this.ie = this.evenements.length;
+    this.ip = this.pedale.findIndex((e) => e.temps >= temps - EPS);
+    if (this.ip < 0) this.ip = this.pedale.length;
     this.prochainePulsation = Math.ceil((this.pos - temps) / this.pulsation - EPS) * this.pulsation + temps;
     this.origine = temps;
     this.enAttente = false;
@@ -72,6 +79,7 @@ export class Moteur {
   silence() {
     for (const [midi, n] of this.actives ?? []) this.envoyer(false, midi, 0, n);
     this.actives?.clear();
+    if (this.pedaleBasse) { this.pedaler(0); this.pedaleBasse = false; }
   }
 
   bpm(pos = this.pos) {
@@ -91,8 +99,7 @@ export class Moteur {
   attendues() {
     if (this.mode === 'ecoute') return [];
     if (this.mode === 'attente') return this.groupeCourant?.notes.filter((n) => n.etat === 'attendue') ?? [];
-    const w = this.enTemps(this.fenetreMs);
-    return this.eleve.filter((n) => n.etat === 'attendue' && Math.abs(n.debut - this.pos) <= w);
+    return this.eleve.filter((n) => n.etat === 'attendue' && n.debut - this.pos <= this.enTemps(this.fenetreMs) && this.pos - n.debut <= this.enTemps(this.apresMs));
   }
 
   avancer(maintenant) {
@@ -103,16 +110,16 @@ export class Moteur {
     this.enAttente = false;
     if (this.mode === 'attente') {
       const g = this.groupeCourant;
-      if (g && cible >= g.temps - EPS) { cible = g.temps; this.enAttente = true; }
+      if (g && cible >= g.temps - EPS) { cible = Math.max(this.pos, Math.min(cible, g.temps + this.elan(g))); this.enAttente = true; }
     }
     this.pos = cible;
     this.battre();
-    this.jouerJusqua(this.enAttente ? this.pos - EPS : this.pos);
+    this.jouerJusqua(this.enAttente ? this.groupeCourant.temps - 2 * EPS : this.pos);
 
     if (this.mode === 'tempo') {
-      const w = this.enTemps(this.fenetreMs);
+      const w = this.enTemps(this.apresMs + RETARD_ENTREE_MS);
       for (const n of this.eleve) {
-        if (n.debut > this.pos - w) break;
+        if (n.debut > this.pos - w || n.debut >= this.finPassage - EPS) break;
         if (n.etat === 'attendue' && n.debut >= this.origine - EPS) {
           n.etat = 'manquee';
           this.signaler({ type: 'manquee', note: n });
@@ -120,15 +127,23 @@ export class Moteur {
       }
     }
 
-    if (this.boucle && this.pos >= this.finPassage - EPS) {
+    const reste = this.mode === 'tempo' ? this.enTemps(this.apresMs + RETARD_ENTREE_MS) : 0; // la dernière note aussi peut venir en retard
+    if (this.boucle && this.pos >= this.finPassage + reste - EPS) {
       this.tours += 1;
       this.signaler({ type: 'tour', tours: this.tours });
       this.placer(this.debutPassage);
-    } else if (!this.boucle && this.pos >= this.finPassage + (this.mode === 'tempo' ? this.enTemps(this.fenetreMs) : 0)) {
+    } else if (!this.boucle && this.pos >= this.finPassage + reste) {
       this.termine = true;
       this.pause();
       this.signaler({ type: 'fin', ...this.bilan() });
     }
+  }
+
+  /** « À mon rythme » : la musique garde un court élan après la note attendue, pour ne pas hoqueter au moindre retard. */
+  elan(g) {
+    if (g.temps <= this.origine + EPS) return 0;
+    const suivant = this.groupes[this.ig + 1]?.temps ?? this.finPassage;
+    return Math.max(0, Math.min(this.enTemps(this.elanMs), (Math.min(suivant, this.finPassage) - g.temps) / 2));
   }
 
   battre() {
@@ -144,6 +159,11 @@ export class Moteur {
   jouerJusqua(limite) {
     // Dans une boucle, l'accord qui suit le passage ne doit pas s'entendre.
     const max = this.boucle ? Math.min(limite, this.finPassage - 2 * EPS) : limite;
+    while (this.ip < this.pedale.length && this.pedale[this.ip].temps <= max) {
+      const { valeur } = this.pedale[this.ip++];
+      this.pedaler(valeur);
+      this.pedaleBasse = valeur > 0;
+    }
     while (this.ie < this.evenements.length && this.evenements[this.ie].temps <= max) {
       const { on, n } = this.evenements[this.ie++];
       if (n.debut < this.origine - EPS) continue; // note commencée avant la boucle
@@ -182,7 +202,7 @@ export class Moteur {
       this.ig += 1;
       // L'accompagnement suit l'étudiant : s'il devance nettement, le morceau le rejoint.
       if (this.enMs(avance) > 150) { this.pos = g.temps; this.battre(); }
-      if (this.pos >= g.temps - EPS) this.jouerJusqua(g.temps + EPS);
+      if (this.pos >= g.temps - EPS) this.jouerJusqua(this.pos + EPS);
       this.enAttente = false;
     }
     return { type: 'jouee', note };
@@ -190,14 +210,23 @@ export class Moteur {
 
   jugerTempo(midi, ageMs) {
     const pos = this.pos - this.enTemps(Math.max(0, Math.min(ageMs, 100)));
-    const w = this.enTemps(this.fenetreMs);
+    const avant = this.enTemps(this.fenetreMs);
+    const apres = this.enTemps(this.apresMs);
     let note = null;
+    let enRetard = false;
     for (const n of this.eleve) {
-      if (n.debut > pos + w) break;
-      if (n.midi !== midi || n.etat !== 'attendue' || Math.abs(n.debut - pos) > w) continue;
-      if (!note || Math.abs(n.debut - pos) < Math.abs(note.debut - pos)) note = n;
+      if (n.debut > pos + avant) break;
+      if (n.midi !== midi || pos - n.debut > 2 * apres) continue;
+      if (n.etat === 'manquee' || (n.etat === 'attendue' && pos - n.debut > apres)) enRetard = true;
+      if (n.etat !== 'attendue' || pos - n.debut > apres) continue;
+      // Note répétée : une frappe en retard compte pour la première, sauf si elle tombe juste sur la suivante.
+      if (!note || Math.abs(n.debut - pos) <= Math.min(this.enTemps(SUR_LE_TEMPS_MS), Math.abs(note.debut - pos))) note = n;
     }
-    if (!note) return pos < this.origine - w ? null : this.fausse(midi, null);
+    if (!note) {
+      // Déjà comptée comme manquée : on ne pénalise pas une deuxième fois.
+      if (enRetard) return { type: 'tard', midi };
+      return pos < this.origine - avant ? null : this.fausse(midi, null);
+    }
     note.etat = 'jouee';
     this.signaler({ type: 'jouee', note, ecartMs: this.enMs(pos - note.debut) });
     return { type: 'jouee', note };
