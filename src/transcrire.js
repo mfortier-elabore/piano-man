@@ -281,6 +281,13 @@ export function effacer(notes, i) {
   if (r[i - 1]) r[i - 1].duree = n.debut + n.duree - r[i - 1].debut;
   return r;
 }
+/** Silence juste avant la note i, en temps. */
+export const silenceAvant = (notes, i) => notes[i].debut - (i ? notes[i - 1].debut + notes[i - 1].duree : 0);
+/** Ajoute (de > 0) ou enlève (de < 0) du silence avant la note i : elle et la suite se décalent, dans cette voix seulement. */
+export function changerSilence(notes, i, de) {
+  const decalage = Math.max(de, -Math.max(0, silenceAvant(notes, i)));
+  return copier(notes).map((n, k) => (k < i ? n : { ...n, debut: n.debut + decalage }));
+}
 export function couperEnDeux(notes, i) {
   const r = copier(notes);
   const n = r[i];

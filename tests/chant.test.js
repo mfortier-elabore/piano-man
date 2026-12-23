@@ -3,7 +3,7 @@ import test from 'node:test';
 import { CHANSONS, chansonMaison, melodieChantable, transposer } from '../src/chansons.js';
 import { composerLecon } from '../src/lecon-maison.js';
 import { couperParoles, lireParoles } from '../src/paroles.js';
-import { allonger, couperEnDeux, effacer, mettreEnRythme, notesDeVoix, placerOctave, rendreFacile } from '../src/transcrire.js';
+import { allonger, changerSilence, couperEnDeux, effacer, mettreEnRythme, notesDeVoix, placerOctave, rendreFacile } from '../src/transcrire.js';
 import { bilan, doublees, ecarter, pointer } from '../src/chant.js';
 import { DUREE, accompagnement, melodie } from '../chant/phrase.js';
 import { ecart, entendue, estimer, expliquer, mesurerRetard, noter, noterLibre } from '../src/voix.js';
@@ -325,4 +325,15 @@ test('note tenue qui faiblit un peu : une seule note ; « la la » bien détach�
   const tenir = (creux) => trames(chanter([{ debut: 100, duree: 1600, midi: 62 }], 2000)).map((f) => ({ ...f, niveau: f.niveau - creux * Math.max(0, 1 - Math.abs(f.t - 900) / 80) }));
   assert.equal(notesDeVoix(tenir(7)).length, 1);
   assert.equal(notesDeVoix(tenir(14)).length, 2);
+});
+
+test('silence : ajouté avant une note, la suite se décale ; enlevé sans jamais faire se chevaucher les notes', () => {
+  const debuts = (l) => l.map((n) => n.debut);
+  const air = [0, 1, 2].map((debut) => ({ midi: 60 + debut, debut, duree: 1 }));
+  const avec = changerSilence(air, 1, 0.5);
+  assert.deepEqual(debuts(avec), [0, 1.5, 2.5]);
+  assert.deepEqual(debuts(changerSilence(avec, 1, -1)), [0, 1, 2]);
+  assert.deepEqual(debuts(changerSilence(air, 0, 1)), [1, 2, 3], 'au début aussi');
+  assert.deepEqual(debuts(changerSilence(air, 2, -1)), [0, 1, 2]);
+  assert.deepEqual(debuts(air), [0, 1, 2]);
 });

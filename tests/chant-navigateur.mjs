@@ -179,6 +179,20 @@ await Promise.all([
     assert.equal(await page.locator('.piste-air button').count(), 4);
     assert.equal(await page.locator('.piste-air > i').count(), 4);
     assert.deepEqual(await page.locator('.piste-air button').allTextContents(), ['mi', 'fa', 'sol', 'mi']);
+    const places = (s) => page.locator(`.piste-air ${s}`).evaluateAll((l) => l.map((e) => parseFloat(e.style.left)));
+    const [notes, autres] = [await places('button'), await places('> i')];
+    await page.click('.piste-air [data-i="2"]');
+    assert.equal(await page.isDisabled('[data-a=silence][data-v="-1"]'), true);
+    await page.click('[data-a=silence][data-v="1"]');
+    const apres = await places('button');
+    assert.deepEqual(apres.slice(0, 2), notes.slice(0, 2));
+    assert.ok(apres[2] > notes[2] && apres[3] > notes[3], 'la suite se décale');
+    assert.deepEqual(await places('> i'), autres, 'l’autre voix ne bouge pas');
+    assert.equal(await page.locator('.piste-air s').count(), 1);
+    await apercu(page, 'silence');
+    await page.click('[data-a=silence][data-v="-1"]');
+    assert.deepEqual(await places('button'), notes);
+    await page.click('[data-a=silence][data-v="1"]');
     await apercu(page, 'voix-deux');
     for (const [nom, width, height] of [['couche', 740, 360], ['debout', 360, 740]]) {
       await page.setViewportSize({ width, height });

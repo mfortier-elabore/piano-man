@@ -8,7 +8,7 @@ import { ICONES } from './dessins.js';
 import { IMAGES, composerLecon } from './lecon-maison.js';
 import { VOIES } from './midi.js';
 import { nomNote } from './musique.js';
-import { allonger, couperEnDeux, effacer, mettreEnRythme, monter, notesDeVoix, placerOctave, rendreFacile } from './transcrire.js';
+import { allonger, changerSilence, couperEnDeux, effacer, mettreEnRythme, monter, notesDeVoix, placerOctave, rendreFacile, silenceAvant } from './transcrire.js';
 
 const LENT = 50; // coups par minute
 const VIF = 160;
@@ -80,6 +80,7 @@ export class AirVoix {
       case 'long': return modifier((n) => allonger(n, i, this.pas));
       case 'court': return modifier((n) => allonger(n, i, -this.pas));
       case 'couper': return modifier((n) => couperEnDeux(n, i));
+      case 'silence': return modifier((n) => changerSilence(n, i, Number(b.dataset.v) * this.pas));
       case 'effacer': if (this.notes.length > 1) modifier((n) => effacer(n, i)); return undefined;
       case 'garder': return this.garderFichier(b);
       case 'nommer': this.taire(); return this.nommer();
@@ -220,6 +221,7 @@ export class AirVoix {
         <button class="simple" data-a="haut">Plus haut</button><button class="simple" data-a="bas">Plus bas</button>
         <button class="simple" data-a="long">Plus long</button><button class="simple" data-a="court">Plus court</button>
         <button class="simple" data-a="couper">Couper en deux</button><button class="simple" data-a="effacer">Effacer</button>
+        <button class="simple" data-a="silence" data-v="1">Ajouter un silence avant</button><button class="simple" data-a="silence" data-v="-1">Enlever le silence</button>
         ${plusieurs || this.fond ? '<button class="simple" data-a="octave" data-v="12">Octave plus haut</button><button class="simple" data-a="octave" data-v="-12">Octave plus bas</button>' : ''}</div></div>`);
     this.dessiner();
   }
@@ -233,7 +235,9 @@ export class AirVoix {
     p.style.width = `${Math.max(...toutes.map((n) => n.debut + n.duree)) * large + 40}px`;
     const place = (n) => `left:${n.debut * large + 20}px;width:${n.duree * large - 4}px;top:${((haut - n.midi) / (haut - bas + 1)) * 100}%`;
     const systeme = this.profil.notes === 'lettres' ? 'lettres' : 'solfege';
-    p.innerHTML = toutes.filter((n) => !this.notes.includes(n)).map((n) => `<i style="${place(n)}"></i>`).join('') + this.notes.map((n, i) => `<button data-a="note" data-i="${i}" aria-pressed="${i === this.choisie}" aria-label="Note ${i + 1} : ${nomNote(n.midi, 0, systeme)}"
+    const silences = this.notes.map((n, i) => ({ debut: n.debut - silenceAvant(this.notes, i), duree: silenceAvant(this.notes, i) })).filter((s) => s.duree > 0.01);
+    this.$('[data-a=silence][data-v="-1"]').disabled = silenceAvant(this.notes, this.choisie) < 0.01;
+    p.innerHTML = silences.map((s) => `<s aria-label="Silence" style="left:${s.debut * large + 20}px;width:${s.duree * large - 4}px"></s>`).join('') + toutes.filter((n) => !this.notes.includes(n)).map((n) => `<i style="${place(n)}"></i>`).join('') + this.notes.map((n, i) => `<button data-a="note" data-i="${i}" aria-pressed="${i === this.choisie}" aria-label="Note ${i + 1} : ${nomNote(n.midi, 0, systeme)}"
       style="${place(n)}">${nomNote(n.midi, 0, systeme)}</button>`).join('');
     this.bouton();
   }
