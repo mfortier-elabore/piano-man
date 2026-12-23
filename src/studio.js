@@ -1,0 +1,335 @@
+// Écran d'improvisation et d'enregistrement : grille d'accords, clavier éclairé et cinq pistes.
+
+import { MAX_PISTES, Seance } from './seance.js';
+import { STYLES, ecrireSymbole, nomsAccord, segments } from './grilles.js';
+import { INSTRUMENTS, VOIES } from './midi.js';
+import { estNoire, nomNote } from './musique.js';
+import { ICONES, cable } from './dessins.js';
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const BAS = 48;
+const HAUT = 84;
+
+/**
+ * options : grille (ou null pour enregistrer sans accords), sauvegarde (séance déjà enregistrée ou null),
+ *   profil, piano, son, reglages, essai, garder(seance), surRetour()
+ */
+export class Studio {
+  constructor(racine, options) {
+    Object.assign(this, { sauvegarde: null }, options);
+    this.racine = racine;
+    this.ecouteurs = new AbortController();
+    const s = this.sauvegarde;
+    this.seance = new Seance({
+      grille: this.grille, style: s?.style, tempo: s?.bpm, temps: this.grille ? undefined : s?.temps ?? 4, longueur: s?.longueur ?? null,
+      pistes: s?.pistes ?? [],
+      envoyer: (...a) => this.envoyer(...a), signaler: (e) => this.evenement(e),
+    });
+    this.id = s?.id ?? crypto.randomUUID();
+    this.metronome = true;
+    this.segments = this.grille ? segments(this.grille) : [];
+    this.seance.pistes.forEach((p, i) => { if (p) this.piano.choisirInstrument(VOIES.piste(i), p.instrument ?? 0); });
+    this.monter();
+    this.surveillerPiano();
+    this.image = requestAnimationFrame(() => this.trame());
+  }
+
+  /* ---------- Écran ---------- */
+
+  monter() {
+    const { grille, seance } = this;
+    this.racine.innerHTML = `<main class="jeu studio">
+      <header class="barre">
+        <button class="rond" data-a="retour" aria-label="Retour">${ICONES.retour}</button>
+        <h1>${esc(grille?.titre ?? 'Mon enregistrement')}</h1>
+        ${grille ? `<button class="finir" data-a="finir" hidden>${ICONES.drapeau}<span>Finir</span></button>` : ''}
+        <button class="rond" data-a="jouer"></button>
+      </header>
+      <section class="outils" aria-label="Accompagnement">
+        ${grille ? `<div class="choix" role="group" aria-label="Style">${grille.styles.map((s) => `<button data-style="${s}">${STYLES[s].nom}</button>`).join('')}</div>`
+    : `<div class="choix" role="group" aria-label="Temps par mesure"><button data-temps="4">4 temps</button><button data-temps="3">3 temps</button></div>`}
+        <label class="vitesse"><span data-v></span><input type="range" min="40" max="180" step="2" value="${seance.bpm}" aria-label="Tempo, en battements par minute"></label>
+        ${grille ? `<label class="instrument"><select name="instrument" aria-label="Instrument de l’accompagnement">${this.choixInstrument(this.reglages.instrument)}</select></label>
+          <div class="choix"><button data-a="accompagnement">${ICONES.accords}<span>Accords</span></button></div>`
+    : `<div class="choix"><button data-a="metronome">${ICONES.metronome}<span>Métronome</span></button></div>`}
+      </section>
+      <section class="grille ${grille ? '' : 'libre'}" aria-label="${grille ? 'Suite d’accords' : 'Position'}">${grille ? grille.cases.map((accords, i) => `<div class="case" data-case="${i}">
+        ${accords.map((a) => `<span><b>${ecrireSymbole(a.symbole)}</b>${this.profil.petit || accords.length > 1 ? '' : `<small>${nomsAccord(a, this.profil.notes === 'lettres' ? 'lettres' : 'solfege').join(' ')}</small>`}</span>`).join('')}</div>`).join('')
+    : '<p data-position></p>'}
+        <div class="decompte" hidden></div><div class="voile" hidden></div></section>
+      <section class="pistes" aria-label="Pistes enregistrées"></section>
+      <div class="touches"></div>
+    </main>`;
+    this.$ = (s) => this.racine.querySelector(s);
+    this.voile = this.$('.voile');
+    // Le clavier est redessiné à la forme de l'écran, pour ne pas étirer les noms.
+    this.observateur = new ResizeObserver(() => {
+      const { width, height } = this.$('.touches').getBoundingClientRect();
+      this.$('.touches').innerHTML = this.dessinClavier((22 * 40 * height) / Math.max(1, width));
+      this.touches = new Map([...this.racine.querySelectorAll('[data-m]')].map((e) => [Number(e.dataset.m), e]));
+      this.segment = null;
+      if (!this.seance.enCours) this.placerCurseur(null);
+    });
+    this.touches = new Map();
+    this.observateur.observe(this.$('.touches'));
+    const { signal } = this.ecouteurs;
+    this.$('.studio').addEventListener('click', (e) => this.clic(e), { signal });
+    this.$('.studio').addEventListener('change', (e) => this.changement(e.target), { signal });
+    this.$('input').addEventListener('input', (e) => { this.seance.changerTempo(Number(e.target.value), performance.now()); this.afficher(); }, { signal });
+    this.piano.addEventListener('note', (e) => this.note(e.detail), { signal });
+    this.piano.addEventListener('etat', () => this.surveillerPiano(), { signal });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.arreter(); else this.garderAllume(); }, { signal });
+    window.addEventListener('pagehide', () => this.arreter(), { signal });
+    if (this.essai) this.clavierTactile(signal);
+    this.garderAllume();
+    this.inviter();
+    this.afficher();
+  }
+
+  choixInstrument(choisi) {
+    return INSTRUMENTS.map(([n], i) => `<option value="${i}" ${Number(choisi) === i ? 'selected' : ''}>${n}</option>`).join('');
+  }
+
+  dessinClavier(h) {
+    const l = 40;
+    let x = 0;
+    let blanches = '';
+    let noires = '';
+    const sures = this.grille?.sures ?? [];
+    for (let m = BAS; m <= HAUT; m++) {
+      const noire = estNoire(m);
+      const [gauche, largeur, haut] = noire ? [x - 12, 24, h * 0.6] : [x + 1, l - 2, h];
+      const centre = gauche + largeur / 2;
+      const nom = this.profil.notes === 'aucun' || noire ? '' : `<text x="${centre}" y="${h - 9}" text-anchor="middle">${nomNote(m, 0, this.profil.notes === 'deux' ? 'solfege' : this.profil.notes)}</text>`;
+      const touche = `<g data-m="${m}" class="${noire ? 'noire' : 'blanche'}"><rect x="${gauche}" y="-6" width="${largeur}" height="${haut + 6}" rx="5"/>
+        ${sures.includes(m % 12) ? `<circle cx="${centre}" cy="${noire ? haut - 13 : h * 0.73}" r="6.500"/>` : ''}${nom}</g>`;
+      if (noire) noires += touche; else { blanches += touche; x += l; }
+    }
+    return `<svg viewBox="0 0 ${x} ${h}" role="img" aria-label="Clavier">${blanches}${noires}</svg>`;
+  }
+
+  inviter() {
+    if (!this.grille || this.debranche) return;
+    this.montrerVoile(`<div class="depart"><button class="gros" data-a="jouer" aria-label="Partir">${ICONES.jouer}</button>
+      <p>Joue une note pour partir.</p>${this.profil.petit ? '' : `<small>${esc(this.grille.conseil)}</small>`}
+      <small class="legende"><i class="accord"></i> notes de l’accord <i class="sure"></i> sonne toujours bien</small></div>`);
+    this.invite = true;
+  }
+
+  montrerVoile(html) { this.voile.innerHTML = html; this.voile.hidden = false; }
+  cacherVoile() { this.voile.hidden = true; this.voile.innerHTML = ''; this.invite = false; }
+
+  afficher() {
+    const { seance } = this;
+    const marquer = (sel, actif) => this.racine.querySelectorAll(sel).forEach((b) => b.setAttribute('aria-pressed', String(actif(b))));
+    marquer('[data-style]', (b) => b.dataset.style === seance.style);
+    marquer('[data-temps]', (b) => Number(b.dataset.temps) === seance.temps);
+    this.racine.querySelectorAll('[data-temps]').forEach((b) => { b.disabled = !!seance.longueur || !!seance.prise; });
+    marquer('[data-a=accompagnement]', () => seance.accompagnement);
+    marquer('[data-a=metronome]', () => this.metronome);
+    this.$('[data-v]').textContent = `♩ ${seance.bpm}`;
+    const jouer = this.$('.barre [data-a=jouer]');
+    jouer.innerHTML = seance.enCours ? ICONES.stop : ICONES.jouer;
+    jouer.setAttribute('aria-label', seance.enCours ? 'Arrêter' : 'Jouer');
+    jouer.disabled = !this.grille && seance.vide && !seance.enCours;
+    const finir = this.$('.finir');
+    if (finir) { finir.hidden = !seance.enCours || !!seance.prise; finir.setAttribute('aria-pressed', String(seance.finir !== null)); }
+    this.$('.pistes').innerHTML = this.dessinPistes();
+    if (!seance.enCours) this.placerCurseur(null);
+  }
+
+  dessinPistes() {
+    const { seance, ouverte } = this;
+    const pistes = seance.pistes.map((p, i) => {
+      const enPrise = seance.prise?.piste === i;
+      if (enPrise) return `<div class="piste-c prise"><button data-piste="${i}">${ICONES.stop}<span>${seance.longueur ? 'Annuler' : 'Terminer'}</span></button></div>`;
+      if (!p) return `<div class="piste-c vide"><button data-piste="${i}" aria-label="Enregistrer la piste ${i + 1}" ${seance.prise ? 'disabled' : ''}><i></i><span>${i + 1}</span></button></div>`;
+      return `<div class="piste-c pleine p${i}" ${p.muette ? 'data-muette' : ''}><button data-piste="${i}" aria-pressed="${!p.muette}" aria-label="Piste ${i + 1}, ${p.muette ? 'muette' : 'audible'}">${p.muette ? ICONES.muet : ICONES.haut}<span>${i + 1}</span></button>
+        <button data-options="${i}" aria-label="Options de la piste ${i + 1}" aria-expanded="${ouverte === i}">${ICONES.outils}</button></div>`;
+    }).join('');
+    const p = seance.pistes[ouverte];
+    return pistes + (p ? `<div class="options-piste"><b>Piste ${ouverte + 1}</b><select name="instrument-piste" aria-label="Instrument de la piste">${this.choixInstrument(p.instrument)}</select>
+      <button class="ligne" data-effacer="${ouverte}">Effacer</button></div>` : '');
+  }
+
+  /** Éclaire la case et les touches de l'accord en cours. */
+  placerCurseur(pos) {
+    const { seance } = this;
+    if (!this.grille) {
+      const p = this.$('[data-position]');
+      const texte = seance.prise && pos !== null && pos >= seance.prise.debut ? `Enregistrement : mesure ${Math.floor((pos - seance.prise.debut) / seance.temps) + 1}${seance.longueur ? ` sur ${seance.longueur / seance.temps}` : ''}`
+        : seance.prise ? 'Prépare-toi…'
+          : pos !== null && pos >= 0 ? `Mesure ${Math.floor((pos % seance.longueur) / seance.temps) + 1} sur ${seance.longueur / seance.temps}`
+            : seance.vide ? 'Touche un rond rouge, puis joue après le décompte.' : 'Touche un rond rouge pour jouer par-dessus.';
+      if (p.textContent !== texte) p.textContent = texte;
+      return;
+    }
+    const t = pos === null || pos < 0 ? null : pos % this.grille.longueur;
+    const k = t === null ? (pos === null ? -1 : 0) : this.segments.findIndex((s) => t < s.fin);
+    if (k === this.segment) return;
+    this.segment = k;
+    this.racine.querySelectorAll('.case span').forEach((e, i) => e.classList.toggle('ici', i === k));
+    const accord = this.segments[k]?.accord;
+    const cibles = accord?.intervalles.map((i) => (accord.racine + i) % 12) ?? [];
+    for (const [m, e] of this.touches) e.classList.toggle('cible', cibles.includes(m % 12));
+  }
+
+  /* ---------- Commandes ---------- */
+
+  clic(e) {
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return undefined;
+    this.son.reveiller();
+    const { seance } = this;
+    const maintenant = performance.now();
+    if (b.dataset.style) { seance.changerStyle(b.dataset.style); this.enregistrerSeance(); return this.afficher(); }
+    if (b.dataset.temps) { seance.temps = Number(b.dataset.temps); return this.afficher(); }
+    if (b.dataset.options) { this.ouverte = this.ouverte === Number(b.dataset.options) ? null : Number(b.dataset.options); return this.afficher(); }
+    if (b.dataset.effacer) return this.effacer(b);
+    if (b.dataset.piste) return this.toucherPiste(Number(b.dataset.piste), maintenant);
+    switch (b.dataset.a) {
+      case 'retour': return this.surRetour();
+      case 'jouer': return seance.enCours ? this.arreter() : this.partir();
+      case 'finir': seance.terminerBientot(); return this.afficher();
+      case 'accompagnement': seance.basculerAccompagnement(); return this.afficher();
+      case 'metronome': this.metronome = !this.metronome; return this.afficher();
+      default: return undefined;
+    }
+  }
+
+  changement(champ) {
+    if (champ.name === 'instrument') {
+      this.reglages.instrument = Number(champ.value);
+      this.piano.choisirInstrument(VOIES.accompagnement, this.reglages.instrument);
+      this.garderReglages();
+    } else if (champ.name === 'instrument-piste') {
+      this.seance.pistes[this.ouverte].instrument = Number(champ.value);
+      this.piano.choisirInstrument(VOIES.piste(this.ouverte), Number(champ.value));
+      this.enregistrerSeance();
+    } else if (champ.type === 'range') this.enregistrerSeance();
+  }
+
+  partir() {
+    if (this.debranche || (!this.grille && this.seance.vide)) return;
+    this.cacherVoile();
+    this.seance.demarrer(performance.now());
+    this.afficher();
+  }
+
+  arreter() {
+    if (!this.seance.enCours) return;
+    this.seance.arreter();
+    this.$('.decompte').hidden = true;
+    this.afficher();
+  }
+
+  toucherPiste(i, maintenant) {
+    const { seance } = this;
+    if (seance.prise?.piste === i) {
+      seance.arreterPrise(maintenant);
+      if (!this.grille && seance.vide) this.arreter();
+    } else if (seance.pistes[i]) {
+      seance.basculer(i);
+      this.enregistrerSeance();
+    } else if (!this.debranche) {
+      this.cacherVoile();
+      this.ouverte = null;
+      this.piano.choisirInstrument(VOIES.piste(i), 0);
+      seance.enregistrer(i, maintenant);
+    }
+    this.afficher();
+  }
+
+  effacer(b) {
+    if (!b.dataset.sur) { b.dataset.sur = '1'; b.textContent = 'Effacer pour de bon ?'; return; }
+    this.seance.effacer(Number(b.dataset.effacer));
+    this.ouverte = null;
+    this.enregistrerSeance();
+    this.afficher();
+  }
+
+  enregistrerSeance() {
+    const { style, bpm, temps, longueur, pistes } = this.seance;
+    this.garder({ id: this.id, profil: this.profil.id, grille: this.grille?.id ?? null, style, bpm, temps, longueur, pistes, date: Date.now() }, this.seance.vide);
+  }
+
+  /* ---------- Musique ---------- */
+
+  envoyer(on, midi, velocite, voie, ms) {
+    const force = velocite * (voie === 'accompagnement' ? this.reglages.volume : 1);
+    if (this.reglages.sonTablette || !this.piano.sortie) this.son.jouer(on, midi, force, ms, `${voie}:${midi}`);
+    else this.piano.jouer(on, midi, force, voie === 'accompagnement' ? VOIES.accompagnement : VOIES.piste(voie), ms);
+  }
+
+  note({ on, midi, velocite, quand }) {
+    this.touches.get(midi)?.classList.toggle('jouee', on);
+    if (on && this.invite) { this.partir(); return; }
+    this.seance.note({ on, midi, velocite, quand: quand ?? performance.now() });
+  }
+
+  evenement(e) {
+    if (e.type === 'pulsation') {
+      const prise = this.seance.prise;
+      const avantPrise = prise ? prise.debut - e.temps : 0;
+      if (e.decompte || (!this.grille && this.metronome) || (avantPrise > 0 && avantPrise <= this.seance.temps)) this.son.tic(e.fort);
+      const reste = e.decompte ? -e.temps : avantPrise > 0 && avantPrise <= this.seance.temps ? avantPrise : 0;
+      const d = this.$('.decompte');
+      d.hidden = !reste;
+      d.textContent = Math.round(reste) || '';
+      return;
+    }
+    if (e.type === 'gardee') this.enregistrerSeance();
+    queueMicrotask(() => { if (!this.ecouteurs.signal.aborted) this.afficher(); });
+  }
+
+  surveillerPiano() {
+    if (this.essai) return;
+    if (!this.piano.branche) {
+      this.debranche = true;
+      this.arreter();
+      this.montrerVoile(`${cable}<p>Branche le piano et allume-le.</p>`);
+    } else if (this.debranche) {
+      this.debranche = false;
+      this.cacherVoile();
+      this.inviter();
+    }
+  }
+
+  clavierTactile(signal) {
+    let tenue = null;
+    const lacher = () => { if (tenue !== null) { this.son.jouer(false, tenue); this.note({ on: false, midi: tenue }); tenue = null; } };
+    this.$('.touches').addEventListener('pointerdown', (e) => {
+      const g = e.target.closest('[data-m]');
+      if (!g) return;
+      this.son.reveiller();
+      tenue = Number(g.dataset.m);
+      this.son.jouer(true, tenue, 80);
+      this.note({ on: true, midi: tenue, velocite: 80, quand: performance.now() });
+    }, { signal });
+    window.addEventListener('pointerup', lacher, { signal });
+    window.addEventListener('pointercancel', lacher, { signal });
+  }
+
+  async garderAllume() {
+    try { this.verrou = await navigator.wakeLock?.request('screen'); } catch { /* sans gravité */ }
+    if (this.ecouteurs.signal.aborted) this.verrou?.release();
+  }
+
+  trame() {
+    this.image = requestAnimationFrame(() => this.trame());
+    const maintenant = performance.now();
+    this.seance.avancer(maintenant);
+    if (this.seance.enCours) this.placerCurseur(this.seance.position(maintenant));
+  }
+
+  fermer() {
+    cancelAnimationFrame(this.image);
+    this.observateur.disconnect();
+    this.ecouteurs.abort();
+    this.seance.arreter();
+    // Les dernières notes ont pu être envoyées un peu d'avance.
+    setTimeout(() => this.piano.toutCouper(), 120);
+    this.son.toutCouper();
+    this.verrou?.release?.();
+  }
+}

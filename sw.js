@@ -1,10 +1,10 @@
 // Fonctionnement hors ligne. Changer VERSION à chaque publication.
-const VERSION = 'piano-man-4';
+const VERSION = 'piano-man-5';
 const FICHIERS = [
   './', 'index.html', 'styles.css', 'test-midi.html', 'manifest.webmanifest',
   'fonts/baloo2.woff2', 'fonts/bravura.woff2', 'icons/icone.svg', 'icons/icone-192.png', 'icons/icone-512.png',
-  ...['app', 'dessins', 'disposition', 'fichier-midi', 'lecons', 'lecteur', 'midi', 'moteur', 'musicxml', 'musique',
-    'partition-texte', 'scene', 'son', 'stockage', 'version'].map((n) => `src/${n}.js`),
+  ...['app', 'dessins', 'disposition', 'fichier-midi', 'grilles', 'lecons', 'lecteur', 'midi', 'moteur', 'musicxml', 'musique',
+    'partition-texte', 'scene', 'seance', 'son', 'stockage', 'studio', 'version'].map((n) => `src/${n}.js`),
 ];
 
 self.addEventListener('install', (e) => {

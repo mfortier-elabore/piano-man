@@ -1,0 +1,145 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { GRILLES, STYLES, accompagner, lireAccord, nomsAccord, segments, voix } from '../src/grilles.js';
+import { MAX_PISTES, Seance } from '../src/seance.js';
+
+const grille = (id) => GRILLES.find((g) => g.id === id);
+
+function monter(options) {
+  const envois = [];
+  const signaux = [];
+  const s = new Seance({ ...options, envoyer: (on, midi, velocite, voie, ms) => envois.push({ on, midi, voie, ms }), signaler: (e) => signaux.push(e) });
+  let t = 1000;
+  const aller = (jusqua) => { for (; t <= jusqua; t += 16) s.avancer(t); };
+  return { s, envois, signaux, aller, heure: () => t };
+}
+
+test('accords : lecture, renversements et noms bien écrits', () => {
+  assert.deepEqual(nomsAccord(lireAccord('Fm6')), ['fa', 'la♭', 'do', 'ré']);
+  assert.deepEqual(nomsAccord(lireAccord('A7')), ['la', 'do♯', 'mi', 'sol']);
+  assert.deepEqual(nomsAccord(lireAccord('Bbm')), ['si♭', 'ré♭', 'fa']);
+  assert.deepEqual(nomsAccord(lireAccord('C7sus4'), 'lettres'), ['C', 'F', 'G', 'B♭']);
+  assert.equal(lireAccord('C/E').basse, 4);
+  assert.throws(() => lireAccord('H7'));
+});
+
+test('grilles : longueurs, styles connus, notes jouables', () => {
+  for (const g of GRILLES) {
+    assert.equal(segments(g).at(-1).fin, g.longueur, g.id);
+    assert.ok(g.styles.length >= 4 && g.sures.length === 5, g.id);
+    for (const cle of g.styles) {
+      assert.ok(STYLES[cle], cle);
+      const notes = accompagner(g, cle);
+      assert.ok(notes.every((n) => n.debut >= 0 && n.debut < g.longueur && n.duree > 0 && n.midi >= 21 && n.midi <= 72 && n.velocite > 0), `${g.id} ${cle}`);
+      // Chaque mesure est accompagnée, et une même touche n'est jamais tenue deux fois.
+      for (let m = 0; m < g.cases.length; m++) assert.ok(notes.some((n) => n.debut >= m * g.temps && n.debut < (m + 1) * g.temps), `${g.id} ${cle} ${m}`);
+      for (const n of notes) for (const p of notes) assert.ok(n === p || n.midi !== p.midi || n.debut + n.duree <= p.debut + 1e-6 || p.debut + p.duree <= n.debut + 1e-6, `${g.id} ${cle} ${n.midi}`);
+    }
+  }
+  assert.equal(grille('traineau').accords, 'C | C | F | C/E | Dm7 | G7 | C | G7 | C | C7 | F | Fm6 | C/G | A7 | Dm7 G7 | C');
+});
+
+test('styles conformes à la grille : boogie, walking, marche vers l’accord suivant', () => {
+  const debut = (id, style, de, a) => accompagner(grille(id), style).filter((n) => n.debut >= de && n.debut < a && n.midi < 48).map((n) => n.midi % 12);
+  assert.deepEqual(debut('traineau', 'boogie', 0, 4), [0, 4, 7, 9, 10, 9, 7, 4]); // do mi sol la si♭ la sol mi
+  assert.deepEqual(debut('traineau', 'walking', 0, 4), [0, 4, 7, 9]); // do mi sol la
+  assert.deepEqual(debut('gospel', 'walkup', 36, 40), [7, 9, 11]); // sol la si, vers do
+  assert.deepEqual(voix(lireAccord('C')).map((m) => m % 12).sort((a, b) => a - b), [0, 4, 7]);
+});
+
+test('la séance décompte, boucle sans trou et éteint toutes les notes', () => {
+  const g = grille('promenade');
+  const { s, envois, signaux, aller } = monter({ grille: g, style: 'marche', tempo: 120 });
+  s.demarrer(1000);
+  aller(1000 + 2060 + 33000); // une mesure de décompte puis un peu plus de deux tours de 16 s
+  const attaques = envois.filter((e) => e.on);
+  assert.ok(Math.abs(attaques[0].ms - (1000 + 2060)) < 1);
+  const parTour = accompagner(g, 'marche').length;
+  assert.equal(attaques.filter((e) => e.ms < 3060 + 32000 - 1).length, parTour * 2);
+  assert.equal(signaux.filter((e) => e.type === 'pulsation' && e.decompte).length, 4);
+  s.arreter();
+  assert.equal(envois.filter((e) => !e.on).length, attaques.length);
+});
+
+test('finir : le dernier tour se ferme sur l’accord final', () => {
+  for (const id of ['paisible', 'gospel']) {
+    const { s, envois, signaux, aller } = monter({ grille: grille(id), tempo: 240 });
+    s.demarrer(1000);
+    aller(3000);
+    s.terminerBientot();
+    aller(60000);
+    assert.ok(signaux.some((e) => e.type === 'fin'), id);
+    assert.equal(s.enCours, false);
+    const basse = Math.min(...envois.filter((e) => e.on).slice(-4).map((e) => e.midi));
+    assert.equal(basse % 12, lireAccord(grille(id).fin).racine);
+    assert.equal(envois.filter((e) => e.on).length, envois.filter((e) => !e.on).length);
+  }
+});
+
+test('enregistrement sur une grille : prise d’un tour, rejouée au bon moment sur sa voie', () => {
+  const g = grille('promenade'); // 32 temps
+  const { s, envois, signaux, aller } = monter({ grille: g, tempo: 120 }); // un temps = 500 ms
+  assert.ok(s.enregistrer(0, 1000));
+  const zero = 3060;
+  aller(zero - 150);
+  s.note({ on: true, midi: 72, velocite: 80, quand: zero - 100 }); // un peu en avance : compte pour le premier temps
+  s.note({ on: false, midi: 72, quand: zero + 400 });
+  aller(zero + 5000);
+  s.note({ on: true, midi: 76, velocite: 80, quand: zero + 5000 });
+  s.note({ on: false, midi: 76, quand: zero + 5500 });
+  aller(zero + 15900);
+  assert.equal(s.vide, true);
+  aller(zero + 16100);
+  assert.ok(signaux.some((e) => e.type === 'gardee'));
+  assert.deepEqual(s.pistes[0].notes.map((n) => [n.midi, n.debut, n.duree]), [[72, 0, 0.8], [76, 10, 1]]);
+  aller(zero + 32000 - 200);
+  const jouees = envois.filter((e) => e.on && e.voie === 0);
+  assert.equal(jouees.length, 2);
+  assert.ok(Math.abs(jouees[0].ms - (zero + 16000)) < 40, 'première note rattrapée');
+  assert.ok(Math.abs(jouees[1].ms - (zero + 21000)) < 1);
+  s.basculer(0);
+  aller(zero + 48000);
+  assert.equal(envois.filter((e) => e.on && e.voie === 0).length, 2, 'muette');
+});
+
+test('enregistrement en pleine lecture : commence à la mesure suivante et fait le tour', () => {
+  const g = grille('promenade');
+  const { s, aller } = monter({ grille: g, tempo: 120 });
+  s.demarrer(1000);
+  aller(3060 + 10 * 500); // dixième temps
+  s.enregistrer(2, 3060 + 10 * 500);
+  assert.equal(s.prise.debut, 12);
+  const a = (temps) => 3060 + temps * 500;
+  aller(a(12)); s.note({ on: true, midi: 60, quand: a(12) }); s.note({ on: false, midi: 60, quand: a(13) });
+  aller(a(33)); s.note({ on: true, midi: 62, quand: a(33) }); s.note({ on: false, midi: 62, quand: a(34) });
+  aller(a(44.2));
+  assert.deepEqual(s.pistes[2].notes.map((n) => [n.midi, Math.round(n.debut * 100) / 100]), [[62, 1], [60, 12]]);
+});
+
+test('sans grille : la première prise fixe la boucle, les suivantes s’y superposent', () => {
+  const { s, envois, aller } = monter({ tempo: 120, temps: 4 });
+  s.enregistrer(0, 1000);
+  const a = (temps) => 3060 + temps * 500;
+  aller(a(1)); s.note({ on: true, midi: 60, quand: a(1) }); s.note({ on: false, midi: 60, quand: a(2) });
+  aller(a(8.4)); // un peu après le premier temps de la troisième mesure
+  s.arreterPrise(a(8.4));
+  assert.equal(s.longueur, 8);
+  s.enregistrer(1, a(8.4));
+  assert.equal(s.prise.debut, 12);
+  aller(a(18));
+  assert.ok(envois.some((e) => e.on && e.voie === 0 && Math.abs(e.ms - a(9)) < 1));
+  s.arreter();
+  assert.equal(s.prise, null);
+  s.effacer(0);
+  assert.equal(s.longueur, null);
+  assert.equal(s.pistes.length, MAX_PISTES);
+});
+
+test('changer de tempo ne fait pas sauter la musique', () => {
+  const { s, aller, heure } = monter({ grille: grille('promenade'), tempo: 100 });
+  s.demarrer(1000);
+  aller(9000);
+  const avant = s.position(heure());
+  s.changerTempo(60, heure());
+  assert.ok(Math.abs(s.position(heure()) - avant) < 1e-9);
+});

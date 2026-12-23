@@ -207,7 +207,7 @@ function zip(fichiers) {
   const f = Buffer.alloc(22); f.writeUInt32LE(0x06054b50, 0); f.writeUInt16LE(fichiers.length, 10); f.writeUInt32LE(c.length, 12); f.writeUInt32LE(pos, 16);
   return Buffer.concat([...locaux, c, f]);
 }
-const importes = (page) => page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('piano-man', 1); r.onsuccess = () => { const q = r.result.transaction('morceaux').objectStore('morceaux').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; }));
+const importes = (page) => page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('piano-man'); r.onsuccess = () => { const q = r.result.transaction('morceaux').objectStore('morceaux').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; }));
 
 essai('import : MIDI, MusicXML, MXL, fichier invalide, retrait', async (page) => {
   await page.click('nav [data-a=morceaux]');
@@ -236,6 +236,108 @@ essai('import : MIDI, MusicXML, MXL, fichier invalide, retrait', async (page) =>
   await page.locator('.oter').first().click();
   await attendre(300);
   assert.equal((await importes(page)).length, 2);
+});
+
+essai('mise à jour : les morceaux importés avec une ancienne version restent', async (page) => {
+  const titre = await page.evaluate(async () => {
+    await new Promise((ok) => { indexedDB.deleteDatabase('piano-man').onsuccess = ok; });
+    await new Promise((ok) => {
+      const r = indexedDB.open('piano-man', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('morceaux', { keyPath: 'id' }).put({ id: 'x', titre: 'Ancien', notes: [] });
+      r.onsuccess = () => { r.result.close(); ok(); };
+    });
+    const stock = await import('/src/stockage.js');
+    await stock.seances();
+    return (await stock.morceauxImportes())[0].titre;
+  });
+  assert.equal(titre, 'Ancien');
+});
+
+const seances = (page) => page.evaluate(async () => (await import('/src/stockage.js')).seances());
+
+essai('improviser : la première note lance la grille, en cordes, sur le canal 11', async (page) => {
+  await page.click('[data-a=improviser]');
+  await page.click('[data-id=carillon]');
+  await page.selectOption('[name=instrument]', '2');
+  await enfoncer(page, 69);
+  await page.waitForSelector('.case .ici');
+  await page.waitForSelector('.decompte');
+  await page.waitForSelector('.decompte', { state: 'hidden', timeout: 8000 });
+  await attendre(400);
+  const notes = await envoisNotes(page);
+  assert.ok(notes.length && notes.every((d) => d[0] === 0x9a), 'accords sur le canal 11');
+  assert.ok(await page.evaluate(() => fauxPiano.envois.some((e) => e.d[0] === 0xca && e.d[1] === 49)), 'cordes');
+  await page.locator('[data-style]').nth(1).click();
+  assert.equal(await page.locator('[data-style]').nth(1).getAttribute('aria-pressed'), 'true');
+  await page.click('[data-a=retour]');
+  await attendre(300);
+  const reste = await page.evaluate(() => {
+    const tenues = new Set();
+    for (const { d } of fauxPiano.envois) {
+      const on = (d[0] & 0xf0) === 0x90 && d[2];
+      if (on) tenues.add(`${d[0] & 15}:${d[1]}`); else if ((d[0] & 0xe0) === 0x80) tenues.delete(`${d[0] & 15}:${d[1]}`); else if ((d[0] & 0xf0) === 0xb0 && [120, 123].includes(d[1])) tenues.clear();
+    }
+    return tenues.size;
+  });
+  assert.equal(reste, 0, 'aucune note oubliée');
+  assert.equal((await seances(page)).length, 0, 'rien à garder sans prise');
+});
+
+essai('enregistrer : deux pistes en boucle, muet, instrument, gardées et rouvertes, effacées', async (page) => {
+  await page.click('[data-a=improviser]');
+  await page.click('[data-a=libre]');
+  await page.locator('[type=range]').fill('180');
+  await page.click('[data-piste="0"]');
+  await page.waitForSelector('text=Enregistrement : mesure 1');
+  await enfoncer(page, 64);
+  await attendre(400);
+  await enfoncer(page, 67);
+  await attendre(500);
+  await page.click('[data-piste="0"]');
+  await page.waitForSelector('.pleine.p0');
+  await page.click('[data-piste="1"]');
+  await page.waitForSelector('text=Enregistrement : mesure 1 sur 1');
+  await enfoncer(page, 72);
+  await page.waitForSelector('.pleine.p1', { timeout: 6000 });
+  await attendre(1600);
+  const notes = await envoisNotes(page);
+  assert.ok(notes.some((d) => d[0] === 0x9c && d[1] === 64) && notes.some((d) => d[0] === 0x9c && d[1] === 67), 'piste 1 sur son canal');
+  assert.ok(notes.some((d) => d[0] === 0x9d && d[1] === 72), 'piste 2 sur son canal');
+  await page.click('[data-piste="0"]');
+  assert.equal(await page.getAttribute('[data-piste="0"]', 'aria-pressed'), 'false');
+  await page.click('[data-options="1"]');
+  await page.selectOption('[name=instrument-piste]', '2');
+  await attendre(200);
+  const [s] = await seances(page);
+  assert.deepEqual([s.longueur, s.pistes[0].muette, s.pistes[1].instrument, s.pistes[1].notes.length], [4, true, 2, 1]);
+  await page.reload();
+  await page.click('[data-a=choisir]');
+  await page.waitForSelector('[data-a=ouvrir], .entete');
+  if (await page.$('[data-a=ouvrir]')) { await page.click('[data-a=ouvrir]'); await page.click('text=Continuer'); }
+  await page.click('[data-a=improviser]');
+  await page.click('[data-a=seance]');
+  assert.equal(await page.locator('.pleine').count(), 2);
+  await page.click('[data-a=jouer]');
+  await page.waitForSelector('text=Mesure 1 sur 1');
+  for (const i of [0, 1]) {
+    await page.click(`[data-options="${i}"]`);
+    await page.click('[data-effacer]');
+    await page.click('text=Effacer pour de bon');
+  }
+  await attendre(200);
+  assert.equal((await seances(page)).length, 0);
+});
+
+essai('enregistrer : câble débranché pendant une prise, puis reprise', async (page) => {
+  await page.click('[data-a=improviser]');
+  await page.click('[data-id=blues]');
+  await page.click('[data-piste="2"]');
+  await page.waitForSelector('.prise');
+  await page.evaluate(() => fauxPiano.brancher(false));
+  await page.waitForSelector('text=Branche le piano');
+  assert.equal(await page.locator('.prise').count(), 0);
+  await page.evaluate(() => fauxPiano.brancher(true));
+  await page.waitForSelector('text=Joue une note pour partir');
 });
 
 essai('sauvegarde et restauration', async (page) => {
@@ -290,6 +392,19 @@ for (const [nom, viewport] of [['portrait', { width: 800, height: 1232 }], ['pet
     assert.ok(h.height > viewport.height * 0.5, `musique trop petite : ${h.height}`);
     await page.click('[data-a=retour]');
     await verifier('morceaux');
+    await page.click('[data-a=improviser]');
+    await verifier('improviser');
+    for (const id of ['traineau', 'blues']) {
+      await page.click(`[data-id=${id}]`);
+      await enfoncer(page, 60);
+      await attendre(200);
+      await verifier(id);
+      const c = await page.locator('.touches').boundingBox();
+      assert.ok(c.y + c.height <= viewport.height + 1, 'clavier coupé');
+      const coupes = await page.evaluate(() => [...document.querySelectorAll('.case span')].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).map((e) => e.textContent));
+      assert.deepEqual(coupes, [], 'accords coupés');
+      await page.click('[data-a=retour]');
+    }
     await page.click('[data-a=reglages]');
     await verifier('réglages');
     await page.click('[data-a=accueil]');

@@ -15,15 +15,16 @@ export class Son {
     if (this.ctx.state === 'suspended') this.ctx.resume();
   }
 
-  jouer(on, midi, velocite = 64) {
+  /** quand : heure (performance.now) si la note est prévue ; cle : distingue deux parties qui jouent la même touche. */
+  jouer(on, midi, velocite = 64, quand = 0, cle = midi) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    const ancienne = this.voix.get(midi);
+    const t = this.ctx.currentTime + Math.max(0, quand - performance.now()) / 1000;
+    const ancienne = this.voix.get(cle);
     if (ancienne) {
       ancienne.gain.gain.cancelScheduledValues(t);
       ancienne.gain.gain.setTargetAtTime(0, t, 0.06);
       ancienne.osc.forEach((o) => o.stop(t + 0.5));
-      this.voix.delete(midi);
+      this.voix.delete(cle);
     }
     if (!on) return;
     const f = 440 * 2 ** ((midi - 69) / 12);
@@ -44,10 +45,10 @@ export class Son {
       o.stop(t + 8);
       return o;
     });
-    this.voix.set(midi, { gain, osc });
+    this.voix.set(cle, { gain, osc });
   }
 
-  toutCouper() { for (const midi of [...this.voix.keys()]) this.jouer(false, midi); }
+  toutCouper() { for (const cle of [...this.voix.keys()]) this.jouer(false, 0, 0, 0, cle); }
 
   bip(frequence, duree = 0.05, force = 0.25, delai = 0) {
     if (!this.ctx) return;

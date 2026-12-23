@@ -32,6 +32,8 @@ La variable `CHROME` donne le chemin de Chrome s'il n'est pas à `/usr/bin/googl
 | `src/midi.js`, `src/son.js` | Piano (entrée et sortie), son de la tablette |
 | `src/scene.js`, `src/disposition.js` | Notes qui tombent et partition |
 | `src/lecteur.js`, `src/app.js`, `src/dessins.js` | Écrans, navigation, dessins |
+| `src/seance.js`, `src/studio.js` | Improvisation en boucle et enregistrement de cinq pistes : moteur, puis écran |
+| `src/grilles.js` | Suites d'accords et styles d'accompagnement |
 | `src/lecons.js`, `src/partition-texte.js` | Parcours et petit langage pour écrire les morceaux |
 | `src/fichier-midi.js`, `src/musicxml.js` | Import |
 | `src/stockage.js` | Profils, progression, sauvegarde |
@@ -40,9 +42,13 @@ La variable `CHROME` donne le chemin de Chrome s'il n'est pas à `/usr/bin/googl
 
 Dans `src/lecons.js`, avec `ecrire({ … })`. `C4:.5` est une croche, `R` un silence, `^3` un doigté, `|` une barre de mesure. Une mesure au mauvais nombre de temps lève une erreur.
 
+## Ajouter une suite d'accords
+
+Dans `src/grilles.js`, copier une entrée de `GRILLES` : les accords en lettres, `|` entre les mesures, les notes sûres et les styles permis.
+
 ## Publier
 
-Changer `VERSION` dans `sw.js` à chaque publication. Sinon, les tablettes gardent l'ancienne version.
+Changer `VERSION` dans `src/version.js` et le numéro du cache dans `sw.js` à chaque publication. Sinon, les tablettes gardent l'ancienne version.
 
 ## Limites connues
 

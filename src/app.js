@@ -4,6 +4,8 @@ import { MORCEAUX, PARCOURS, LECONS, REPERTOIRE, iconeMorceau } from './lecons.j
 import { INSTRUMENTS, PianoMidi, VOIES } from './midi.js';
 import { Son } from './son.js';
 import { LecteurMorceau, touchDo } from './lecteur.js';
+import { Studio } from './studio.js';
+import { GRILLES } from './grilles.js';
 import { assembler, lireMidi, proposerRoles } from './fichier-midi.js';
 import { lireMusicXML, ouvrirMxl } from './musicxml.js';
 import * as stock from './stockage.js';
@@ -142,13 +144,14 @@ function entete(onglet) {
     <nav aria-label="Sections">
       <button data-a="accueil" aria-current="${onglet === 'lecons' ? 'page' : 'false'}">${ICONES.piano}<span>Leçons</span></button>
       <button data-a="morceaux" aria-current="${onglet === 'morceaux' ? 'page' : 'false'}">${ICONES.accords}<span>Morceaux</span></button>
+      <button data-a="improviser" aria-current="${onglet === 'improviser' ? 'page' : 'false'}">${ICONES.baguette}<span>Improviser</span></button>
     </nav>
     <button class="etat ${piano.branche || essai ? 'ok' : ''}" data-a="piano">${etatPiano}</button>
     <button class="rond clair" data-a="reglages" aria-label="Réglages">${ICONES.reglages}</button>
   </header>`;
 }
 const navigation = {
-  profils: () => ecranProfils(), accueil: () => ecranAccueil(), morceaux: () => ecranMorceaux(),
+  profils: () => ecranProfils(), accueil: () => ecranAccueil(), morceaux: () => ecranMorceaux(), improviser: () => ecranImproviser(),
   reglages: () => ecranReglages(), piano: () => ecranPiano(ecranAccueil),
 };
 
@@ -321,6 +324,47 @@ async function ecranMorceaux(message = '') {
   });
   surveillerEntete(signal, 'morceaux');
   racine.querySelector('input[type=file]').addEventListener('change', (e) => importer(e.target.files[0]), { signal });
+}
+
+/* ---------- Improviser et enregistrer ---------- */
+
+async function ecranImproviser() {
+  const gardees = await stock.seances(profil.id).catch(() => []);
+  const grille = (id) => GRILLES.find((g) => g.id === id) ?? null;
+  const tuile = (g) => `<button class="tuile" data-a="grille" data-id="${g.id}"><b>${g.icone}</b><span>${g.titre}</span><small>${g.ton}</small></button>`;
+  const enregistrement = (s) => {
+    const g = grille(s.grille);
+    const n = s.pistes.filter(Boolean).length;
+    const jour = new Date(s.date).toLocaleDateString('fr-CA', { day: 'numeric', month: 'long' });
+    return `<div class="cadre"><button class="tuile" data-a="seance" data-id="${esc(s.id)}"><b>${g?.icone ?? '🎙️'}</b><span>${g?.titre ?? 'Mon enregistrement'}</span><small>${n} piste${n > 1 ? 's' : ''}, ${jour}</small></button>
+      <button class="oter" data-a="oublier" data-id="${esc(s.id)}">Supprimer</button></div>`;
+  };
+  const signal = ecran(`${entete('improviser')}<main class="page">
+    <section class="unite vert"><h2>Improviser à Noël</h2><div class="tuiles">${GRILLES.filter((g) => g.groupe === 'noel').map(tuile).join('')}</div></section>
+    <section class="unite violet"><h2>Suites d’accords</h2><div class="tuiles">${GRILLES.filter((g) => !g.groupe).map(tuile).join('')}</div></section>
+    <section class="unite corail"><h2>Mes enregistrements</h2><div class="tuiles">
+      <button class="tuile" data-a="libre"><b>🎙️</b><span>Page blanche</span><small>Enregistrer sans accords</small></button>
+      ${gardees.map(enregistrement).join('')}</div></section></main>`, {
+    ...navigation,
+    grille: (b) => ouvrirStudio(grille(b.dataset.id)),
+    libre: () => ouvrirStudio(null),
+    seance: (b) => { const s = gardees.find((x) => x.id === b.dataset.id); ouvrirStudio(grille(s.grille), s); },
+    oublier: async (b) => {
+      if (b.dataset.sur) { await stock.oublierSeance(b.dataset.id); ecranImproviser(); } else { b.dataset.sur = '1'; b.textContent = 'Supprimer pour de bon ?'; }
+    },
+  });
+  surveillerEntete(signal, 'improviser');
+}
+
+function ouvrirStudio(grille, sauvegarde = null) {
+  let studio = null;
+  ecran('', {}, () => studio?.fermer());
+  studio = new Studio(racine, {
+    ...optionsJeu(), grille, sauvegarde,
+    garder: (s, vide) => (vide ? stock.oublierSeance(s.id) : stock.garderSeance(s)).catch(() => {}),
+    garderReglages: () => stock.sauver(),
+    surRetour: ecranImproviser,
+  });
 }
 
 async function importer(fichier) {
