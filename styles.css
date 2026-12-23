@@ -193,6 +193,10 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .discret-chant { font-size: 18px; font-weight: 500; color: #c5d8d1; max-width: 760px; } .avis-chant { color: var(--ambre); max-width: 800px; } .grand-la { font-size: 72px; line-height: 1.1; color: var(--ambre); }
 .jauge { width: min(440px, 80vw); height: 30px; border-radius: 15px; background: var(--feutre-clair); overflow: hidden; } .jauge i { display: block; height: 100%; background: var(--vert); transform: scaleX(0); transform-origin: left; }
 
+.deplacer { display: flex; gap: 10px; } .deplacer[hidden] { display: none; }
+.pause-chant { display: grid; justify-items: center; gap: 14px; width: min(720px, 94vw); max-height: 100%; } .pause-chant .gros { width: 96px; height: 96px; } .pause-chant .gros svg { width: 52px; height: 52px; }
+.phrases { width: 100%; max-height: min(300px, 38vh); overflow-y: auto; display: grid; gap: 8px; } .phrases button { min-height: 56px; padding: 8px 18px; border-radius: 16px; background: var(--feutre-clair); color: var(--ivoire); font-size: 20px; font-weight: 600; line-height: 1.25; text-align: left; } .phrases [aria-pressed=true] { background: var(--ivoire); color: var(--encre); }
+
 /* Inventer un air et écrire ses paroles */
 .battement { display: flex; gap: 22px; justify-content: center; margin-bottom: 14px; } .battement i { width: 26px; height: 26px; border-radius: 50%; background: var(--feutre-clair); } .battement .ici { background: var(--ambre); transform: scale(1.35); }
 .rouleau { overflow: auto hidden; } .piste-air { position: relative; min-width: 100%; height: calc(100% - 64px); }
@@ -217,9 +221,11 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 @media (max-width: 640px) {
   .entete nav { order: 1; width: 100%; } .entete nav button { flex: 1; flex-direction: column; justify-content: center; gap: 2px; padding: 4px 2px; font-size: 15px; } .entete .moi { margin-right: auto; }
   .scene:has(.accueil-chant) + .paroles { display: none; } .accueil-chant .options-chant { gap: 0 28px; }
+  .chant .barre:has(.deplacer:not([hidden])) :is(h1, [data-a=reprendre]) { display: none; } .chant .barre:has(.deplacer:not([hidden])) .temoin { margin-right: auto; } .chant .deplacer { margin-left: auto; }
   .accueil-chant { gap: 10px; } .accueil-chant .histoire { display: none; } .accueil-chant .gros { width: 96px; height: 96px; } .accueil-chant .gros svg { width: 54px; height: 54px; } .accueil-chant .discret-chant { font-size: 16px; }
 }
 @media (max-height: 560px) {
+  .scene:has(.pause-chant) + .paroles, .pause-chant .gros { display: none; } .pause-chant .phrases { max-height: 56vh; }
   .paroles { min-height: 96px; padding: 6px 16px 8px; } .ligne-chant { font-size: 26px; } .ligne-suivante { font-size: 18px; }
   .scene:has(.accueil-chant) + .paroles, .accueil-chant .histoire, .accueil-chant .rang + p { display: none; } .accueil-chant { gap: 6px; line-height: 1.2; } .accueil-chant .gros { width: 64px; height: 64px; } .accueil-chant .gros svg { width: 36px; height: 36px; }
   .accueil-chant .options-chant { font-size: 18px; gap: 0 20px; } .options-chant label { min-height: 44px; } .options-chant select, .options-chant .simple { min-height: 44px; font-size: 16px; } .options-chant input { width: 28px; height: 28px; } .discret-chant { font-size: 15px; }

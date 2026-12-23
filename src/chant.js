@@ -87,6 +87,9 @@ export class Micro {
     return { sansFil: SANS_FIL.test(this.nom), choix: this.choix.length, frequence: sampleRate, canaux: channelCount, latence: latency, contexte: this.ctx?.sampleRate, sortie: this.ctx?.outputLatency };
   }
 
+  /** En pause, le micro reste permis mais n'entend plus rien. */
+  taire(oui) { this.flux?.getAudioTracks().forEach((p) => { p.enabled = !oui; }); }
+
   fermer() {
     this.source?.disconnect();
     this.flux?.getTracks().forEach((p) => { p.onended = null; p.stop(); });
@@ -143,6 +146,7 @@ export function bilan(points) {
   const part = somme(comptent.filter((p) => p.juste)) / total;
   const cause = (nom) => somme(comptent.filter((p) => p.raison === nom)) / total;
   const r = { justes: comptent.filter((p) => p.juste).length, total: comptent.length, part };
+  if (cause('sautee') > 0.5) return { ...r, etoiles: null, raison: 'sautee' };
   if (part < 0.5 && cause('silence') + cause('mesures') > 0.5) return { ...r, etoiles: null, raison: 'silence' };
   if (part < 0.5 && cause('flou') > 0.35 && cause('flou') >= cause('faux')) return { ...r, etoiles: null, raison: 'couverte' };
   return { ...r, etoiles: part >= 0.75 ? 3 : part >= 0.5 ? 2 : 1, raison: null };
@@ -173,6 +177,9 @@ export class LecteurChant {
         <button class="rond" data-a="retour" aria-label="Retour">${ICONES.retour}</button>
         <h1>${esc(this.chanson.titre)}</h1>
         <span class="temoin" hidden>${ICONES.micro}<span>Le micro écoute</span></span>
+        <span class="deplacer" hidden><button class="rond" data-a="reculer" aria-label="Phrase précédente">${ICONES.reculer}</button>
+          <button class="rond" data-a="pause" aria-label="Pause">${ICONES.pause}</button>
+          <button class="rond" data-a="avancer" aria-label="Phrase suivante">${ICONES.avancer}</button></span>
         <button class="rond" data-a="reprendre" aria-label="Recommencer" disabled>${ICONES.reprendre}</button>
       </header>
       <div class="scene"><canvas role="img" aria-label="Mélodie et tracé de la voix"></canvas><div class="decompte" hidden></div><div class="voile" hidden></div></div>
@@ -279,6 +286,10 @@ export class LecteurChant {
       case 'chanter': return this.demarrer(true);
       case 'apprendre': return this.apprendre();
       case 'ecouter': return this.demarrer(false);
+      case 'pause': return this.jeu?.pause === undefined ? this.pauser() : this.aller(this.jeu.ligne);
+      case 'reculer': return this.sauter(-1);
+      case 'avancer': return this.sauter(1);
+      case 'phrase': return this.aller(Number(b.dataset.i));
       case 'garder': return this.garderFichier(b);
       case 'reprendre': this.arreter(); this.preparer(); return this.accueil();
       default: return undefined;
@@ -343,7 +354,7 @@ export class LecteurChant {
 
   /** Note de départ, assez riche pour un petit haut-parleur même si la voix est grave. */
   donnerDepart(on) {
-    const { midi } = this.notes[0];
+    const { midi } = this.lignes[this.jeu.depart][0];
     for (const m of midi < 57 ? [midi, midi + 12] : [midi]) this.son.jouer(on, m, 95, 0, `depart:${m}`);
     if (!this.reglages.sonTablette && this.piano.sortie) this.piano.jouer(on, midi, 85, VOIES.mains);
   }
@@ -364,27 +375,101 @@ export class LecteurChant {
     this.lancer(chante);
   }
 
-  /** lecon : { ligne, essai, texte } pour une seule phrase, sans accompagnement ; sinon toute la chanson. */
-  lancer(chante, lecon = null) {
+  /* Pause et choix d'un endroit : on repart toujours au début d'une phrase, avec sa note de départ et un décompte. */
+
+  /** Ce qui vient d'être chanté est pointé, sauf la phrase interrompue, qu'on reprendra. */
+  pauser() {
+    const { jeu } = this;
+    if (!jeu || jeu.pause !== undefined) return;
+    const t = performance.now() - jeu.zero;
+    if (jeu.chante && !jeu.lecon) while (jeu.pointees < this.lignes.length && t > this.finLigne(jeu.pointees)) this.pointerLigne(jeu.pointees++);
+    jeu.pause = t;
+    jeu.prise?.oublier(); // un enregistrement coupé ne servirait pas
+    jeu.prise = null;
+    this.taire();
+    this.micro.taire(true);
+    this.$('.temoin').hidden = true;
+    this.$('.decompte').hidden = true;
+    this.montrerParoles(jeu.ligne);
+    this.montrerPause();
+  }
+
+  montrerPause() {
+    const { ligne } = this.jeu;
+    const texte = (l) => l.map((n) => n.texte + (n.finMot ? ' ' : '')).join('');
+    this.$('[data-a=pause]').innerHTML = ICONES.jouer;
+    this.$('[data-a=pause]').setAttribute('aria-label', 'Continuer');
+    this.montrer(`<div class="pause-chant"><button class="gros" data-a="pause" aria-label="Continuer">${ICONES.jouer}</button>
+      <p>Choisis une phrase, ou continue.</p>
+      <div class="phrases">${this.lignes.map((l, i) => `<button data-a="phrase" data-i="${i}" aria-pressed="${i === ligne}">${esc(texte(l))}</button>`).join('')}</div></div>`);
+    this.$('.phrases [aria-pressed=true]').scrollIntoView({ block: 'center' });
+  }
+
+  /** Phrase voisine. Bien avancé dans une phrase, reculer revient d'abord à son début. */
+  sauter(pas) {
+    const { jeu } = this;
+    if (!jeu) return;
+    const t = jeu.pause ?? performance.now() - jeu.zero;
+    const dedans = pas < 0 && t > this.lignes[jeu.ligne][0].debut + 1500;
+    const i = Math.min(this.lignes.length - 1, Math.max(0, jeu.ligne + (dedans ? 0 : pas)));
+    if (jeu.pause === undefined) { this.aller(i); return; }
+    jeu.ligne = i;
+    if (jeu.lecon) jeu.lecon.ligne = i;
+    jeu.pause = this.lignes[i][0].debut;
+    this.montrerParoles(i);
+    this.montrerPause();
+  }
+
+  aller(i) {
+    const { jeu } = this;
+    if (!jeu) return;
+    if (jeu.pause === undefined && jeu.chante && !jeu.lecon) {
+      const t = performance.now() - jeu.zero;
+      while (jeu.pointees < i && t > this.finLigne(jeu.pointees)) this.pointerLigne(jeu.pointees++);
+    }
+    jeu.prise?.oublier();
+    this.taire();
+    this.cacher();
+    this.micro.taire(false);
+    this.$('.temoin').hidden = !this.micro.ouvert;
+    if (jeu.lecon) { this.lancer(false, { ligne: i, essai: 0, texte: 'Écoute…' }); return; }
+    // Ce qu'on va rechanter remplace ce qui était pointé ; le reste est gardé.
+    this.lignes.slice(i).flat().forEach((n) => this.points.delete(n));
+    this.lancer(jeu.chante, null, i);
+    const avant = this.jeu.de - 200;
+    this.jeu.trames = jeu.trames.filter((x) => x.t < avant);
+    this.jeu.retard = jeu.retard;
+  }
+
+  taire() { this.piano.toutCouper(); this.son.toutCouper(); }
+
+  /** lecon : { ligne, essai, texte } pour une seule phrase, sans accompagnement ; sinon la chanson à partir de la phrase « depart ». */
+  lancer(chante, lecon = null, depart = lecon?.ligne ?? 0) {
     const phrase = lecon && this.lignes[lecon.ligne];
-    const de = phrase ? phrase[0].debut : 0;
+    const de = phrase || depart ? this.lignes[depart][0].debut : 0;
     const fin = phrase ? this.finLigne(lecon.ligne) : this.duree;
     const evenements = [];
     const ajouter = (n, melodie) => { evenements.push({ t: n.debut, on: true, n, melodie }, { t: n.debut + n.duree * 0.96, on: false, n, melodie }); };
     if (!lecon) this.accompagnement.forEach((n) => ajouter(n, false));
     // Avec des écouteurs, le micro n'entend pas l'air : on peut le jouer doucement pour guider la voix.
     if (!chante || this.reglages.ecouteurs) (phrase ?? this.notes).forEach((n) => ajouter(n, true));
+    // Une note déjà commencée à cet endroit ne se joue pas.
+    const entendus = evenements.filter((e) => e.n.debut >= de - 1);
     // À la même heure, on relâche avant de rejouer.
-    evenements.sort((a, b) => a.t - b.t || a.on - b.on);
+    entendus.sort((a, b) => a.t - b.t || a.on - b.on);
     // En apprenant, on vient d'entendre la phrase : pas de note de départ, et un décompte plus court.
     const compte = lecon ? (chante ? 2 * this.pulsation : 700) : this.compte * this.pulsation;
     const reference = chante && !lecon;
-    this.jeu = { chante, lecon, de, fin, reference, zero: performance.now() + (reference ? REFERENCE : 0) + compte + 100 - de, compte, evenements, k: 0, trames: [], sonnent: new Map(), retard: null, ligne: lecon?.ligne ?? 0, pointees: 0 };
+    this.jeu = { chante, lecon, depart, de, fin, reference, zero: performance.now() + (reference ? REFERENCE : 0) + compte + 100 - de, compte, evenements: entendus, k: 0, trames: [], sonnent: new Map(), retard: null, ligne: depart, pointees: depart };
+    this.$('.deplacer').hidden = false;
+    this.$('[data-a=pause]').innerHTML = ICONES.pause;
+    this.$('[data-a=pause]').setAttribute('aria-label', 'Pause');
+    this.montrerParoles(depart);
     this.trace = [];
     this.essai = null;
-    if (chante && !lecon && this.garderEssai) this.jeu.prise = enregistrer(this.micro.flux);
+    if (chante && !lecon && !depart && this.garderEssai) this.jeu.prise = enregistrer(this.micro.flux);
     if (reference) this.donnerDepart(true);
-    if (lecon) { this.montrerParoles(lecon.ligne); this.consigner(lecon.texte); }
+    if (lecon) this.consigner(lecon.texte);
     this.$('[data-a=reprendre]').disabled = false;
   }
 
@@ -393,24 +478,25 @@ export class LecteurChant {
     if (!this.jeu) return;
     this.jeu.prise?.oublier();
     this.jeu = null;
-    this.piano.toutCouper();
-    this.son.toutCouper();
+    this.taire();
+    this.micro.taire(false);
+    this.$('.deplacer').hidden = true;
     this.$('.decompte').hidden = true;
   }
 
   avancer(maintenant, mesures) {
     const j = this.jeu;
     const t = maintenant - j.zero;
-    if (j.reference && !j.lache && t >= -j.compte - 100) { j.lache = true; this.donnerDepart(false); }
+    if (j.reference && !j.lache && t >= j.de - j.compte - 100) { j.lache = true; this.donnerDepart(false); }
     while (j.k < j.evenements.length && j.evenements[j.k].t <= t) {
       const { on, n, melodie } = j.evenements[j.k++];
       this.jouer(on, n, melodie);
       if (!melodie) { if (on) j.sonnent.set(n.midi, n); else j.sonnent.delete(n.midi); }
     }
     const d = this.$('.decompte');
-    d.hidden = t >= j.de || (j.reference && t < -j.compte) || (j.lecon && !j.chante);
+    d.hidden = t >= j.de || (j.reference && t < j.de - j.compte) || (j.lecon && !j.chante);
     if (!d.hidden) d.textContent = Math.max(1, Math.ceil((j.de - t) / this.pulsation));
-    if (!j.lecon) this.consigner(t < -j.compte ? `♪ Écoute ta note : ${nomNote(this.notes[0].midi)}` : '');
+    if (!j.lecon) this.consigner(j.reference && t < j.de - j.compte ? `♪ Écoute ta note : ${nomNote(this.lignes[j.depart][0].midi)}` : '');
     for (const mesure of j.chante ? mesures : []) {
       const quand = mesure.t - j.zero;
       if (quand < j.de - 200) continue;
@@ -476,18 +562,19 @@ export class LecteurChant {
     this.arreter();
     if (this.retenu) { this.retenu = false; this.garderReglages(); }
     if (!chante) { this.preparer(); this.accueil(); return; }
-    const r = bilan([...this.points.values()]);
+    // Les phrases sautées ne donnent pas d'étoiles, mais ne comptent pas comme mal chantées.
+    const r = bilan(this.notes.map((n) => this.points.get(n) ?? { juste: false, compte: n.duree >= COURTE, duree: n.duree, raison: 'sautee' }));
     const avant = this.precedent;
     this.precedent = r.justes;
     if (r.etoiles) { this.surFin?.(r.etoiles); this.son.bravo(); }
-    const message = { silence: 'Je n’ai presque pas entendu ta voix. Approche-toi du micro et recommence.',
+    const message = { sautee: 'Chante-la au complet pour les gagner.', silence: 'Je n’ai presque pas entendu ta voix. Approche-toi du micro et recommence.',
       couverte: this.reglages.ecouteurs ? 'Le micro entend mal ta voix. Approche-toi, ou cherche un coin plus calme.' : 'La musique couvre ta voix. Des écouteurs aideraient, ou approche-toi du micro.' }[r.raison];
     this.montrer(`<div class="resultat">
       ${r.etoiles ? `${etoiles(r.etoiles)}${this.profil.petit ? '' : `<p>${r.justes} note${r.justes > 1 ? 's' : ''} juste${r.justes > 1 ? 's' : ''} sur ${r.total}${r.justes > avant ? `, ${avant} la dernière fois` : ''}</p>`}` : `<p class="avis-chant">Belle chanson ! Pas d’étoiles cette fois :<br>${message}</p>`}
       <div class="rang"><button class="gros second" data-a="reprendre" aria-label="Rechanter">${ICONES.reprendre}</button>
       <button class="gros" data-a="retour" aria-label="Continuer">${ICONES.jouer}</button></div>
       ${r.part < 0.75 ? `<div class="rang"><button class="principal" data-a="apprendre">Apprendre phrase par phrase</button>
-        ${r.raison === 'silence' ? '' : '<button class="simple" data-a="hauteur">Trop haut ou trop bas ?</button>'}</div>` : ''}
+        ${['silence', 'sautee'].includes(r.raison) ? '' : '<button class="simple" data-a="hauteur">Trop haut ou trop bas ?</button>'}</div>` : ''}
       ${this.essai ? '<div class="rang"><button class="simple" data-a="garder">Garder l’enregistrement</button></div>' : ''}</div>`);
   }
 
@@ -525,10 +612,10 @@ export class LecteurChant {
     if (this.ferme) return;
     this.image = requestAnimationFrame(() => this.trame());
     const maintenant = performance.now();
-    const mesures = this.micro.ouvert && (this.ecoute || this.jeu?.chante) ? this.micro.mesurer(maintenant) : [];
+    const mesures = this.micro.ouvert && (this.ecoute || (this.jeu?.chante && this.jeu.pause === undefined)) ? this.micro.mesurer(maintenant) : [];
     for (const m of mesures) if (this.ecoute) this.chercherHauteur(m, maintenant);
-    if (this.jeu) this.avancer(maintenant, mesures);
-    this.dessiner(this.jeu ? maintenant - this.jeu.zero : this.points.size ? this.duree : 0);
+    if (this.jeu && this.jeu.pause === undefined) this.avancer(maintenant, mesures);
+    this.dessiner(this.jeu ? this.jeu.pause ?? maintenant - this.jeu.zero : this.points.size ? this.duree : 0);
   }
 
   dessiner(t) {
