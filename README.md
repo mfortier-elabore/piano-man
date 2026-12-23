@@ -34,13 +34,13 @@ La variable `CHROME` donne le chemin de Chrome s'il n'est pas à `/usr/bin/googl
 | `src/lecteur.js`, `src/app.js`, `src/dessins.js` | Écrans, navigation, dessins |
 | `src/seance.js`, `src/studio.js` | Improvisation en boucle et enregistrement de cinq pistes : moteur, puis écran |
 | `src/grilles.js` | Suites d'accords et styles d'accompagnement |
-| `src/lecons.js`, `src/partition-texte.js` | Parcours et petit langage pour écrire les morceaux |
+| `src/lecons.js`, `src/repertoire.js`, `src/partition-texte.js` | Parcours, répertoire et petit langage pour écrire les morceaux |
 | `src/fichier-midi.js`, `src/musicxml.js` | Import |
 | `src/stockage.js` | Profils, progression, sauvegarde |
 
 ## Ajouter un morceau
 
-Dans `src/lecons.js`, avec `ecrire({ … })`. `C4:.5` est une croche, `R` un silence, `^3` un doigté, `|` une barre de mesure. Une mesure au mauvais nombre de temps lève une erreur.
+Dans `src/repertoire.js`, avec `ecrire({ … })`, un `groupe` et un `niveau` de 1 à 3. `C4:.5` est une croche, `R` un silence, `^3` un doigté, `|` une barre de mesure. Une mesure au mauvais nombre de temps lève une erreur.
 
 ## Ajouter une suite d'accords
 
@@ -58,4 +58,4 @@ Changer `VERSION` dans `src/version.js` et le numéro du cache dans `sw.js` à c
 
 ## Musique et polices
 
-Mélodies du domaine public, arrangements écrits pour l'application. Polices Baloo 2 et Bravura sous licence SIL OFL (voir `fonts/`).
+Mélodies du domaine public, arrangements écrits pour l'application. Les mélodies ont été comparées à des recueils ouverts : La Bonne Chanson et Gagnon (projet chanson-encoding), Mutopia et des recueils ABC. « Le blues du chat gris » est un air original. Polices Baloo 2 et Bravura sous licence SIL OFL (voir `fonts/`).

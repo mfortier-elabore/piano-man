@@ -143,6 +143,19 @@ essai('écho du piano et sonorités superposées : ignorés', async (page) => {
   assert.match(await page.textContent('.resultat'), /100 %/);
 });
 
+essai('morceaux : styles, filtre par niveau, un nouvel air joué au complet', async (page) => {
+  await page.click('nav [data-a=morceaux]');
+  await page.waitForSelector('.filtre');
+  assert.ok(await page.locator('[data-a=morceau]').count() >= 60);
+  await page.click('[data-a=niveau][data-n="1"]');
+  assert.equal(await page.locator('.cadre[data-niveau="3"]:visible').count(), 0);
+  assert.ok(await page.locator('.cadre[data-niveau="1"]:visible').count() > 10);
+  await page.click('[data-id="bergere-noel"]');
+  await page.waitForSelector('canvas');
+  await toutJouer(page, 'bergere-noel');
+  await page.waitForSelector('.resultat', { timeout: 9000 });
+}, {});
+
 essai('câble débranché : pause, puis reprise au même endroit', async (page) => {
   await ouvrir(page, 'clair');
   await attendre(900);

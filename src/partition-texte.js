@@ -41,14 +41,34 @@ function position(bas, main) {
   return Object.fromEntries(blanches.map((d, i) => [depart + d, main === 'D' ? i + 1 : 5 - i]));
 }
 
+/** Basse sur les temps forts, accord sur les autres : marche, valse ou 6/8 selon la mesure. */
+function basseEtAccords(symbole, debut, duree, { num, den, levee }) {
+  const compose = den === 8;
+  const pas = compose || num === 2 ? 0.5 : 1;
+  const cycle = compose || num === 3 ? 3 : 2;
+  const mesure = (num * 4) / den;
+  const racine = midiDepuisNom(`${/^[A-G][#b]?/.exec(symbole)[0]}2`);
+  const notes = [];
+  for (let t = debut; t < debut + duree - 1e-6; t += pas) {
+    const place = (((t - levee) % mesure) + mesure) % mesure;
+    const ajout = (midi, velocite) => notes.push({ midi, debut: t, duree: pas * 0.9, main: 'A', velocite });
+    if (Math.round(place / pas) % cycle === 0 || t === debut) {
+      const quinte = place >= mesure / 2 - 1e-6 && t !== debut; // la basse alterne avec la quinte
+      ajout(quinte ? racine - 5 + (racine < 41 ? 12 : 0) : racine, 54);
+    } else for (const midi of notesAccord(symbole, 48)) ajout(midi, 38);
+  }
+  return notes;
+}
+
 /**
  * D = main droite, G = main gauche, accords = accompagnement (« C:4 G:4 »).
  * A = mélodie jouée par le piano pendant que l'étudiant joue autre chose.
  * accordsMuets : les accords sont seulement écrits (utile quand la main gauche joue).
+ * rythme : l'accompagnement alterne basse et accord au lieu de tenir l'accord.
  * posD et posG donnent la touche la plus basse de la position de la main.
  */
-export function ecrire({ id, titre, auteur, groupe, icone, tempo = 80, quintes = 0, mesure = [4, 4], levee = 0,
-  D, G, A, accords, accordsMuets = false, posD, posG, basAccords = 48 }) {
+export function ecrire({ id, titre, auteur, groupe, niveau, icone, tempo = 80, quintes = 0, mesure = [4, 4], levee = 0,
+  D, G, A, accords, accordsMuets = false, rythme = false, posD, posG, basAccords = 48 }) {
   const [num, den] = mesure;
   const options = { num, den, levee, titre };
   const voix = [];
@@ -67,7 +87,8 @@ export function ecrire({ id, titre, auteur, groupe, icone, tempo = 80, quintes =
       const [symbole, duree = '4'] = jeton.split(':');
       if (symbole !== 'R') {
         if (symboles.at(-1)?.symbole !== symbole) symboles.push({ temps: t, symbole });
-        for (const midi of accordsMuets ? [] : notesAccord(symbole, basAccords)) {
+        if (rythme) notes.push(...basseEtAccords(symbole, t, Number(duree), options));
+        else for (const midi of accordsMuets ? [] : notesAccord(symbole, basAccords)) {
           notes.push({ midi, debut: t, duree: Number(duree), main: 'A', velocite: 46 });
         }
       }
@@ -78,7 +99,7 @@ export function ecrire({ id, titre, auteur, groupe, icone, tempo = 80, quintes =
   notes.sort((a, b) => a.debut - b.debut || a.midi - b.midi);
   const mesures = construireMesures(longueur, [{ temps: 0, num, den }], levee);
   return {
-    id, titre, auteur, groupe, icone, quintes, notes, mesures, symboles, exact: true,
+    id, titre, auteur, groupe, niveau, icone, quintes, notes, mesures, symboles, exact: true,
     tempos: [{ temps: 0, bpm: tempo }],
     longueur: finMesures(mesures),
   };

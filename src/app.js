@@ -1,6 +1,6 @@
 // Écrans et navigation.
 
-import { MORCEAUX, PARCOURS, LECONS, REPERTOIRE, iconeMorceau } from './lecons.js';
+import { MORCEAUX, PARCOURS, LECONS, REPERTOIRE, GROUPES, NIVEAUX, iconeMorceau } from './lecons.js';
 import { INSTRUMENTS, PianoMidi, VOIES } from './midi.js';
 import { Son } from './son.js';
 import { LecteurMorceau, touchDo } from './lecteur.js';
@@ -301,27 +301,38 @@ function jouerMorceau(m) {
   });
 }
 
+let niveauChoisi = 0; // 0 : tous
+
 async function ecranMorceaux(message = '') {
   const importes = await stock.morceauxImportes().catch(() => []);
   const tous = [...REPERTOIRE, ...importes];
-  const tuile = (m, retirer) => `<div class="cadre"><button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${iconeMorceau(m)}</b><span>${esc(m.titre)}</span>
-      ${m.auteur ? `<small>${esc(m.auteur)}</small>` : ''}${etoiles(profil.morceaux[m.id] ?? 0)}</button>
+  const tuile = (m, retirer) => `<div class="cadre"${m.niveau ? ` data-niveau="${m.niveau}"` : ''}><button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${iconeMorceau(m)}</b><span>${esc(m.titre)}</span>
+      ${m.auteur ? `<small>${esc(m.auteur)}</small>` : ''}${m.niveau ? `<i class="niveau" role="img" aria-label="${NIVEAUX[m.niveau - 1]}">${'<u></u>'.repeat(m.niveau)}</i>` : ''}${etoiles(profil.morceaux[m.id] ?? 0)}</button>
       ${retirer ? `<button class="oter" data-a="oublier" data-id="${esc(m.id)}">Retirer</button>` : ''}</div>`;
   const signal = ecran(`${entete('morceaux')}<main class="page">
     ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}
-    <section class="unite vert"><h2>Noël</h2><div class="tuiles">${REPERTOIRE.filter((m) => m.groupe === 'noel').map((m) => tuile(m)).join('')}</div></section>
-    <section class="unite ambre"><h2>Chansons et classiques</h2><div class="tuiles">${REPERTOIRE.filter((m) => !m.groupe).map((m) => tuile(m)).join('')}</div></section>
+    <div class="choix filtre" role="group" aria-label="Niveau">${['Tous', ...NIVEAUX].map((n, i) => `<button data-a="niveau" data-n="${i}" aria-pressed="${i === niveauChoisi}">${n}${i ? `<i class="niveau">${'<u></u>'.repeat(i)}</i>` : ''}</button>`).join('')}</div>
+    ${GROUPES.map((g) => `<section class="unite ${g.couleur}"><h2>${g.titre}</h2><div class="tuiles">${REPERTOIRE.filter((m) => m.groupe === g.cle).map((m) => tuile(m)).join('')}</div></section>`).join('')}
     <section class="unite bleu"><h2>Mes morceaux</h2><div class="tuiles">
       <label class="tuile ajouter"><b>${ICONES.plus}</b><span>Importer</span><small>MIDI ou MusicXML</small>
         <input type="file" accept=".mid,.midi,.musicxml,.xml,.mxl,audio/midi"></label>
       ${importes.map((m) => tuile(m, true)).join('')}</div></section>
   </main>`, {
     ...navigation,
+    niveau: (b) => {
+      niveauChoisi = Number(b.dataset.n);
+      racine.querySelectorAll('.filtre button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      filtrer();
+    },
     morceau: (b) => jouerMorceau(tous.find((m) => m.id === b.dataset.id)),
     oublier: async (b) => {
       if (b.dataset.sur) { await stock.oublierMorceau(b.dataset.id); ecranMorceaux(); } else { b.dataset.sur = '1'; b.textContent = 'Retirer pour de bon ?'; }
     },
   });
+  function filtrer() {
+    racine.querySelectorAll('.cadre[data-niveau]').forEach((c) => { c.hidden = niveauChoisi > 0 && Number(c.dataset.niveau) !== niveauChoisi; });
+  }
+  filtrer();
   surveillerEntete(signal, 'morceaux');
   racine.querySelector('input[type=file]').addEventListener('change', (e) => importer(e.target.files[0]), { signal });
 }

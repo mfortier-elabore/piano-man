@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { construireMesures, epeler, midiDepuisNom, nomNote, notesAccord } from '../src/musique.js';
 import { decouper, disposer } from '../src/disposition.js';
 import { ecrire } from '../src/partition-texte.js';
-import { LECONS, MORCEAUX } from '../src/lecons.js';
+import { GROUPES, LECONS, MORCEAUX, REPERTOIRE } from '../src/lecons.js';
 
 test('noms et hauteurs', () => {
   assert.equal(midiDepuisNom('C4'), 60);
@@ -72,4 +72,20 @@ test('la version affichée est celle du mode hors ligne, qui contient tous les f
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   assert.ok(sw.includes(`'piano-man-${VERSION}'`));
   for (const f of fs.readdirSync(new URL('../src/', import.meta.url))) assert.ok(sw.includes(`'${f.replace('.js', '')}'`), f);
+});
+
+test('répertoire : chaque morceau a un style, un niveau et une partie à jouer', () => {
+  assert.ok(REPERTOIRE.length >= 60);
+  for (const m of REPERTOIRE) {
+    assert.ok(GROUPES.some((g) => g.cle === m.groupe) && [1, 2, 3].includes(m.niveau), m.id);
+    const main = m.notes.filter((n) => n.main !== 'A');
+    assert.ok(main.length > 10 && main.every((n) => n.midi >= 36 && n.midi <= 88), m.id);
+  }
+});
+
+test('accompagnement rythmé : basse au premier temps, accord ensuite', () => {
+  const m = ecrire({ id: 'x', titre: 'x', mesure: [3, 4], rythme: true, D: 'C4:3 | G4:3', accords: 'C:3 G7:3' });
+  const a = m.notes.filter((n) => n.main === 'A').map((n) => [n.debut, n.midi]);
+  assert.deepEqual(a.slice(0, 4), [[0, 36], [1, 48], [1, 52], [1, 55]]);
+  assert.deepEqual(a.filter(([t]) => t === 3), [[3, 43]]);
 });
