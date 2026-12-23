@@ -1,4 +1,13 @@
-// Son de la tablette : métronome, petits signaux, et piano de secours quand la sortie MIDI manque.
+// Son de l'appareil : métronome, petits signaux, et piano pour les claviers qui n'ont pas de son.
+
+const MAX_VOIX = 48;
+const RESERVE = 4;
+/** Fidèle à volume normal, puis arrondi : plusieurs notes fortes ne grésillent pas. Sans délai, contrairement à un compresseur. */
+const COURBE = Float32Array.from({ length: 4097 }, (_, i) => {
+  const x = ((i - 2048) / 2048) * RESERVE;
+  const a = Math.abs(x);
+  return Math.sign(x) * (a < 0.6 ? a : 0.6 + 0.38 * Math.tanh((a - 0.6) / 0.38));
+});
 
 const partie = (cle) => String(cle).split(':')[0];
 
@@ -12,13 +21,29 @@ export class Son {
   reveiller() {
     if (!this.ctx) {
       this.ctx = new AudioContext({ latencyHint: 'interactive' });
-      const compresseur = this.ctx.createDynamicsCompressor();
       this.sortie = this.ctx.createGain();
-      this.sortie.gain.value = 0.5;
-      this.sortie.connect(compresseur).connect(this.ctx.destination);
+      this.sortie.gain.value = 0.5 / RESERVE;
+      const plafond = this.ctx.createWaveShaper();
+      plafond.curve = COURBE;
+      this.sortie.connect(plafond).connect(this.ctx.destination);
+      this.ondes = new Map();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
   }
+
+  /** Timbre selon la hauteur : beaucoup d'harmoniques dans le grave, peu dans l'aigu. */
+  onde(midi) {
+    const zone = Math.min(8, Math.max(1, Math.floor(midi / 12)));
+    if (!this.ondes.has(zone)) {
+      const n = Math.max(3, 26 - zone * 3);
+      const sin = Float32Array.from({ length: n + 1 }, (_, k) => (k ? k ** -(1 + zone * 0.16) * (k % 7 ? 1 : 0.3) : 0));
+      this.ondes.set(zone, this.ctx.createPeriodicWave(new Float32Array(n + 1), sin));
+    }
+    return this.ondes.get(zone);
+  }
+
+  /** Temps entre l'ordre de jouer et le son, en ms, ou null si le navigateur ne le dit pas. */
+  get delai() { return this.ctx ? Math.round(1000 * ((this.ctx.baseLatency || 0) + (this.ctx.outputLatency || 0))) || null : null; }
 
   /** quand : heure (performance.now) si la note est prévue ; cle : distingue deux parties qui jouent la même touche. */
   jouer(on, midi, velocite = 64, quand = 0, cle = midi) {
@@ -27,33 +52,51 @@ export class Son {
     if (retenue && !on) { retenue.add(cle); return; }
     retenue?.delete(cle);
     const t = this.ctx.currentTime + Math.max(0, quand - performance.now()) / 1000;
-    const ancienne = this.voix.get(cle);
-    if (ancienne) {
-      ancienne.gain.gain.cancelScheduledValues(t);
-      ancienne.gain.gain.setTargetAtTime(0, t, 0.06);
-      ancienne.osc.forEach((o) => o.stop(t + 0.5));
-      this.voix.delete(cle);
-    }
+    this.eteindre(cle, t);
     if (!on) return;
+    if (this.voix.size >= MAX_VOIX) { // pédale tenue longtemps : la plus vieille note laisse sa place
+      const vieille = this.voix.keys().next().value;
+      this.retenues.get(partie(vieille))?.delete(vieille);
+      this.eteindre(vieille, t);
+    }
     const f = 440 * 2 ** ((midi - 69) / 12);
+    const vigueur = Math.max(1, Math.min(127, velocite)) / 127;
+    const force = vigueur ** 1.4 * 0.7;
+    const tenue = 2.6 * 2 ** ((60 - midi) / 24); // le grave résonne plus longtemps
     const gain = this.ctx.createGain();
-    const force = (velocite / 127) ** 1.4 * 0.5;
     gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(force, t + 0.005);
-    gain.gain.setTargetAtTime(force * 0.25, t + 0.005, 0.25);
-    gain.gain.setTargetAtTime(0, t + 0.6, 1.4);
-    gain.connect(this.sortie);
-    const osc = [[1, 1], [2, 0.35], [3, 0.12], [4, 0.06]].map(([k, a]) => {
+    gain.gain.linearRampToValueAtTime(force, t + 0.003);
+    gain.gain.setTargetAtTime(force * 0.45, t + 0.003, 0.12);
+    gain.gain.setTargetAtTime(0, t + 0.3, tenue / 2);
+    // Plus la touche est frappée fort, plus le son est brillant ; il s'adoucit ensuite.
+    const filtre = this.ctx.createBiquadFilter();
+    filtre.type = 'lowpass';
+    filtre.frequency.setValueAtTime(Math.min(16000, f * (2 + 9 * vigueur) + 500), t);
+    filtre.frequency.setTargetAtTime(Math.min(12000, f * 2 + 300), t, 0.5);
+    filtre.connect(gain).connect(this.sortie);
+    const osc = [-0.8, 0.8].map((cents) => {
       const o = this.ctx.createOscillator();
       const g = this.ctx.createGain();
-      o.frequency.value = f * k * (1 + 0.0003 * k * k);
-      g.gain.value = a;
-      o.connect(g).connect(gain);
+      o.setPeriodicWave(this.onde(midi));
+      o.frequency.value = f;
+      o.detune.value = cents;
+      g.gain.value = 0.5;
+      o.connect(g).connect(filtre);
       o.start(t);
-      o.stop(t + 8);
+      o.stop(t + 1 + tenue * 3);
       return o;
     });
+    osc[0].onended = () => { gain.disconnect(); if (this.voix.get(cle)?.osc === osc) this.voix.delete(cle); };
     this.voix.set(cle, { gain, osc });
+  }
+
+  eteindre(cle, t) {
+    const v = this.voix.get(cle);
+    if (!v) return;
+    this.voix.delete(cle);
+    v.gain.gain.cancelScheduledValues(t);
+    v.gain.gain.setTargetAtTime(0, t, 0.06);
+    v.osc.forEach((o) => o.stop(t + 0.5));
   }
 
   /** Pédale d'une partie, dont les clés s'écrivent « partie:touche ». */

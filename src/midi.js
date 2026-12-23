@@ -1,6 +1,28 @@
 // Accès au piano par Web MIDI, dans les deux sens.
 
 const FANTOMES = /through|thru|announce/i;
+const SYNTHESE_LOGICIELLE = /wavetable/i; // sortie de Windows : trop lente, le son de l'application est meilleur
+const CONTROLEURS = /keystation|oxygen|axiom|launchkey|mpk|minilab|keylab|keystep|nanokey|microkey|impulse|m-audio/i;
+const PETIT_MAX = 49;
+
+/** Ce qu'on sait d'un clavier d'après son nom. touches : null pour un piano complet. */
+export function decrireClavier(nom = '') {
+  const muet = CONTROLEURS.test(nom);
+  const n = Number(/(?:^|\D)(25|32|37|49)(?!\d)/.exec(nom)?.[1] ?? (/mpk mini/i.test(nom) ? 25 : 0));
+  return { muet, touches: muet && n && n <= PETIT_MAX ? n : null };
+}
+
+/** Touche de gauche à viser pour couvrir le plus de notes possible, sans changer le nom des touches (octaves entières). */
+export function placerFenetre(notes, touches, gauche = 48) {
+  if (!notes.length) return null;
+  const dedans = (bas) => notes.filter((m) => m >= bas && m < bas + touches).length;
+  const bases = [];
+  for (let b = 24 + (gauche % 12); b + touches <= 109; b += 12) bases.push(b);
+  const mieux = Math.max(...bases.map(dedans));
+  const milieu = (Math.min(...notes) + Math.max(...notes) - touches) / 2;
+  const bas = bases.filter((b) => dedans(b) === mieux).reduce((a, b) => (Math.abs(b - milieu) < Math.abs(a - milieu) ? b : a));
+  return { bas, haut: bas + touches - 1, complet: mieux === notes.length };
+}
 
 /** Sons du Casio PX-160 : [nom, programme, banque]. Source : liste des sons du guide de l'utilisateur. */
 export const INSTRUMENTS = [
@@ -21,12 +43,18 @@ export class PianoMidi extends EventTarget {
     this.instruments = []; // instrument de chaque voie, 0 par défaut
     this.pretes = new Set(); // voies déjà préparées sur la sortie courante
     this.derniereNote = new Map();
+    this.sons = {}; // choix de l'utilisateur, par nom de clavier : true si l'application joue ses touches
+    this.gauches = {}; // petit clavier : numéro envoyé par la touche tout à gauche, selon le nom
+    this.vise = null; // numéro que cette touche doit prendre pour l'air en cours
+    this.traduites = new Map(); // touche enfoncée → numéro donné, pour relâcher la même
+    this.occupes = new Set();
   }
 
   get disponible() { return typeof navigator.requestMIDIAccess === 'function'; }
 
   async ouvrir() {
-    if (this.acces) return true;
+    if (this.branche) return true;
+    if (this.acces) this.acces.onstatechange = null; // rien trouvé la dernière fois : on refait la recherche
     if (!this.disponible) { this.erreur = 'indisponible'; this.prevenir(); return false; }
     try {
       this.acces = await navigator.requestMIDIAccess({ sysex: false });
@@ -46,8 +74,14 @@ export class PianoMidi extends EventTarget {
     const presents = (ports) => [...ports.values()].filter((p) => p.state === 'connected' && !FANTOMES.test(p.name ?? ''));
     this.entrees = presents(this.acces.inputs);
     const sorties = presents(this.acces.outputs);
-    for (const e of this.entrees) e.onmidimessage = (m) => this.recevoir(m);
-    const sortie = sorties.find((s) => s.name === this.entrees[0]?.name) ?? sorties[0] ?? null;
+    for (const e of this.entrees) {
+      e.onmidimessage = (m) => { this.occupes.delete(e.id); this.recevoir(m, e); };
+      // Sous Windows, un autre logiciel de musique peut garder le clavier pour lui.
+      if (e.connection !== 'open') e.open?.().then(() => this.occupes.delete(e.id), () => { this.occupes.add(e.id); this.prevenir(); });
+    }
+    // Un clavier sans son peut quand même annoncer une sortie : y jouer ne ferait rien entendre.
+    const sonores = sorties.filter((s) => !SYNTHESE_LOGICIELLE.test(s.name ?? '') && !decrireClavier(s.name ?? '').muet && !this.sons[s.name ?? '']);
+    const sortie = sonores.find((s) => this.entrees.some((e) => e.name === s.name)) ?? sonores[0] ?? null;
     if (sortie?.id !== this.sortie?.id) {
       this.sortie = sortie;
       this.preparer();
@@ -55,7 +89,38 @@ export class PianoMidi extends EventTarget {
   }
 
   get branche() { return !!this.entrees?.length; }
-  get nom() { return this.entrees?.[0]?.name ?? ''; }
+  get nom() { return (this.entrees ?? []).map((e) => e.name || 'Clavier MIDI').join(', '); }
+  get occupe() { return this.branche && this.entrees.every((e) => this.occupes.has(e.id)); }
+
+  decrire(entree) {
+    const nom = entree?.name ?? '';
+    const d = decrireClavier(nom);
+    return { ...d, muet: this.sons[nom] ?? (d.muet || !this.sortie) };
+  }
+  /** Claviers branchés : { nom, son }, son vrai si l'application fait entendre leurs touches. */
+  get claviers() { return (this.entrees ?? []).map((e) => ({ nom: e.name ?? '', son: this.decrire(e).muet })); }
+  choisirSon(nom, oui) { this.sons[nom] = oui; if (this.acces) { this.brancher(); this.prevenir(); } }
+  /** Le petit clavier branché, s'il est seul : { nom, touches, gauche }, sinon null. */
+  get petit() {
+    const claviers = (this.entrees ?? []).map((e) => ({ nom: e.name ?? '', touches: this.decrire(e).touches }));
+    if (!claviers.length || claviers.some((c) => !c.touches)) return null;
+    return { ...claviers[0], gauche: this.gauches[claviers[0].nom] };
+  }
+  /** Place un petit clavier sur les notes à jouer. Rend la partie couverte, ou null si le clavier est complet. */
+  viser(notes) {
+    const { petit } = this;
+    const zone = petit && placerFenetre(notes, petit.touches, petit.gauche);
+    this.vise = zone?.bas ?? null;
+    return zone ?? null;
+  }
+  traduire(midi, nom, touches) {
+    let gauche = this.gauches[nom] ?? 48;
+    // Les boutons d'octave ont servi : la note sort de la place connue.
+    while (midi < gauche) gauche -= 12;
+    while (midi >= gauche + touches) gauche += 12;
+    if (this.gauches[nom] !== undefined) this.gauches[nom] = gauche;
+    return this.vise === null ? midi : midi - gauche + this.vise;
+  }
 
   prevenir() { this.dispatchEvent(new Event('etat')); }
 
@@ -84,27 +149,31 @@ export class PianoMidi extends EventTarget {
     this.preparerVoie(voie);
   }
 
-  recevoir({ data, timeStamp }) {
+  recevoir({ data, timeStamp }, entree = this.entrees?.[0]) {
     if (!data || data.length < 3) return;
     const genre = data[0] & 0xf0;
     const pedale = genre === 0xb0 && data[1] === 64;
     if (genre !== 0x90 && genre !== 0x80 && !pedale) return;
     // Certains pianos renvoient ce qu'ils reçoivent : on n'écoute pas les canaux où l'application joue.
-    if ((data[0] & 15) === this.canal - 1 || [...this.pretes].some((v) => this.canalDe(v) - 1 === (data[0] & 15))) return;
+    const { muet, touches } = this.decrire(entree);
+    if (!muet && ((data[0] & 15) === this.canal - 1 || [...this.pretes].some((v) => this.canalDe(v) - 1 === (data[0] & 15)))) return;
     if (pedale) {
-      this.dispatchEvent(new CustomEvent('pedale', { detail: { valeur: data[2], quand: timeStamp || performance.now() } }));
+      this.dispatchEvent(new CustomEvent('pedale', { detail: { muet, valeur: data[2], quand: timeStamp || performance.now() } }));
       return;
     }
-    const midi = data[1];
+    const brut = data[1];
     const on = genre === 0x90 && data[2] > 0;
     const quand = timeStamp || performance.now();
+    const cle = `${entree?.id}:${brut}`;
+    const midi = !on && this.traduites.has(cle) ? this.traduites.get(cle) : touches ? this.traduire(brut, entree?.name ?? '', touches) : brut;
+    if (on) this.traduites.set(cle, midi); else this.traduites.delete(cle);
     if (on) {
       // Deux sonorités superposées envoient la même touche sur deux canaux.
       const d = this.derniereNote.get(midi);
       if (d && d.canal !== (data[0] & 15) && quand - d.quand < 30) return;
       this.derniereNote.set(midi, { quand, canal: data[0] & 15 });
     }
-    this.dispatchEvent(new CustomEvent('note', { detail: { on, midi, velocite: data[2], quand } }));
+    this.dispatchEvent(new CustomEvent('note', { detail: { on, midi, brut, muet, velocite: data[2], quand } }));
   }
 
   message(voie, [statut, ...donnees], quand) {

@@ -26,6 +26,9 @@ svg { width: 32px; height: 32px; display: block; }
 .principal, .simple { display: inline-flex; align-items: center; justify-content: center; min-height: 64px; padding: 8px 32px; border-radius: 18px; font-weight: 700; font-size: 22px; text-decoration: none; color: inherit; cursor: pointer; }
 .principal { background: var(--rouge); color: #fff; box-shadow: 0 5px 0 #7d1820; }
 .simple { background: #fff; box-shadow: inset 0 0 0 2px #b9c9c0; }
+.aide { text-align: left; display: grid; gap: 8px; padding-left: 24px; }
+.fiche .reglages { margin-top: 0; text-align: left; }
+.jeu .avis { padding: 6px 20px; text-align: center; font-weight: 700; color: var(--ambre); }
 .alerte { color: var(--rouge); font-weight: 700; min-height: 1.4em; }
 .rond { width: 64px; height: 64px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--feutre-clair); color: var(--ivoire); }
 .rond:disabled { opacity: .4; }
@@ -150,7 +153,7 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 
 /* Réglages */
 .reglages { max-width: 860px; margin-top: 34px; display: grid; gap: 8px; }
-.reglages > label { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 72px; border-bottom: 2px solid #d5dfd5; }
+.reglages > label, .sons-claviers label { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 72px; border-bottom: 2px solid #d5dfd5; }
 .reglages input[type=checkbox] { width: 40px; height: 40px; flex: none; accent-color: var(--rouge); } .reglages input[type=range] { max-width: 320px; accent-color: var(--rouge); }
 .reglages > .simple, .danger { justify-self: start; margin-top: 12px; } .reglages .rang { justify-content: start; margin-top: 8px; }
 .version { margin-top: 34px; color: var(--texte-doux); }

@@ -23,12 +23,13 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 let echecs = 0;
 const file = [];
 const essai = (...a) => file.push(a);
-async function lancer(nom, action, { profil = {}, viewport = { width: 1280, height: 752 }, adresse = '' } = {}) {
+async function lancer(nom, action, { profil = {}, viewport = { width: 1280, height: 752 }, adresse = '', clavier = null } = {}) {
   const contexte = await nav.newContext({ viewport, locale: 'fr-CA', acceptDownloads: true });
   const page = await contexte.newPage();
   const erreurs = [];
   page.on('pageerror', (e) => erreurs.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') erreurs.push(m.text()); });
+  await page.addInitScript((c) => { window.clavierEssai = c; }, clavier);
   await page.addInitScript({ path: path.join(racine, 'tests/faux-midi.js') });
   if (profil) {
     await page.addInitScript((p) => {
@@ -132,6 +133,104 @@ essai('instrument : les accords en cordes, la partie des mains reste au piano, c
   assert.deepEqual((await programmes()).at(-1), [12, 0]);
   assert.equal((await etat(page)).reglages.instrument, 2);
 });
+
+/** Compte les sons de l'appareil : hauteur en numéro de touche, et niveau envoyé au haut-parleur. */
+const ecouter = (page) => page.evaluate(async () => {
+  const { Son } = await import('./src/son.js');
+  window.sons = [];
+  const jouer = Son.prototype.jouer;
+  Son.prototype.jouer = function espion(on, midi, velocite, quand, cle) { window.leSon = this; if (on) window.sons.push([midi, String(cle).split(':')[0], velocite]); return jouer.call(this, on, midi, velocite, quand, cle); };
+});
+const sons = (page) => page.evaluate(() => window.sons);
+const KEYSTATION = { nom: 'Keystation Mini 32', avecSortie: true };
+
+essai('clavier sans son : tout sort de l’appareil, réglage retenu', async (page) => {
+  await ecouter(page);
+  await ouvrir(page, 'clair');
+  await attendre(1500);
+  await enfoncer(page, 60);
+  await attendre(150);
+  const s = await sons(page);
+  assert.ok(s.some(([m, p, v]) => m === 60 && p === 'clavier' && v === 80), 'touche jouée');
+  assert.ok(s.some(([m, p]) => m === 48 && p === 'accompagnement'), 'accords');
+  assert.equal((await envoisNotes(page)).length, 0, 'rien vers la sortie muette');
+  // Pédale : la note reste, puis s'éteint.
+  await page.evaluate(() => fauxPiano.pedale(127));
+  await enfoncer(page, 64);
+  await attendre(200);
+  assert.ok(await page.evaluate(() => leSon.voix.has('clavier:64')));
+  await page.evaluate(() => fauxPiano.pedale(0));
+  assert.ok(!await page.evaluate(() => leSon.voix.has('clavier:64')));
+  await page.click('[data-a=retour]');
+  await page.click('[data-a=reglages]');
+  assert.ok(await page.isChecked('[data-son]'));
+  await page.uncheck('[data-son]');
+  await page.evaluate(() => { window.sons = []; });
+  await enfoncer(page, 60);
+  assert.equal((await sons(page)).length, 0);
+  assert.deepEqual((await etat(page)).reglages.sonClaviers, { 'Keystation Mini 32': false });
+}, { clavier: KEYSTATION });
+
+essai('clavier sans aucune sortie : le son de l’application s’active aussi', async (page) => {
+  await ecouter(page);
+  await enfoncer(page, 62);
+  assert.deepEqual((await sons(page)).map((s) => s[0]), [62]);
+}, { clavier: { nom: 'USB MIDI', avecSortie: false } });
+
+essai('Casio : pas de son en double, activable à la main', async (page) => {
+  await ecouter(page);
+  await enfoncer(page, 60);
+  assert.equal((await sons(page)).length, 0);
+  await page.click('[data-a=reglages]');
+  assert.ok(!await page.isChecked('[data-son]'));
+  await page.check('[data-son]');
+  await enfoncer(page, 60);
+  assert.equal((await sons(page)).length, 1);
+});
+
+essai('son de l’appareil : dix notes fortes ne saturent pas, et une note douce reste douce', async (page) => {
+  const mesures = await page.evaluate(async () => {
+    const { Son } = await import('./src/son.js');
+    const rendre = async (notes, velocite) => {
+      const ctx = new OfflineAudioContext(1, 44100, 44100);
+      const vrai = window.AudioContext;
+      window.AudioContext = function faux() { return ctx; };
+      const s = new Son();
+      Object.defineProperty(ctx, 'state', { value: 'running' });
+      s.reveiller();
+      window.AudioContext = vrai;
+      for (const m of notes) s.jouer(true, m, velocite);
+      const d = (await ctx.startRendering()).getChannelData(0);
+      let pic = 0; let debut = -1;
+      for (let i = 0; i < d.length; i++) { pic = Math.max(pic, Math.abs(d[i])); if (debut < 0 && Math.abs(d[i]) > 0.01) debut = (i / 44100) * 1000; }
+      return { pic, debut };
+    };
+    return { dix: await rendre([36, 40, 43, 48, 52, 60, 64, 67, 72, 76], 127), une: await rendre([60], 90), douce: await rendre([60], 30), forte: await rendre([60], 120) };
+  });
+  console.log('     ', JSON.stringify(mesures));
+  assert.ok(mesures.dix.pic < 1, 'aucun écrêtage');
+  assert.ok(mesures.une.debut < 5, 'la note part tout de suite');
+  assert.ok(mesures.forte.pic > mesures.douce.pic * 3, 'la force compte');
+  assert.ok(mesures.une.pic > 0.1);
+});
+
+essai('petit clavier : touche de gauche apprise, clavier placé sur l’air, une main à la fois', async (page) => {
+  await page.click('[data-a=piano]');
+  await page.waitForSelector('[data-placer]');
+  await enfoncer(page, 36);
+  await page.waitForSelector('text=C’est noté');
+  await page.click('text=Continuer');
+  await ouvrir(page, 'clair');
+  await attendre(1200);
+  await page.evaluate(() => { window.recues = []; });
+  await enfoncer(page, 36); // la touche de gauche devient un do de l'air
+  await attendre(120);
+  await page.click('[data-a=retour]');
+  await ouvrir(page, 'canon');
+  assert.match(await page.textContent('.avis'), /une main à la fois/);
+  assert.equal(await page.getAttribute('[data-mains=D]', 'aria-pressed'), 'true');
+  await page.screenshot({ path: '/tmp/petit.png' });
+}, { clavier: KEYSTATION });
 
 essai('écho du piano et sonorités superposées : ignorés', async (page) => {
   await ouvrir(page, 'clair');

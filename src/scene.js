@@ -10,13 +10,15 @@ export const COULEURS = {
 const POLICE = "'Baloo 2', sans-serif";
 const estBlanche = (m) => !estNoire(m);
 
+function compterBlanches(bas, haut) { let k = 0; for (let m = bas; m <= haut; m++) k += estBlanche(m) ? 1 : 0; return k; }
+
 /** Étendue de clavier affichée : au moins « min » touches blanches, bornée au piano (21 à 108). */
 export function etendue(notes, min = 12) {
   let bas = Math.min(...notes.map((n) => n.midi));
   let haut = Math.max(...notes.map((n) => n.midi));
   while (estNoire(bas)) bas -= 1;
   while (estNoire(haut)) haut += 1;
-  const blanches = () => { let k = 0; for (let m = bas; m <= haut; m++) k += estBlanche(m) ? 1 : 0; return k; };
+  const blanches = () => compterBlanches(bas, haut);
   const descendre = () => { if (bas > 21) do bas -= 1; while (estNoire(bas)); };
   const monter = () => { if (haut < 108) do haut += 1; while (estNoire(haut)); };
   descendre(); monter();
@@ -25,10 +27,11 @@ export function etendue(notes, min = 12) {
 }
 
 export class Scene {
-  constructor(canvas, morceau, { vue = 'chute', noms = 'solfege', mains = 'DG', grandes = false } = {}) {
+  constructor(canvas, morceau, { vue = 'chute', noms = 'solfege', mains = 'DG', grandes = false, zone = null } = {}) {
     Object.assign(this, { canvas, morceau, vue, noms, mains, grandes });
     this.c = canvas.getContext('2d');
-    this.zone = etendue(morceau.notes.filter((n) => n.main !== 'A'), grandes ? 9 : 14);
+    // Petit clavier : l'écran montre exactement ses touches.
+    this.zone = zone ? { ...zone, blanches: compterBlanches(zone.bas, zone.haut) } : etendue(morceau.notes.filter((n) => n.main !== 'A'), grandes ? 9 : 14);
     this.enfoncees = new Map(); // midi → 'juste' | 'fausse' | 'libre'
     this.eclats = [];
     this.fleche = null;

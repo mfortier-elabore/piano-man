@@ -1,5 +1,5 @@
 // Fonctionnement hors ligne. Changer VERSION à chaque publication.
-const VERSION = 'piano-man-10';
+const VERSION = 'piano-man-11';
 const FICHIERS = [
   './', 'index.html', 'styles.css', 'test-midi.html', 'manifest.webmanifest',
   'fonts/baloo2.woff2', 'fonts/bravura.woff2', 'icons/icone.svg', 'icons/icone-192.png', 'icons/icone-512.png',

@@ -27,6 +27,20 @@ const son = new Son();
 const { reglages } = stock.lire();
 piano.canal = reglages.canal;
 piano.instruments[VOIES.accompagnement] = reglages.instrument;
+piano.sons = { ...reglages.sonClaviers };
+piano.gauches = { ...reglages.gauches };
+// Un clavier sans son : l'appareil fait entendre ce que l'étudiant joue.
+piano.addEventListener('note', ({ detail: d }) => { if (d.muet) son.jouer(d.on, d.midi, d.velocite, 0, `clavier:${d.midi}`); });
+piano.addEventListener('pedale', ({ detail: d }) => { if (d.muet) son.pedaler(d.valeur, 'clavier'); });
+piano.addEventListener('etat', () => { if (!piano.branche) son.pedaler(0, 'clavier'); });
+const choixSon = () => piano.claviers.map((c) => `<label>Son du piano dans l’application${piano.claviers.length > 1 ? ` (${esc(c.nom)})` : ''} <input type="checkbox" data-son="${esc(c.nom)}" ${c.son ? 'checked' : ''}></label>`).join('');
+/** Le choix est retenu pour ce clavier, sur cet appareil. */
+function changerSon({ dataset, checked }) {
+  reglages.sonClaviers = { ...reglages.sonClaviers, [dataset.son]: checked };
+  stock.sauver();
+  if (!checked) son.pedaler(0, 'clavier');
+  piano.choisirSon(dataset.son, checked);
+}
 
 let profil = null;
 let fermeture = null; // nettoyage de l'écran courant
@@ -166,23 +180,45 @@ function entrer(p) {
 
 /* ---------- Brancher le piano ---------- */
 
-async function ecranPiano(suite) {
+const surIpad = /iPad|iPhone/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const AIDE_CLAVIER = `<ul class="aide"><li>Le clavier est allumé, et le câble enfoncé des deux côtés.</li>
+  <li>Le câble transmet les données : certains câbles de téléphone ne font que charger.</li>
+  <li>Le clavier est branché directement, ou sur un concentrateur USB qui a sa propre prise.</li>
+  <li>Aucun autre logiciel de musique n’est ouvert.</li></ul>`;
+
+/** revoir : l'écran est demandé, on le montre même si tout est déjà branché. */
+async function ecranPiano(suite, revoir = false) {
   // Autorisation déjà donnée : on n'arrête personne.
   try {
     const p = await navigator.permissions.query({ name: 'midi' });
-    if (p.state === 'granted' && await piano.ouvrir() && piano.branche) return suite();
+    if (p.state === 'granted' && await piano.ouvrir() && piano.branche && !piano.occupe && !revoir && !(piano.petit && piano.petit.gauche === undefined)) return suite();
   } catch { /* navigateur sans cette question : on passe par l'écran */ }
   const dessiner = () => {
     const { erreur, branche } = piano;
-    const aide = erreur === 'indisponible' ? 'Ce navigateur ne peut pas parler au piano. Ouvre cette page dans Chrome.'
+    const { petit, occupe } = piano;
+    const aPlacer = branche && !occupe && petit;
+    const aide = erreur === 'indisponible' && surIpad ? 'Sur iPad et iPhone, aucun navigateur ne peut parler au piano. Prends une tablette Android, un Chromebook ou un ordinateur.' : erreur === 'indisponible' ? 'Ce navigateur ne peut pas parler au piano. Ouvre cette page dans Chrome.'
       : erreur === 'refuse' ? 'L’accès au piano est bloqué. Touche l’icône à gauche de l’adresse, puis Autorisations, et permets les appareils MIDI. Recharge ensuite la page.'
-        : piano.acces && !branche ? 'Aucun piano trouvé. Vérifie qu’il est allumé et que le câble est bien enfoncé des deux côtés.'
+        : piano.acces && !branche ? 'Aucun clavier trouvé. Vérifie ceci, puis cherche encore :'
           : 'Relie le piano à la tablette avec le câble USB et allume-le. Chrome demandera la permission d’utiliser les appareils MIDI : accepte.';
     const signal = ecran(`<main class="page centre"><div class="fiche large">
-      <h1>${branche ? 'Le piano est branché' : 'Branche le piano'}</h1>${dessins.cable}
-      ${branche ? `<p>${esc(piano.nom)}</p>` : `<p>${aide}</p>`}
+      <h1>${occupe ? 'Le clavier est déjà pris' : branche ? 'Le piano est branché' : 'Branche le piano'}</h1>${dessins.cable}
+      ${branche ? `<p>${esc(piano.nom)}</p>` : `<p>${aide}</p>${piano.acces && !erreur ? AIDE_CLAVIER : ''}`}
+      ${occupe ? '<p>Un autre logiciel s’en sert. Ferme-le, puis débranche et rebranche le clavier.</p>' : ''}
+      ${aPlacer ? `<p data-placer>${petit.gauche === undefined ? '<b>Joue la touche tout à gauche</b> : l’application saura où sont tes doigts.' : 'Petit clavier prêt. Pour le replacer, joue la touche tout à gauche.'}</p>` : ''}
+      ${branche ? `<div class="reglages">${choixSon()}</div>` : ''}
       <div class="rang">${branche ? '<button class="principal" data-a="suite">Continuer</button>' : `<button class="simple" data-a="suite">Plus tard</button>${erreur === 'indisponible' ? '' : '<button class="principal" data-a="ouvrir">Chercher le piano</button>'}`}</div>
     </div></main>`, { suite: () => suite(), ouvrir: async () => { await piano.ouvrir(); if (!signal.aborted) dessiner(); } });
+    racine.querySelectorAll('[data-son]').forEach((c) => c.addEventListener('change', () => changerSon(c), { signal }));
+    if (aPlacer) {
+      piano.addEventListener('note', ({ detail: d }) => {
+        if (!d.on) return;
+        piano.gauches[petit.nom] = d.brut;
+        reglages.gauches = { ...piano.gauches };
+        stock.sauver();
+        racine.querySelector('[data-placer]').textContent = 'C’est noté : le clavier est prêt.';
+      }, { signal });
+    }
     piano.addEventListener('etat', () => { if (piano.acces) dessiner(); }, { signal, once: true });
   };
   return dessiner();
@@ -208,7 +244,7 @@ function entete(onglet) {
 }
 const navigation = {
   profils: () => ecranProfils(), accueil: () => ecranAccueil(), morceaux: () => ecranMorceaux(), improviser: () => ecranImproviser(),
-  reglages: () => ecranReglages(), piano: () => ecranPiano(ecranAccueil),
+  reglages: () => ecranReglages(), piano: () => ecranPiano(ecranAccueil, true),
 };
 
 function surveillerEntete(signal, onglet) {
@@ -273,12 +309,13 @@ function ecranImage(lecon, etape, guide, suite) {
   const dessin = etape.dessin === 'main' ? dessins.main(etape)
     : etape.dessin === 'portee' ? dessins.portee({ notes: etape.notes, noms })
       : situer(cadrage(etape.touches)) + dessins.clavier({ ...cadrage(etape.touches), noms, etats: new Map(etape.touches.map((m) => [m, 'cible'])) });
+  if (etape.touches) piano.viser([...etape.touches, 60]);
   const signal = ecran(cadre(lecon, etape, guide, dessin,
     `<button class="gros" data-a="suite" aria-label="Continuer">${ICONES.jouer}<small>${touchDo}</small></button>`),
   { retour: ecranAccueil, suite: () => suite() });
   // Le do du milieu fait avancer : les mains restent au piano.
   const depuis = performance.now();
-  piano.addEventListener('note', ({ detail: d }) => { if (d.on && d.midi === 60 && performance.now() - depuis > 700) suite(); }, { signal });
+  piano.addEventListener('note', ({ detail: d }) => { if (d.on && (d.midi === 60 || (piano.petit && d.midi % 12 === 0)) && performance.now() - depuis > 700) suite(); }, { signal });
 }
 
 const situer = ({ bas, haut }) => dessins.apercu(bas, haut);
@@ -294,6 +331,7 @@ function ecranTrouver(lecon, etape, guide, suite) {
   let fleche = null;
   let minuterie = 0;
   const vue = cadrage(etape.touches);
+  piano.viser(etape.touches);
   const image = () => {
     const etats = new Map();
     etape.touches.slice(0, k).forEach((m) => etats.set(m, 'faite'));
@@ -585,7 +623,11 @@ function ecranRoles(lu, titre) {
 
 /** Fait entendre l'accompagnement avec l'instrument et le volume choisis. */
 function entendre(touches) {
-  if (!piano.sortie || reglages.sonTablette) return;
+  if (!piano.sortie || reglages.sonTablette) {
+    const debut = performance.now();
+    for (const m of touches) { son.jouer(true, m, 64 * reglages.volume, debut, `essai:${m}`); son.jouer(false, m, 0, debut + 1400, `essai:${m}`); }
+    return;
+  }
   const t = performance.now();
   for (const m of touches) {
     piano.jouer(true, m, 64 * reglages.volume, VOIES.accompagnement, t);
@@ -604,6 +646,8 @@ function ecranReglages(message = '') {
     </section>
     <section class="reglages"><h2>Son</h2>
       <label>Instrument de l’accompagnement <select name="instrument">${INSTRUMENTS.map(([n], i) => `<option value="${i}" ${reglages.instrument === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <div class="sons-claviers">${choixSon() || '<p>Branche un clavier pour choisir si l’application joue son piano.</p>'}</div>
+      ${son.delai > 60 ? `<p>Le son sort environ ${son.delai} ms après la touche. Un haut-parleur Bluetooth ajoute du retard : préfère un fil.</p>` : ''}
       <label>Volume de l’accompagnement <input type="range" name="volume" min="0.2" max="1.4" step="0.1" value="${reglages.volume}"></label>
       <label>Métronome en mode Au tempo <input type="checkbox" name="metronome" ${reglages.metronome ? 'checked' : ''}></label>
       <label>Accompagnement par la tablette plutôt que le piano <input type="checkbox" name="sonTablette" ${reglages.sonTablette ? 'checked' : ''}></label>
@@ -633,9 +677,11 @@ function ecranReglages(message = '') {
       setTimeout(() => URL.revokeObjectURL(url), 10000);
     },
   });
+  piano.addEventListener('etat', () => { racine.querySelector('.sons-claviers').innerHTML = choixSon(); }, { signal });
   synchro.addEventListener('etat', () => { const p = racine.querySelector('[data-synchro]'); if (p) p.textContent = etatSynchro(); }, { signal });
   racine.addEventListener('change', async (e) => {
     const { name, value, checked, type, files } = e.target;
+    if (e.target.dataset.son !== undefined) { changerSon(e.target); return; }
     if (type === 'file') {
       if (!files[0]) return;
       try {

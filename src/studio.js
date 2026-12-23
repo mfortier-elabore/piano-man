@@ -33,6 +33,7 @@ export class Studio {
     this.segments = this.grille ? segments(this.grille) : [];
     this.seance.pistes.forEach((p, i) => { if (p) this.piano.choisirInstrument(VOIES.piste(i), p.instrument ?? 0); });
     this.monter();
+    this.piano.viser([BAS, HAUT - 12]);
     this.surveillerPiano();
     this.image = requestAnimationFrame(() => this.trame());
   }
@@ -308,6 +309,7 @@ export class Studio {
       this.montrerVoile(`${cable}<p>Branche le piano et allume-le.</p>`);
     } else if (this.debranche) {
       this.debranche = false;
+      this.piano.viser([BAS, HAUT - 12]);
       this.cacherVoile();
       this.inviter();
     }

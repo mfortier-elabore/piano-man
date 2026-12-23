@@ -17,6 +17,7 @@ export class LecteurMorceau {
   constructor(racine, options) {
     Object.assign(this, { mode: 'attente', vitesse: 1, vue: 'chute', guide: null }, options);
     this.racine = racine;
+    this.complet = this.morceau;
     const presentes = ['D', 'G'].filter((m) => this.morceau.notes.some((n) => n.main === m));
     this.presentes = presentes.join('');
     this.mains = options.mains ?? this.presentes;
@@ -51,6 +52,7 @@ export class LecteurMorceau {
         </div>
         <div class="mesures" hidden aria-label="Choisir les mesures à répéter"></div>
       </section>
+      <p class="avis" role="status" hidden></p>
       <div class="scene"><canvas></canvas><div class="decompte" hidden></div><div class="voile" hidden></div></div>
     </main>`;
     this.$ = (s) => this.racine.querySelector(s);
@@ -97,8 +99,30 @@ export class LecteurMorceau {
     if (this.ecouteurs.signal.aborted) this.verrou?.release();
   }
 
+  /** Sur un petit clavier : une main à la fois si les deux dépassent, et l'appareil joue les notes hors d'atteinte. */
+  adapter() {
+    const { complet } = this;
+    this.morceau = complet;
+    const viser = () => this.piano.viser(complet.notes.filter((n) => n.main !== 'A' && this.mains.includes(n.main)).map((n) => n.midi));
+    this.zone = this.essai ? null : viser();
+    let avis = '';
+    if (this.zone && !this.zone.complet && this.mains.length > 1) {
+      this.mains = 'D';
+      this.zone = viser();
+      avis = 'Les deux mains dépassent ton clavier. Joue une main à la fois, l’autre joue toute seule.';
+    }
+    if (this.zone && !this.zone.complet) {
+      const { bas, haut } = this.zone;
+      this.morceau = { ...complet, notes: complet.notes.map((n) => (this.mains.includes(n.main) && (n.midi < bas || n.midi > haut) ? { ...n, main: 'A' } : n)) };
+      avis = 'Quelques notes dépassent ton clavier : elles jouent toutes seules.';
+    }
+    this.$('.avis').textContent = avis;
+    this.$('.avis').hidden = !avis;
+  }
+
   nouveau() {
     this.moteur?.pause();
+    this.adapter();
     this.moteur = new Moteur(this.morceau, {
       mode: this.mode, mains: this.mains, vitesse: this.vitesse, boucle: this.boucle,
       // On entend la musique avec un léger retard : la marge est plus large après la note qu'avant.
@@ -110,7 +134,7 @@ export class LecteurMorceau {
       signaler: (e) => this.evenement(e),
     });
     this.scene = new Scene(this.canvas, this.morceau, {
-      vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit,
+      vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit, zone: this.zone,
     });
     this.fini = false;
     this.cacherVoile();
@@ -149,6 +173,8 @@ export class LecteurMorceau {
       this.montrerVoile(`${cable}<p>Branche le piano et allume-le.</p>`);
     } else if (this.debranche) {
       this.debranche = false;
+      // Le clavier rebranché n'est peut-être pas le même.
+      if (!!this.zone !== !!this.piano.petit) { this.nouveau(); return; }
       if (this.pret) this.montrerDepart();
       else this.montrerVoile(`<button class="gros" data-a="partir" aria-label="Continuer">${ICONES.jouer}</button>`, 'leger');
     }
@@ -170,7 +196,7 @@ export class LecteurMorceau {
     if (!on) { this.scene.relacher(midi); return; }
     const maintenant = performance.now();
     if (this.fini) {
-      if (midi === DO && maintenant - this.fini > 1500) this.suite();
+      if ((midi === DO || (this.zone && midi % 12 === 0)) && maintenant - this.fini > 1500) this.suite();
       else this.scene.enfoncer(midi, 'libre');
       return;
     }
@@ -280,7 +306,7 @@ export class LecteurMorceau {
   }
 
   changerVue() {
-    this.scene = new Scene(this.canvas, this.morceau, { vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit });
+    this.scene = new Scene(this.canvas, this.morceau, { vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit, zone: this.zone });
     this.afficherCommandes();
   }
 
