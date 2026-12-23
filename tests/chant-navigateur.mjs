@@ -19,6 +19,9 @@ const nav = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/
 
 /** Faux micro : une voix qu'on commande, et le son du piano si « fuite » n'est pas nul. */
 function fauxMicro(fuite) {
+  window.sons = 0;
+  const { createPeriodicWave } = BaseAudioContext.prototype;
+  BaseAudioContext.prototype.createPeriodicWave = function (...a) { window.sons += 1; return createPeriodicWave.apply(this, a); };
   let ctx; let sortie;
   const hz = (m) => 440 * 2 ** ((m - 69) / 12);
   const note = (midi, force, t, duree) => {
@@ -77,7 +80,7 @@ async function essai(page, genre, tonique) {
   if (tonique) {
     let t = 0;
     const notes = PHRASE.map(([d, temps]) => { const n = [tonique + d, t, temps * 0.75]; t += temps * 0.75; return n; });
-    await page.evaluate((n) => chanter(n, 3.2), notes);
+    await page.evaluate((n) => chanter(n, 5.45), notes);
   }
   await page.waitForSelector('#arreter', { state: 'hidden', timeout: 25000 });
 }
@@ -94,7 +97,7 @@ await Promise.all([
     await essai(page, 'deux', 62);
     assert.match(await page.textContent('#verdict'), /Bon signe/, await page.textContent('#resultats'));
     const accords = await page.evaluate(() => fauxPiano.envois.filter((e) => (e.d[0] & 0xf0) === 0x90).length);
-    assert.equal(accords, 3 + 2 * 24); // une note de départ par essai, huit accords de trois notes
+    assert.equal(accords, 2 + 2 * 24); // la note de départ des deux essais chantés, huit accords de trois notes
     if (process.env.APERCU) await page.screenshot({ path: `${process.env.APERCU}/chant.png`, fullPage: true });
   }, { fuite: 0.02 }),
   lancer('tout l’air un demi-ton trop haut avec le piano : reconnu et signalé', async (page) => {
@@ -113,8 +116,14 @@ await Promise.all([
   lancer('sans piano, sur petit écran : arrêter, fermer le micro et rouvrir', async (page) => {
     await ouvrir(page);
     assert.match(await page.textContent('#etat-micro'), /ne peut pas parler au piano/);
+    await page.click('#reference');
+    assert.ok(await page.evaluate(() => sons) >= 1, 'note de départ par l’appareil');
     await page.click('[data-essai=deux]');
-    await page.waitForTimeout(3600);
+    await page.waitForTimeout(500);
+    assert.match(await page.textContent('#consigne'), /note de départ, do/);
+    assert.ok(await page.evaluate(() => sons) >= 2, 'note de départ à chaque essai');
+    if (process.env.APERCU) await page.screenshot({ path: `${process.env.APERCU}/ecoute.png`, fullPage: true });
+    await page.waitForTimeout(5900);
     if (process.env.APERCU) await page.screenshot({ path: `${process.env.APERCU}/chant-petit.png`, fullPage: true });
     await page.click('#arreter');
     assert.equal(await page.locator('#resultats li').count(), 0);

@@ -7,7 +7,8 @@ import { DUREE, TEMPS, accompagnement, melodie } from './phrase.js';
 import { centile, ecart, entendue, estimer, noter, noterLibre } from './voix.js';
 
 const $ = (id) => document.getElementById(id);
-const LEVEE = 4 * TEMPS;
+const REFERENCE = 3 * TEMPS; // la note de départ, tenue
+const LEVEE = REFERENCE + 4 * TEMPS;
 const TRAINE = 500; // on écoute un peu après la fin, pour le retard du micro
 const ASSEZ = 8; // notes sur 11 pour dire que la voix est bien suivie
 const NOMS = { voix: 'Voix seule', piano: 'Piano seul', deux: 'Voix et piano' };
@@ -130,20 +131,56 @@ function note(on, midi, force = 0) {
   if (!piano.jouer(on, midi, force)) son.jouer(on, midi, force);
 }
 
+/**
+ * Note de départ : au piano s'il est là, et toujours par l'appareil.
+ * Une note grave de voix d'homme ne sort pas d'un petit haut-parleur : on y ajoute l'octave et des harmoniques.
+ */
+function donnerNote() {
+  son.reveiller();
+  piano.jouer(true, tonique, 90);
+  setTimeout(() => piano.jouer(false, tonique), REFERENCE - 100);
+  const { ctx } = son;
+  const t = ctx.currentTime + 0.03;
+  const fin = t + REFERENCE / 1000 - 0.1;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(0.3, t + 0.03);
+  gain.gain.setValueAtTime(0.3, fin - 0.15);
+  gain.gain.linearRampToValueAtTime(0, fin);
+  gain.connect(ctx.destination);
+  for (const [midi, force] of tonique < 57 ? [[tonique, 0.6], [tonique + 12, 0.5]] : [[tonique, 1]]) {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(7), new Float32Array([0, 1, 0.6, 0.4, 0.25, 0.15, 0.1])));
+    o.frequency.value = 440 * 2 ** ((midi - 69) / 12);
+    g.gain.value = force;
+    o.connect(g).connect(gain);
+    o.start(t);
+    o.stop(fin);
+  }
+}
+
+function reecouter() {
+  donnerNote();
+  $('reference').disabled = true;
+  setTimeout(() => { $('reference').disabled = !!essai; }, REFERENCE);
+}
+
 function commencer(genre) {
   boutons(false);
-  $('hauteur').disabled = true;
+  $('reference').disabled = true;
   $('arreter').hidden = false;
   const zero = performance.now() + LEVEE + 200;
-  const evenements = [[-LEVEE, true, tonique, 80], [-LEVEE + 1.6 * TEMPS, false, tonique]];
+  const evenements = [];
   if (genre !== 'voix') {
     for (const a of accompagnement(tonique)) for (const m of a.notes) evenements.push([a.debut, true, m, 64], [a.debut + a.duree, false, m]);
   }
   evenements.sort((a, b) => a[0] - b[0]);
   trace = [];
   justes = null;
+  if (genre !== 'piano') donnerNote();
   essai = { genre, zero, notes: melodie(tonique), evenements, trames: [] };
-  $('consigne').textContent = genre === 'piano' ? 'Ne chante pas : on écoute ce que le micro entend du piano.' : 'Écoute la note, puis chante au passage de la ligne.';
+  $('consigne').textContent = genre === 'piano' ? 'Ne chante pas : on écoute ce que le micro entend du piano.' : `Écoute la note de départ, ${nomNote(tonique)}. Après 4, 3, 2, 1, chante au passage de la ligne.`;
 }
 
 function avancer(trame) {
@@ -163,6 +200,7 @@ function couper() {
   son.toutCouper();
   essai = null;
   $('arreter').hidden = true;
+  $('reference').disabled = false;
   if (flux) boutons(true);
 }
 
@@ -285,9 +323,11 @@ function dessiner(t = null) {
   c.stroke();
   if (t === null) return;
   if (t < 0) {
+    const attente = Math.ceil(-t / TEMPS);
+    const note = essai?.genre !== 'piano';
     c.fillStyle = '#fdf8ea';
-    c.font = "800 90px 'Baloo 2', sans-serif";
-    c.fillText(String(Math.min(4, Math.ceil(-t / TEMPS))), l / 2, 90);
+    c.font = `800 ${attente > 4 && petit ? 40 : attente > 4 ? 64 : 90}px 'Baloo 2', sans-serif`;
+    c.fillText(attente > 4 ? (note ? `♪ Écoute : ${nomNote(tonique)}` : 'Silence…') : String(attente), l / 2, 80);
   } else {
     c.fillStyle = '#fdf8ea';
     c.fillRect(x(Math.min(t, DUREE)) - 2, 10, 4, h - 50);
@@ -296,6 +336,7 @@ function dessiner(t = null) {
 
 $('micro').onclick = () => (flux ? fermerMicro() : ouvrirMicro());
 $('hauteur').onclick = trouverHauteur;
+$('reference').onclick = reecouter;
 $('arreter').onclick = arreter;
 $('copier').onclick = copier;
 for (const b of document.querySelectorAll('[data-essai]')) b.onclick = () => commencer(b.dataset.essai);
