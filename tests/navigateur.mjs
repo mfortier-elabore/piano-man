@@ -568,15 +568,35 @@ essai('quatre mains : sections, accords enrichis, notes à viser, en haut, en ba
   await page.click('[data-a=retour]');
 });
 
+essai('grille en boucle : le retour au début est annoncé, « Finir » annonce l’accord final', async (page) => {
+  await page.click('[data-a=improviser]');
+  await page.click('[data-e=noel]');
+  await page.click('[data-id=neige-gospel]');
+  await page.selectOption('[name=section]', '2');
+  await page.locator('[type=range]').fill('180');
+  await enfoncer(page, 65);
+  await page.waitForSelector('.suite.proche', { timeout: 20000 });
+  assert.match(await page.textContent('.suite'), /recommence/);
+  await page.waitForSelector('.suite:not(.proche)');
+  await page.click('[data-a=finir]');
+  assert.match(await page.textContent('.suite'), /Pour finir\s+F6\s*$/);
+});
+
 essai('quatre mains : « En entier » tourne les pages, section par section', async (page) => {
   await page.click('[data-a=improviser]');
   await page.click('[data-e=noel]');
   await page.click('[data-id=vent-swing]');
   const premiere = await page.textContent('[data-section]');
+  const annonce = await page.locator('.suite b').textContent();
+  assert.match(await page.textContent('.suite'), /Ensuite, /);
   await page.locator('[type=range]').fill('180');
   await enfoncer(page, 65);
+  await page.waitForSelector('.suite.proche', { timeout: 40000 });
+  await page.screenshot({ path: '/tmp/suite.png' });
   await page.waitForFunction((n) => document.querySelector('[data-section]').textContent !== n, premiere, { timeout: 40000 });
   assert.equal(await page.locator('.case .ici').count(), 1);
+  assert.equal(await page.locator('.case b').first().textContent(), annonce, 'le premier accord de la page suivante était annoncé');
+  assert.equal(await page.locator('.case .suivant').count(), 1);
 });
 
 essai('enregistrer : deux pistes en boucle, muet, instrument, gardées et rouvertes, effacées', async (page) => {
@@ -776,7 +796,7 @@ for (const [nom, viewport] of [['portrait', { width: 800, height: 1232 }], ['pet
       const c = await page.locator('.touches').boundingBox();
       await page.screenshot({ path: `/tmp/${id}-${viewport.width}.png` });
       assert.ok(c.y + c.height <= viewport.height + 1, 'clavier coupé');
-      const coupes = await page.evaluate(() => [...document.querySelectorAll('.case span')].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).map((e) => e.textContent));
+      const coupes = await page.evaluate(() => [...document.querySelectorAll('.case span')].filter((e) => e.scrollWidth > e.clientWidth + 1 || [...e.children].some((x) => { const [r, c] = [x.getBoundingClientRect(), e.getBoundingClientRect()]; return r.top < c.top - 1 || r.bottom > c.bottom + 1; })).map((e) => e.textContent));
       assert.deepEqual(coupes, [], `accords coupés : ${id}`);
       await page.click('[data-a=retour]');
     }

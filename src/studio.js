@@ -73,6 +73,7 @@ export class Studio {
       </section>
       <section class="grille ${grille ? '' : 'libre'}" aria-label="${grille ? 'Suite d’accords' : 'Position'}">${grille ? '<div class="cases"></div>' : '<p data-position></p>'}
         <div class="decompte" hidden></div><div class="voile" hidden></div></section>
+      ${grille ? '<p class="suite"></p>' : ''}
       <section class="pistes" aria-label="Pistes enregistrées"></section>
       <div class="touches"></div>
     </main>`;
@@ -136,6 +137,20 @@ export class Studio {
     const titre = this.$('[data-section]');
     if (titre) titre.textContent = nom;
     this.redessinerClavier();
+  }
+
+  /** Dernier passage de la dernière page : après, c'est l'accord final. */
+  get acheve() { return this.seance.finir !== null && this.seance.tour >= this.seance.finir; }
+
+  /** Sous la grille : ce qui vient après cette page, pour ne pas découvrir le premier accord en y arrivant. */
+  annoncer() {
+    const { grille } = this;
+    const pages = grille.pages ?? [{ de: 0, a: grille.cases.length }];
+    const derniere = this.page === pages.length - 1;
+    const suite = pages[derniere ? 0 : this.page + 1];
+    const [premier, ...autres] = derniere && this.acheve ? [grille.fin] : grille.cases.slice(suite.de, Math.min(suite.a, suite.de + 4)).flat().map((x) => x.symbole);
+    const nom = derniere && this.acheve ? 'Pour finir' : pages.length > 1 ? `Ensuite, ${suite.nom}` : 'Et on recommence';
+    this.$('.suite').innerHTML = `<span>${esc(nom)}</span> <b>${ecrireSymbole(premier)}</b> ${autres.map((x) => `<span>${ecrireSymbole(x)}</span>`).join(' ')}`;
   }
 
   /** Autre section, autres accords ou autre place : la grille à jouer change. */
@@ -274,7 +289,14 @@ export class Studio {
     const mesure = this.segments[Math.max(0, k)].mesure;
     if (this.grille.pages) this.montrerPage(k < 0 ? this.page ?? 0 : this.grille.pages.findIndex((p) => mesure < p.a)); else this.montrerPage(0);
     this.segment = k;
-    this.racine.querySelectorAll('.case span').forEach((e, i) => e.classList.toggle('ici', i + this.premier === k));
+    this.racine.querySelectorAll('.case span').forEach((e, i) => {
+      e.classList.toggle('ici', i + this.premier === k);
+      e.classList.toggle('suivant', k >= 0 && i + this.premier === k + 1);
+    });
+    this.annoncer();
+    // Dernière mesure de la page : l'annonce s'allume.
+    const fin = this.grille.pages?.[this.page].a ?? this.grille.cases.length;
+    this.$('.suite').classList.toggle('proche', k >= 0 && mesure === fin - 1);
     const accord = this.segments[k]?.accord;
     const cibles = accord?.intervalles.map((i) => (accord.racine + i) % 12) ?? [];
     const vises = this.source.sections ? (this.segments[k]?.cibles ?? []).map(pcDe) : [];
@@ -302,7 +324,7 @@ export class Studio {
       case 'retour': return this.surRetour();
       case 'jouer': return seance.enCours ? this.arreter() : this.partir();
       case 'lecon': return this.surLecon(this.contenu());
-      case 'finir': seance.terminerBientot(); return this.afficher();
+      case 'finir': seance.terminerBientot(); this.annoncer(); return this.afficher();
       case 'riche': return this.regler({ riche: !this.riche });
       case 'accompagnement': seance.basculerAccompagnement(); return this.afficher();
       case 'metronome': this.metronome = !this.metronome; return this.afficher();

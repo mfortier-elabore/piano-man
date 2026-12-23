@@ -154,10 +154,14 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .studio h1 small { margin-left: 14px; font-size: 0.72em; color: var(--ambre); }
 .touches .jouee rect { fill: var(--vert); }
 
+.case .suivant { box-shadow: inset 0 0 0 4px var(--ambre); }
+.suite { flex: none; display: flex; align-items: center; gap: 6px 20px; min-height: 48px; margin: 8px 16px 0; padding: 0 16px; border-radius: 14px; background: var(--encre); color: #c5d8d1; font-weight: 600; white-space: nowrap; overflow: hidden; }
+.suite b { padding: 0 14px; border-radius: 10px; box-shadow: inset 0 0 0 3px var(--ambre); color: var(--ivoire); font-size: 28px; line-height: 38px; } .suite.proche b { background: var(--ambre); color: var(--encre); }
 @media (max-height: 640px) {
+  .suite { min-height: 32px; margin-top: 4px; font-size: 16px; } .suite b { font-size: 22px; line-height: 28px; }
   .studio .depart small:not(.legende) { display: none; }
   .studio .outils { gap: 6px 12px; padding-block: 0 6px; } .studio .outils button, .studio .outils select { min-height: 56px; } .studio .outils .choix { padding-block: 0; }
-  .cases { gap: 4px 6px; } .case small { font-size: 16px; } .pistes { padding-block: 6px; } .piste-c, .piste-c button { min-height: 56px; } .touches { height: 112px; }
+  .cases { gap: 4px 6px; } .case span { line-height: 1; } .case b, .case span:not(:only-child) b { font-size: 22px; } .case small { font-size: 16px; } .pistes { padding-block: 6px; } .piste-c, .piste-c button { min-height: 56px; } .touches { height: 112px; }
 }
 
 /* Réglages */
