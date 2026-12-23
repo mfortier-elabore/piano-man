@@ -12,7 +12,7 @@ const HAUT = 84;
 
 /**
  * options : grille (ou null pour enregistrer sans accords), sauvegarde (séance déjà enregistrée ou null),
- *   profil, piano, son, reglages, essai, garder(seance), surRetour()
+ *   profil, piano, son, reglages, essai, garder(seance), surRetour(), surLecon(seance)
  */
 export class Studio {
   constructor(racine, options) {
@@ -46,6 +46,7 @@ export class Studio {
         <button class="rond" data-a="retour" aria-label="Retour">${ICONES.retour}</button>
         <h1>${esc(grille?.titre ?? 'Mon enregistrement')}</h1>
         ${grille ? `<button class="finir" data-a="finir" hidden>${ICONES.drapeau}<span>Finir</span></button>` : ''}
+        <button class="finir" data-a="lecon" hidden>${ICONES.piano}<span>En faire une leçon</span></button>
         <button class="rond" data-a="jouer"></button>
       </header>
       <section class="outils" aria-label="Accompagnement">
@@ -135,7 +136,8 @@ export class Studio {
     jouer.innerHTML = seance.enCours ? ICONES.stop : ICONES.jouer;
     jouer.setAttribute('aria-label', seance.enCours ? 'Arrêter' : 'Jouer');
     jouer.disabled = !this.grille && seance.vide && !seance.enCours;
-    const finir = this.$('.finir');
+    this.$('[data-a=lecon]').hidden = seance.vide || !!seance.prise || seance.enCours;
+    const finir = this.$('[data-a=finir]');
     if (finir) { finir.hidden = !seance.enCours || !!seance.prise; finir.setAttribute('aria-pressed', String(seance.finir !== null)); }
     this.$('.pistes').innerHTML = this.dessinPistes();
     if (!seance.enCours) this.placerCurseur(null);
@@ -193,6 +195,7 @@ export class Studio {
     switch (b.dataset.a) {
       case 'retour': return this.surRetour();
       case 'jouer': return seance.enCours ? this.arreter() : this.partir();
+      case 'lecon': return this.surLecon(this.contenu());
       case 'finir': seance.terminerBientot(); return this.afficher();
       case 'accompagnement': seance.basculerAccompagnement(); return this.afficher();
       case 'metronome': this.metronome = !this.metronome; return this.afficher();
@@ -252,10 +255,12 @@ export class Studio {
     this.afficher();
   }
 
-  enregistrerSeance() {
+  contenu() {
     const { style, bpm, temps, longueur, pistes } = this.seance;
-    this.garder({ id: this.id, profil: this.profil.id, grille: this.grille?.id ?? null, style, bpm, temps, longueur, pistes, date: Date.now() }, this.seance.vide);
+    return { id: this.id, profil: this.profil.id, grille: this.grille?.id ?? null, style, bpm, temps, longueur, pistes, date: Date.now() };
   }
+
+  enregistrerSeance() { this.garder(this.contenu(), this.seance.vide); }
 
   /* ---------- Musique ---------- */
 

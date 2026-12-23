@@ -42,7 +42,8 @@ svg { width: 32px; height: 32px; display: block; }
 .fiche.large { width: min(760px, 100%); justify-items: center; } .fiche.large > label { width: 100%; }
 .fiche label { display: flex; align-items: center; justify-content: space-between; gap: 20px; font-weight: 700; text-align: left; }
 .fiche input:not([type=file]), select { min-height: 64px; border: 2px solid #9fb5ab; border-radius: 14px; background: #fff; padding: 4px 16px; font-weight: 500; }
-.fiche input { flex: 1; min-width: 0; }
+.fiche input { flex: 1; min-width: 0; } .fiche input[type=checkbox] { flex: none; width: 40px; min-height: 40px; }
+.images { width: 100%; } .images button { height: 68px; font-size: 38px; } .fiche label[hidden] { display: none; }
 .piste small { display: block; color: var(--texte-doux); }
 .avatars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
 .avatars button { height: 84px; font-size: 48px; line-height: 1; border-radius: 20px; }

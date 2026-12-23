@@ -370,6 +370,53 @@ essai('enregistrer : deux pistes en boucle, muet, instrument, gardées et rouver
   assert.equal((await seances(page)).length, 0);
 });
 
+essai('leçon maison : un joueur enregistre un air, un autre l’apprend', async (page) => {
+  await page.evaluate(() => { const d = JSON.parse(localStorage['piano-man:v1']); d.profils.push({ ...d.profils[0], id: 'p2', nom: 'Zoé' }); localStorage['piano-man:v1'] = JSON.stringify(d); });
+  await page.reload();
+  const entrer = async (nom) => {
+    await page.click(`[data-a=choisir]:has-text("${nom}")`);
+    await page.waitForSelector('[data-a=ouvrir], .entete');
+    if (await page.$('[data-a=ouvrir]')) { await page.click('[data-a=ouvrir]'); await page.click('text=Continuer'); }
+    await page.click('nav [data-a=morceaux]');
+  };
+  await entrer('Test');
+  await page.click('[data-a=creer]');
+  assert.equal(await page.locator('[data-a=lecon]').isVisible(), false);
+  await page.locator('[type=range]').fill('120');
+  await page.click('[data-piste="0"]');
+  await page.waitForSelector('text=Enregistrement : mesure 1');
+  for (const m of [60, 62, 64]) { await enfoncer(page, m); await attendre(500); }
+  await page.click('[data-piste="0"]');
+  await page.click('[data-a=jouer]');
+  await page.click('[data-a=lecon]');
+  await page.fill('[name=titre]', '<b>Petit air</b>');
+  await page.click('[data-a=image][data-v="🚀"]');
+  await page.click('[data-a=ecouter]');
+  await page.waitForSelector('canvas');
+  await attendre(900);
+  await page.click('[data-a=retour]');
+  assert.equal(await page.inputValue('[name=titre]'), '<b>Petit air</b>', 'les choix restent après l’essai');
+  assert.equal(await page.getAttribute('[data-v="🚀"]', 'aria-pressed'), 'true');
+  await page.click('.fiche .principal');
+  await page.waitForSelector('.filtre');
+  await page.click('[data-a=profils]');
+  await entrer('Zoé');
+  const tuile = page.locator('[data-id^=maison-].tuile');
+  assert.match(await tuile.innerText(), /🚀[\s\S]*<b>Petit air<\/b>[\s\S]*Test/);
+  await tuile.click();
+  await page.waitForSelector('[aria-label="Étape 1 sur 3"]');
+  await page.waitForSelector('[aria-label="Étape 2 sur 3"]', { timeout: 9000 });
+  await attendre(300);
+  for (const m of [60, 62, 64]) { await enfoncer(page, m); await attendre(350); }
+  await page.click('.resultat [data-a=suite]', { timeout: 9000 });
+  await page.waitForSelector('[aria-label="Étape 3 sur 3"]');
+  for (const m of [60]) await enfoncer(page, m);
+  await page.click('.resultat [data-a=suite]', { timeout: 15000 });
+  await page.waitForSelector('text=Bravo, Zoé');
+  const d = await etat(page);
+  assert.ok(Object.keys(d.profils[1].morceaux).some((k) => k.startsWith('maison-')) && !Object.keys(d.profils[0].morceaux).length, 'étoiles au bon joueur');
+});
+
 essai('enregistrer : câble débranché pendant une prise, puis reprise', async (page) => {
   await page.click('[data-a=improviser]');
   await page.click('[data-e=jazz]');
@@ -450,6 +497,21 @@ for (const [nom, viewport] of [['portrait', { width: 800, height: 1232 }], ['pet
       assert.deepEqual(coupes, [], 'accords coupés');
       await page.click('[data-a=retour]');
     }
+    await page.click('[data-e=epique]');
+    await page.click('[data-id=dragon]');
+    await page.click('[data-piste="0"]');
+    await page.waitForSelector('.decompte');
+    await page.waitForSelector('.decompte', { state: 'hidden', timeout: 8000 });
+    for (const m of [64, 67, 52]) await enfoncer(page, m);
+    await page.waitForSelector('.pleine.p0', { timeout: 25000 });
+    await page.click('[data-a=jouer]');
+    await verifier('studio avec une piste');
+    await page.screenshot({ path: `/tmp/studio-${viewport.width}.png` });
+    await page.click('[data-a=lecon]');
+    await verifier('leçon maison');
+    await page.screenshot({ path: `/tmp/maison-${viewport.width}.png` });
+    await page.click('[data-a=annuler]');
+    await page.click('[data-a=retour]');
     await page.click('[data-a=reglages]');
     await verifier('réglages');
     await page.click('[data-a=accueil]');

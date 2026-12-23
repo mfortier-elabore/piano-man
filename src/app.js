@@ -8,6 +8,8 @@ import { Studio } from './studio.js';
 import { EMOTIONS, GRILLES } from './grilles.js';
 import { assembler, lireMidi, proposerRoles } from './fichier-midi.js';
 import { lireMusicXML, ouvrirMxl } from './musicxml.js';
+import { IMAGES, PAS, composerLecon, etapesMaison, proposer } from './lecon-maison.js';
+import { nomNote } from './musique.js';
 import * as stock from './stockage.js';
 import * as dessins from './dessins.js';
 import { VERSION } from './version.js';
@@ -280,7 +282,7 @@ function finLecon(i, etoilesGagnees) {
   const dessert = connus[Math.floor(Math.random() * connus.length)];
   const longue = Date.now() - debutSeance > 5 * 60000;
   const tuileSuite = p === null ? '' : `<button class="tuile grande" data-a="lecon"><b>${LECONS[p].icone}</b><span>${LECONS[p].titre}</span><small>Prochaine leçon</small></button>`;
-  const tuileDessert = dessert ? `<button class="tuile grande" data-a="dessert"><b>${iconeMorceau(dessert)}</b><span>${esc(dessert.titre)}</span><small>${longue ? 'Pour finir en beauté' : 'Pour le plaisir'}</small></button>` : '';
+  const tuileDessert = dessert ? `<button class="tuile grande" data-a="dessert"><b>${esc(iconeMorceau(dessert))}</b><span>${esc(dessert.titre)}</span><small>${longue ? 'Pour finir en beauté' : 'Pour le plaisir'}</small></button>` : '';
   son.bravo();
   ecran(`<main class="page centre bravo"><h1>Bravo, ${esc(profil.nom)} !</h1>${etoiles(gagnees)}
     <div class="tuiles">${longue ? tuileDessert + tuileSuite : tuileSuite + tuileDessert}</div>
@@ -304,13 +306,18 @@ function jouerMorceau(m) {
 let niveauChoisi = 0; // 0 : tous
 
 async function ecranMorceaux(message = '') {
-  const importes = await stock.morceauxImportes().catch(() => []);
-  const tous = [...REPERTOIRE, ...importes];
-  const tuile = (m, retirer) => `<div class="cadre"${m.niveau ? ` data-niveau="${m.niveau}"` : ''}><button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${iconeMorceau(m)}</b><span>${esc(m.titre)}</span>
+  const ajoutes = await stock.morceauxImportes().catch(() => []);
+  const maison = ajoutes.filter((m) => m.maison);
+  const importes = ajoutes.filter((m) => !m.maison);
+  const tous = [...REPERTOIRE, ...ajoutes];
+  const tuile = (m, retirer) => `<div class="cadre"${m.niveau ? ` data-niveau="${m.niveau}"` : ''}><button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span>
       ${m.auteur ? `<small>${esc(m.auteur)}</small>` : ''}${m.niveau ? `<i class="niveau" role="img" aria-label="${NIVEAUX[m.niveau - 1]}">${'<u></u>'.repeat(m.niveau)}</i>` : ''}${etoiles(profil.morceaux[m.id] ?? 0)}</button>
       ${retirer ? `<button class="oter" data-a="oublier" data-id="${esc(m.id)}">Retirer</button>` : ''}</div>`;
   const signal = ecran(`${entete('morceaux')}<main class="page">
     ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}
+    <section class="unite vert"><h2>Leçons maison</h2><div class="tuiles">
+      <button class="tuile" data-a="creer"><b>🎙️</b><span>Créer une leçon</span><small>Joue un air pour les autres</small></button>
+      ${maison.map((m) => tuile(m, true)).join('')}</div></section>
     <div class="choix filtre" role="group" aria-label="Niveau">${['Tous', ...NIVEAUX].map((n, i) => `<button data-a="niveau" data-n="${i}" aria-pressed="${i === niveauChoisi}">${n}${i ? `<i class="niveau">${'<u></u>'.repeat(i)}</i>` : ''}</button>`).join('')}</div>
     ${GROUPES.map((g) => `<section class="unite ${g.couleur}"><h2>${g.titre}</h2><div class="tuiles">${REPERTOIRE.filter((m) => m.groupe === g.cle).map((m) => tuile(m)).join('')}</div></section>`).join('')}
     <section class="unite bleu"><h2>Mes morceaux</h2><div class="tuiles">
@@ -324,7 +331,8 @@ async function ecranMorceaux(message = '') {
       racine.querySelectorAll('.filtre button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       filtrer();
     },
-    morceau: (b) => jouerMorceau(tous.find((m) => m.id === b.dataset.id)),
+    creer: () => ouvrirStudio(null, null, ecranMorceaux),
+    morceau: (b) => { const m = tous.find((x) => x.id === b.dataset.id); if (m.maison) lancerMaison(m); else jouerMorceau(m); },
     oublier: async (b) => {
       if (b.dataset.sur) { await stock.oublierMorceau(b.dataset.id); ecranMorceaux(); } else { b.dataset.sur = '1'; b.textContent = 'Retirer pour de bon ?'; }
     },
@@ -381,15 +389,103 @@ async function ecranImproviser() {
   surveillerEntete(signal, 'improviser');
 }
 
-function ouvrirStudio(grille, sauvegarde = null) {
+function ouvrirStudio(grille, sauvegarde = null, retour = ecranImproviser) {
   let studio = null;
   ecran('', {}, () => studio?.fermer());
   studio = new Studio(racine, {
     ...optionsJeu(), grille, sauvegarde,
     garder: (s, vide) => (vide ? stock.oublierSeance(s.id) : stock.garderSeance(s)).catch(() => {}),
     garderReglages: () => stock.sauver(),
-    surRetour: ecranImproviser,
+    surRetour: () => retour(),
+    surLecon: (s) => ecranLeconMaison(grille, s, retour),
   });
+}
+
+/* ---------- Leçons maison ---------- */
+
+const ROLES_PISTE = [['DG', 'Les deux mains'], ['D', 'Main droite'], ['G', 'Main gauche'], ['A', 'Joué par le piano'], ['X', 'Ne pas garder']];
+
+function ecranLeconMaison(grille, seance, retour, choix = null) {
+  const c = choix ?? { titre: `L’air de ${profil.nom}`, icone: IMAGES[0], accompagnement: true, ...proposer(seance.pistes) };
+  const options = (liste, valeur) => liste.map(([v, n]) => `<option value="${v}" ${String(v) === String(valeur) ? 'selected' : ''}>${n}</option>`).join('');
+  const touches = [53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71]
+    .map((m) => [m, `${nomNote(m, 0, profil.notes === 'lettres' ? 'lettres' : 'solfege')}${m < 60 ? ', à gauche du milieu' : m === 60 ? ' du milieu' : ', à droite du milieu'}`]);
+  const pleines = seance.pistes.map((p, i) => i).filter((i) => seance.pistes[i]);
+  const signal = ecran(`<main class="page centre"><form class="fiche large" novalidate>
+    <h1>Ma leçon</h1>
+    <label>Nom <input name="titre" maxlength="40" autocomplete="off" value="${esc(c.titre)}"></label>
+    <div class="avatars images" role="group" aria-label="Image">${IMAGES.map((i) => `<button type="button" data-a="image" data-v="${i}" aria-label="Image ${i}">${i}</button>`).join('')}</div>
+    ${pleines.map((i) => `<label class="piste"><span>${pleines.length > 1 ? `Piste ${i + 1}` : 'Qui joue'}</span><select name="r${i}">${options(ROLES_PISTE, c.roles[i])}</select></label>`).join('')}
+    <label data-partage>La main droite commence au <select name="partage">${options(touches, c.partage)}</select></label>
+    <label>Rythme <select name="pas">${options(PAS, c.pas)}</select></label>
+    ${grille ? `<label>Garder les accords <input type="checkbox" name="accompagnement" ${c.accompagnement ? 'checked' : ''}></label>` : ''}
+    <p class="alerte" role="alert"></p>
+    <div class="rang"><button type="button" class="simple" data-a="annuler">Retour</button>
+      <button type="button" class="simple" data-a="ecouter">Écouter et essayer</button><button class="principal">Garder</button></div>
+  </form></main>`, {
+    annuler: () => ouvrirStudio(grille, seance, retour),
+    image: (b) => { c.icone = b.dataset.v; marquer(); },
+    ecouter: () => {
+      const m = composer();
+      if (!m) return;
+      let lecteur = null;
+      const revenir = () => ecranLeconMaison(grille, seance, retour, c);
+      ecran('', {}, () => lecteur?.fermer());
+      lecteur = new LecteurMorceau(racine, { ...optionsJeu(), morceau: m, mode: 'ecoute', vue: profil.petit ? 'chute' : 'portee', surRetour: revenir });
+    },
+  });
+  const formulaire = racine.querySelector('form');
+  const marquer = () => {
+    racine.querySelectorAll('[data-a=image]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === c.icone)));
+    racine.querySelector('[data-partage]').hidden = !c.roles.includes('DG');
+  };
+  const lire = () => {
+    const f = new FormData(formulaire);
+    c.titre = f.get('titre').trim();
+    c.partage = Number(f.get('partage'));
+    c.pas = Number(f.get('pas'));
+    c.accompagnement = !!f.get('accompagnement');
+    for (const i of pleines) c.roles[i] = f.get(`r${i}`);
+    marquer();
+  };
+  const composer = () => {
+    lire();
+    try {
+      if (!c.titre) throw new Error('Donne un nom à ta leçon');
+      return composerLecon({ ...seance, grille }, { ...c, auteur: profil.nom });
+    } catch (erreur) { racine.querySelector('.alerte').textContent = `${erreur.message}.`; return null; }
+  };
+  marquer();
+  formulaire.addEventListener('change', lire, { signal });
+  formulaire.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const m = composer();
+    if (!m) return;
+    try {
+      await stock.garderMorceau({ ...m, id: `maison-${crypto.randomUUID()}` });
+      ecranMorceaux();
+    } catch { racine.querySelector('.alerte').textContent = 'La tablette refuse d’enregistrer la leçon.'; }
+  }, { signal });
+}
+
+function lancerMaison(m, n = 0) {
+  const etapes = etapesMaison(m);
+  let lecteur = null;
+  if (n === etapes.length) {
+    son.bravo();
+    return ecran(`<main class="page centre bravo"><h1>Bravo, ${esc(profil.nom)} !</h1>${etoiles(profil.morceaux[m.id] ?? 1)}
+      <p>Tu sais jouer « ${esc(m.titre)} ».</p>
+      <div class="rang"><button class="simple" data-a="encore">Rejouer</button><button class="principal" data-a="morceaux">Continuer</button></div></main>`,
+    { ...navigation, encore: () => jouerMorceau(m) });
+  }
+  ecran('', {}, () => lecteur?.fermer());
+  lecteur = new LecteurMorceau(racine, {
+    ...optionsJeu(), ...etapes[n], morceau: m, vue: profil.petit ? 'chute' : 'portee', guide: { index: n, total: etapes.length },
+    surFin: (bilan, mode) => { if (mode !== 'ecoute') stock.noter(profil, 'morceaux', m.id, Math.max(1, bilan.etoiles)); },
+    surSuite: () => lancerMaison(m, n + 1),
+    surRetour: ecranMorceaux,
+  });
+  return undefined;
 }
 
 async function importer(fichier) {

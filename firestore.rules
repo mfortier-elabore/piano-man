@@ -1,0 +1,21 @@
+rules_version = '2';
+// À coller dans Firebase > Firestore Database > Règles.
+// Remplacer CODE_FAMILIAL par le vrai code, sans tirets. Ne jamais publier le vrai code dans ce dépôt.
+service cloud.firestore {
+  match /databases/{base}/documents {
+    match /familles/{code}/elements/{id} {
+      function autorise() {
+        return request.auth != null && code == 'CODE_FAMILIAL';
+      }
+      function valide() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['contenu', 'efface', 'maj']) && d.keys().hasAll(['contenu', 'efface', 'maj'])
+          && d.contenu is string && d.contenu.size() < 900000
+          && d.efface is bool && d.maj == request.time;
+      }
+      allow read: if autorise();
+      allow create, update: if autorise() && valide() && id.matches('^(profil|morceau|seance)-[A-Za-z0-9_.-]{1,100}$');
+      allow delete: if false;
+    }
+  }
+}
