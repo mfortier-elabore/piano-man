@@ -72,6 +72,18 @@ export class Moteur {
     this.enAttente = false;
   }
 
+  /** Mesures où l'on peut aller : tout le morceau, ou le passage répété. */
+  get mesures() { return this.morceau.mesures.filter((m) => m.debut >= this.debutPassage - EPS && m.debut < this.finPassage - EPS); }
+  get mesure() {
+    const pos = Math.max(this.pos, this.origine);
+    return Math.max(0, this.mesures.findLastIndex((m) => m.debut <= pos + EPS));
+  }
+  /** Va au début d'une mesure, sans changer la pause ou la lecture en cours. */
+  allerA(i) {
+    const { mesures } = this;
+    this.placer(mesures[Math.max(0, Math.min(i, mesures.length - 1))].debut);
+  }
+
   demarrer(maintenant) { this.enCours = true; this.dernier = maintenant; }
   pause() { this.enCours = false; this.silence(); }
   arreter() { this.pause(); }
@@ -99,7 +111,7 @@ export class Moteur {
   attendues() {
     if (this.mode === 'ecoute') return [];
     if (this.mode === 'attente') return this.groupeCourant?.notes.filter((n) => n.etat === 'attendue') ?? [];
-    return this.eleve.filter((n) => n.etat === 'attendue' && n.debut - this.pos <= this.enTemps(this.fenetreMs) && this.pos - n.debut <= this.enTemps(this.apresMs));
+    return this.eleve.filter((n) => n.etat === 'attendue' && n.debut >= this.origine - EPS && n.debut - this.pos <= this.enTemps(this.fenetreMs) && this.pos - n.debut <= this.enTemps(this.apresMs));
   }
 
   avancer(maintenant) {
@@ -216,7 +228,7 @@ export class Moteur {
     let enRetard = false;
     for (const n of this.eleve) {
       if (n.debut > pos + avant) break;
-      if (n.midi !== midi || pos - n.debut > 2 * apres) continue;
+      if (n.midi !== midi || n.debut < this.origine - EPS || pos - n.debut > 2 * apres) continue;
       if (n.etat === 'manquee' || (n.etat === 'attendue' && pos - n.debut > apres)) enRetard = true;
       if (n.etat !== 'attendue' || pos - n.debut > apres) continue;
       // Note répétée : une frappe en retard compte pour la première, sauf si elle tombe juste sur la suivante.
@@ -244,13 +256,17 @@ export class Moteur {
     if (this.mode === 'ecoute') return { precision: 1, etoiles: 0, fausses: 0, manquees: 0 };
     const manquees = this.eleve.filter((n) => n.etat === 'manquee').length;
     let precision;
+    let saute = false;
     if (this.mode === 'attente') {
-      precision = this.groupes.length ? this.groupes.filter((g) => !g.faute).length / this.groupes.length : 1;
+      // Les notes sautées en avançant ne comptent pas comme réussies.
+      const faits = this.groupes.filter((g) => g.notes.every((n) => n.etat === 'jouee'));
+      saute = faits.length < this.groupes.length / 2;
+      precision = this.groupes.length ? faits.filter((g) => !g.faute).length / this.groupes.length : 1;
     } else {
       const total = Math.max(1, this.eleve.length);
       precision = Math.max(0, (this.eleve.filter((n) => n.etat === 'jouee').length - this.fausses * 0.5) / total);
     }
-    const etoiles = precision >= 0.9 ? 3 : precision >= 0.7 ? 2 : this.mode === 'attente' || precision >= 0.4 ? 1 : 0;
+    const etoiles = precision >= 0.9 ? 3 : precision >= 0.7 ? 2 : (this.mode === 'attente' && !saute) || precision >= 0.4 ? 1 : 0;
     return { precision, etoiles, fausses: this.fausses, manquees };
   }
 }

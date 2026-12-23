@@ -65,6 +65,7 @@ export class LecteurMorceau {
       this.moteur.vitesse = this.vitesse;
       this.afficherCommandes();
     }, { signal });
+    this.voile.addEventListener('input', (e) => { if (e.target.name === 'place') this.deplacer(Number(e.target.value)); }, { signal });
     this.piano.addEventListener('note', (e) => this.note(e.detail), { signal });
     this.piano.addEventListener('etat', () => this.surveillerPiano(), { signal });
     document.addEventListener('visibilitychange', () => {
@@ -161,8 +162,33 @@ export class LecteurMorceau {
   suspendre() {
     if (this.fini || this.pret || !this.moteur.enCours) return;
     this.moteur.pause();
-    this.montrerVoile(`<button class="gros" data-a="partir" aria-label="Continuer">${ICONES.jouer}</button>`, 'leger');
+    this.montrerPause();
     this.afficherCommandes();
+  }
+
+  /** En pause : reprendre, reculer, avancer ou choisir une mesure. Pas dans une leçon guidée, dont les étapes sont courtes. */
+  montrerPause() {
+    const { mesures } = this.moteur;
+    const place = this.guide || mesures.length < 2 ? '' : `<div class="place">
+      <button class="rond" data-a="reculer" aria-label="Reculer d’une mesure">${ICONES.reculer}</button>
+      <label><span data-place></span><input type="range" name="place" min="0" max="${mesures.length - 1}" step="1" aria-label="Choisir une mesure"></label>
+      <button class="rond" data-a="avancer" aria-label="Avancer d’une mesure">${ICONES.avancer}</button></div>`;
+    this.montrerVoile(`<button class="gros" data-a="partir" aria-label="Continuer">${ICONES.jouer}</button>${place}`, 'leger');
+    this.montrerPlace();
+  }
+
+  montrerPlace() {
+    const curseur = this.$('[name=place]');
+    if (!curseur) return;
+    const { mesures, mesure } = this.moteur;
+    curseur.value = mesure;
+    this.$('[data-place]').textContent = mesures[mesure].numero ? `Mesure ${mesures[mesure].numero}` : 'Début';
+  }
+
+  deplacer(i) {
+    if (this.moteur.enCours || this.fini) return;
+    this.moteur.allerA(i);
+    this.montrerPlace();
   }
 
   surveillerPiano() {
@@ -176,7 +202,7 @@ export class LecteurMorceau {
       // Le clavier rebranché n'est peut-être pas le même.
       if (!!this.zone !== !!this.piano.petit) { this.nouveau(); return; }
       if (this.pret) this.montrerDepart();
-      else this.montrerVoile(`<button class="gros" data-a="partir" aria-label="Continuer">${ICONES.jouer}</button>`, 'leger');
+      else this.montrerPause();
     }
     this.afficherCommandes();
   }
@@ -288,6 +314,8 @@ export class LecteurMorceau {
       case 'retour': return this.surRetour();
       case 'reprendre': return this.nouveau();
       case 'pause': return this.moteur.enCours ? this.suspendre() : !this.fini && !this.debranche ? this.partir() : undefined;
+      case 'reculer': return this.deplacer(this.moteur.mesure - 1);
+      case 'avancer': return this.deplacer(this.moteur.mesure + 1);
       case 'partir': return this.debranche ? undefined : this.partir();
       case 'ralentir':
         this.vitesse = Math.max(0.4, this.vitesse - 0.2);

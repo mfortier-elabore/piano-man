@@ -204,3 +204,57 @@ test('pédale : prise commencée en pleine boucle, et anciens enregistrements sa
   s.arreter();
   assert.equal(s.pistes[0].pedale, undefined);
 });
+
+test('pause : tout se tait, on repart au début de la mesure après un décompte', () => {
+  const { s, envois, signaux, aller, heure } = monter({ grille: grille('promenade'), style: 'marche', tempo: 120 });
+  s.demarrer(1000);
+  aller(3060 + 2000 * 2 + 900); // troisième mesure
+  s.suspendre();
+  const etat = new Map();
+  for (const e of [...envois].sort((a, b) => a.ms - b.ms)) etat.set(e.midi, e.on);
+  assert.ok([...etat.values()].every((on) => !on), 'aucune note ne reste, même envoyée d’avance');
+  assert.equal(s.repere, 8);
+  const n = envois.length;
+  aller(heure() + 3000);
+  assert.equal(envois.length, n, 'silence pendant la pause');
+  signaux.length = 0;
+  const t = heure();
+  s.demarrer(t);
+  aller(t + 2500);
+  assert.deepEqual(signaux.filter((e) => e.decompte).map((e) => e.reste), [4, 3, 2, 1]);
+  const premieres = envois.slice(n).filter((e) => e.on);
+  assert.ok(Math.abs(premieres[0].ms - (t + 2060)) < 1);
+  const attendues = accompagner(grille('promenade'), 'marche').filter((x) => x.debut === 8).map((x) => x.midi).sort();
+  assert.deepEqual(premieres.filter((e) => Math.abs(e.ms - premieres[0].ms) < 1).map((e) => e.midi).sort(), attendues);
+});
+
+test('déplacement : en jouant, la musique saute au battement suivant ; à l’arrêt, elle attend', () => {
+  const { s, envois, aller, heure } = monter({ grille: grille('promenade'), style: 'marche', tempo: 120 });
+  s.bouger(1, 1000); s.bouger(1, 1000); s.bouger(-1, 1000);
+  assert.equal(s.repere, 4);
+  s.bouger(-1, 1000); s.bouger(-1, 1000);
+  assert.equal(s.repere, 0, 'pas avant le début');
+  s.demarrer(1000);
+  aller(3060 + 1200);
+  const n = envois.length;
+  s.allerA(20, heure());
+  assert.equal(s.mesure, 20);
+  aller(heure() + 1000);
+  const premiere = envois.slice(n).find((e) => e.on);
+  assert.ok(Math.abs((premiere.ms - 3060) % 500) < 1 && premiere.ms - 4260 < 600, 'sur un battement, sans attendre');
+  s.bouger(1, heure()); s.bouger(1, heure());
+  assert.equal(s.mesure, 28, 'deux appuis rapides avancent de deux mesures');
+  s.bouger(1, heure());
+  assert.equal(s.mesure, 0, 'après la fin, la boucle recommence');
+});
+
+test('une prise peut commencer à l’endroit choisi et garde sa place dans la grille', () => {
+  const { s, aller } = monter({ grille: grille('promenade'), style: 'marche', tempo: 120 });
+  s.allerA(16, 1000);
+  s.enregistrer(0, 1000);
+  aller(3060);
+  s.note({ on: true, midi: 72, quand: 3060 + 500 });
+  s.note({ on: false, midi: 72, quand: 3060 + 900 });
+  aller(3060 + 16100);
+  assert.ok(Math.abs(s.pistes[0].notes[0].debut - 17) < 0.01);
+});
