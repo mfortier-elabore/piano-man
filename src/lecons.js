@@ -195,6 +195,7 @@ export const GROUPES = [
   { cle: 'noel', titre: 'Noël', couleur: 'vert' },
   { cle: 'comptines', titre: 'Comptines', couleur: 'ambre' },
   { cle: 'ici', titre: 'Folklore d’ici', couleur: 'bleu' },
+  { cle: 'ancienne', titre: 'Ancienne France', couleur: 'vert' },
   { cle: 'ailleurs', titre: 'Airs d’ailleurs', couleur: 'corail' },
   { cle: 'classiques', titre: 'Classiques', couleur: 'violet' },
 ];

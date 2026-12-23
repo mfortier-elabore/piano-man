@@ -47,7 +47,7 @@ Dans `src/repertoire.js`, avec `ecrire({ … })`, un `groupe` et un `niveau` de 
 
 ## Ajouter une chanson à chanter
 
-Dans `src/chansons.js`, placer les paroles sur un morceau du répertoire, une syllabe par note de la main droite. Un mauvais compte lève une erreur. Seulement des paroles du domaine public. La façon d'écrire les syllabes est expliquée dans `src/paroles.js`.
+Les airs de l'ancienne France viennent de « Chants et chansons populaires de la France » (Du Mersan, 1848). Dans `src/chansons.js`, placer les paroles sur un morceau du répertoire, une syllabe par note de la main droite. Un mauvais compte lève une erreur. Seulement des paroles du domaine public. La façon d'écrire les syllabes est expliquée dans `src/paroles.js`.
 
 ## Ajouter une suite d'accords
 

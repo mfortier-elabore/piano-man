@@ -141,7 +141,9 @@ function chanterChanson(chanson, voix, { faire = (l) => l, forceVoix = 0.2, forc
 }
 
 test('chansons : une syllabe par note, et des lignes qui se suivent', () => {
-  assert.ok(CHANSONS.length >= 48);
+  assert.ok(CHANSONS.length >= 52);
+  for (const c of CHANSONS.filter((x) => x.groupe === 'ancienne')) assert.ok(c.histoire, c.id);
+  assert.ok(CHANSONS.flatMap((c) => c.lignes.flat()).every((s) => !s.texte.includes('_')));
   assert.equal(new Set(CHANSONS.map((c) => c.id)).size, CHANSONS.length);
   for (const c of CHANSONS) {
     const notes = c.lignes.flat();

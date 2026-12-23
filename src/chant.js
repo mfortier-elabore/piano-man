@@ -207,6 +207,7 @@ export class LecteurChant {
       ${connue ? `<div class="rang"><button class="gros second" data-a="ecouter" aria-label="Écouter la chanson">${ICONES.haut}</button>
         <button class="gros" data-a="chanter" aria-label="Chanter">${ICONES.micro}</button></div>
         <p>Écoute la chanson, ou chante-la.</p>
+        ${this.chanson.histoire ? `<p class="discret-chant histoire">${esc(this.chanson.histoire)}</p>` : ''}
         <button class="principal" data-a="apprendre">Apprendre phrase par phrase</button>`
     : `<button class="gros" data-a="hauteur" aria-label="Trouver ma voix">${ICONES.micro}</button>
         <p>Trouvons d’abord ta voix.<br>Chante un long « la », sans forcer.</p>`}

@@ -409,7 +409,7 @@ async function ecranMorceaux(message = '') {
   const importes = ajoutes.filter((m) => !m.maison);
   const tous = [...REPERTOIRE, ...ajoutes];
   const tuile = (m, retirer) => `<div class="cadre"${m.niveau ? ` data-niveau="${m.niveau}"` : ''}><button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span>
-      ${m.auteur ? `<small>${esc(m.auteur)}</small>` : ''}${m.niveau ? `<i class="niveau" role="img" aria-label="${NIVEAUX[m.niveau - 1]}">${'<u></u>'.repeat(m.niveau)}</i>` : ''}${etoiles(profil.morceaux[m.id] ?? 0)}</button>
+      ${m.auteur || m.histoire ? `<small>${esc(m.auteur ?? m.histoire)}</small>` : ''}${m.niveau ? `<i class="niveau" role="img" aria-label="${NIVEAUX[m.niveau - 1]}">${'<u></u>'.repeat(m.niveau)}</i>` : ''}${etoiles(profil.morceaux[m.id] ?? 0)}</button>
       ${retirer ? `<button class="oter" data-a="oublier" data-id="${esc(m.id)}">Retirer</button>` : ''}</div>`;
   const signal = ecran(`${entete('morceaux')}<main class="page">
     ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}
@@ -451,7 +451,7 @@ const cleChant = (id) => `chant-${id}`;
 async function ecranChant() {
   const maison = (await stock.morceauxImportes().catch(() => [])).filter((m) => m.maison && m.notes.length);
   const tuile = (c) => `<button class="tuile" data-a="chanson" data-id="${esc(c.id)}"><b>${esc(c.icone)}</b><span>${esc(c.titre)}</span>
-    ${c.auteur || c.langue ? `<small>${esc(c.auteur ?? c.langue)}</small>` : ''}${etoiles(profil.morceaux[cleChant(c.id)] ?? 0)}</button>`;
+    ${c.auteur || c.langue || c.histoire ? `<small>${esc(c.auteur ?? c.langue ?? c.histoire)}</small>` : ''}${etoiles(profil.morceaux[cleChant(c.id)] ?? 0)}</button>`;
   const signal = ecran(`${entete('chant')}<main class="page">
     <section class="unite vert"><h2>Nos chansons</h2><div class="tuiles">
       <button class="tuile" data-a="inventer"><b>🎤</b><span>Inventer un air</span><small>En chantant</small></button>

@@ -65,9 +65,10 @@ function basseEtAccords(symbole, debut, duree, { num, den, levee }) {
  * A = mélodie jouée par le piano pendant que l'étudiant joue autre chose.
  * accordsMuets : les accords sont seulement écrits (utile quand la main gauche joue).
  * rythme : l'accompagnement alterne basse et accord au lieu de tenir l'accord.
+ * histoire : une phrase sur l'origine de l'air, montrée sous son titre.
  * posD et posG donnent la touche la plus basse de la position de la main.
  */
-export function ecrire({ id, titre, auteur, groupe, niveau, icone, tempo = 80, quintes = 0, mesure = [4, 4], levee = 0,
+export function ecrire({ id, titre, auteur, histoire, groupe, niveau, icone, tempo = 80, quintes = 0, mesure = [4, 4], levee = 0,
   D, G, A, accords, accordsMuets = false, rythme = false, posD, posG, basAccords = 48 }) {
   const [num, den] = mesure;
   const options = { num, den, levee, titre };
@@ -99,7 +100,7 @@ export function ecrire({ id, titre, auteur, groupe, niveau, icone, tempo = 80, q
   notes.sort((a, b) => a.debut - b.debut || a.midi - b.midi);
   const mesures = construireMesures(longueur, [{ temps: 0, num, den }], levee);
   return {
-    id, titre, auteur, groupe, niveau, icone, quintes, notes, mesures, symboles, exact: true,
+    id, titre, auteur, histoire, groupe, niveau, icone, quintes, notes, mesures, symboles, exact: true,
     tempos: [{ temps: 0, bpm: tempo }],
     longueur: finMesures(mesures),
   };

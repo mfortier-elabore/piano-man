@@ -203,6 +203,8 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
   .scene:has(.accueil-chant) + .paroles { display: none; } .accueil-chant .options-chant { gap: 0 28px; }
 }
 @media (max-height: 560px) {
-  .paroles { min-height: 96px; padding: 6px 16px 8px; } .ligne-chant { font-size: 26px; } .ligne-suivante { font-size: 18px; } .accueil-chant { gap: 8px; }
+  .paroles { min-height: 96px; padding: 6px 16px 8px; } .ligne-chant { font-size: 26px; } .ligne-suivante { font-size: 18px; }
+  .scene:has(.accueil-chant) + .paroles, .accueil-chant .histoire { display: none; } .accueil-chant { gap: 6px; line-height: 1.2; } .accueil-chant .gros { width: 64px; height: 64px; } .accueil-chant .gros svg { width: 36px; height: 36px; }
+  .accueil-chant .options-chant { font-size: 18px; gap: 0 20px; } .options-chant label { min-height: 44px; } .options-chant input { width: 28px; height: 28px; } .discret-chant { font-size: 15px; }
   .barre { padding: 6px 12px; } .gros { width: 88px; height: 88px; } .consigne { font-size: 24px; } .bravo .etoile, .resultat .etoile { width: 72px; height: 72px; }
 }

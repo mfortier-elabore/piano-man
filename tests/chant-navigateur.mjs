@@ -204,7 +204,8 @@ await Promise.all([
     await page.click('[data-a=inventer]');
     await page.click('[data-a=chanter]');
     const t = 60 / 90;
-    await page.evaluate(([n, a]) => chanter(n, a), [[57, 57, 57, 59, 59, 57].map((m, i) => [m, i * t, t]), 4 * t + 0.3]);
+    // 40 ms de silence entre deux « la » : sans lui, la baisse simulée tombe juste au seuil et l’essai dépend de la chance.
+    await page.evaluate(([n, a]) => chanter(n, a), [[57, 57, 57, 59, 59, 57].map((m, i) => [m, i * t, t - 0.04]), 4 * t + 0.3]);
     await page.waitForTimeout((4 + 6) * t * 1000 + 700);
     await page.click('[data-a=fini]');
     await page.waitForSelector('.piste-air button');
