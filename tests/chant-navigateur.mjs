@@ -151,6 +151,59 @@ await Promise.all([
     await apercu(page, 'app-phrase-bravo');
     assert.match(await page.textContent('.ligne-chant'), /^Prête.moi ta plume/);
   }, { profil: { voix: 62 }, fuite: 0.02 }),
+  lancer('application, plusieurs voix : une autre voix chantée par-dessus les notes de la première, puis par-dessus l’air gardé', async (page) => {
+    await page.click('[data-a=inventer]');
+    await page.click('[data-a=vitesse][data-v="5"]');
+    await page.click('[data-a=vitesse][data-v="5"]');
+    assert.equal(await page.textContent('.tempo output'), '100');
+    await apercu(page, 'voix-depart');
+    const t = 0.6;
+    const prendre = async (notes) => {
+      await page.click('[data-a=chanter]');
+      await page.evaluate(([n, a]) => chanter(n, a), [notes.map(([m, d, l]) => [m, d * t, l * t]), 4 * t + 0.3]);
+      await page.waitForTimeout((4 + 5) * t * 1000 + 600);
+      const envois = await page.evaluate(() => window.fauxPiano.envois.filter((e) => (e.d[0] & 0xf0) === 0x90 && e.d[2]).length);
+      await page.click('[data-a=fini]');
+      await page.waitForSelector('.piste-air button');
+      return envois;
+    };
+    assert.equal(await prendre([[60, 0, 1], [62, 1, 1], [64, 2, 1], [60, 3, 2]]), 0);
+    await page.click('[data-a=ajouter]');
+    assert.equal(await page.isDisabled('[data-a=chanter]'), true, 'des écouteurs sont nécessaires');
+    await page.click('[data-a=retour]');
+    await page.waitForSelector('.piste-air button');
+    await page.click('[data-a=ajouter]');
+    await page.click('[name=ecouteurs]');
+    await page.evaluate(() => { window.fauxPiano.envois.length = 0; });
+    assert.ok(await prendre([[52, 0, 1], [53, 1, 1], [55, 2, 1], [52, 3, 2]]) >= 4, 'la première voix sonne pendant la deuxième');
+    assert.equal(await page.locator('.piste-air button').count(), 4);
+    assert.equal(await page.locator('.piste-air > i').count(), 4);
+    assert.deepEqual(await page.locator('.piste-air button').allTextContents(), ['mi', 'fa', 'sol', 'mi']);
+    await apercu(page, 'voix-deux');
+    for (const [nom, width, height] of [['couche', 740, 360], ['debout', 360, 740]]) {
+      await page.setViewportSize({ width, height });
+      await apercu(page, `voix-deux-${nom}`);
+      assert.ok(await page.evaluate(() => document.querySelector('.rouleau').clientHeight) >= 100, 'les notes restent visibles');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    }
+    await page.setViewportSize({ width: 1280, height: 752 });
+    await page.click('[data-a=nommer]');
+    await page.click('.fiche .principal');
+    await page.waitForSelector('.tuile[data-id^=maison-]');
+    await page.click('[data-a=inventer]');
+    await page.selectOption('[name=fond]', { index: 1 });
+    await apercu(page, 'voix-fond');
+    await prendre([[55, 0, 1], [57, 1, 1], [59, 2, 1], [55, 3, 2]]);
+    assert.equal(await page.locator('.piste-air > i').count(), 8);
+    await page.click('[data-a=nommer]');
+    await page.fill('[name=titre]', 'Trois voix');
+    await page.click('.fiche .principal');
+    await page.waitForSelector('text=Trois voix');
+    const airs = await page.evaluate(async () => (await import('./src/stockage.js')).morceauxImportes());
+    assert.deepEqual(airs.map((m) => m.notes.length).sort(), [12, 8]);
+    assert.equal(airs.find((m) => m.titre === 'Trois voix').notes.filter((n) => n.main === 'D').length, 4);
+    assert.ok(airs.every((m) => m.tempos[0].bpm === 100));
+  }, { profil: { voix: 59 } }),
   lancer('application, pause et choix d’une phrase : rien ne sonne en pause, on repart à la phrase choisie', async (page) => {
     await page.click('[data-id=clair]');
     await page.click('[data-a=chanter]');
@@ -182,6 +235,8 @@ await Promise.all([
     assert.equal(await page.evaluate(() => window.pistes.some((p) => p.enabled)), true);
     const mots = c.lignes[derniere].map((n) => n.texte + (n.finMot ? ' ' : '')).join('').trim();
     assert.equal((await page.textContent('.ligne-chant')).trim(), mots);
+    await page.waitForTimeout(2500);
+    assert.equal((await page.textContent('.ligne-chant')).trim(), mots, 'la phrase choisie reste affichée pendant le décompte');
     await page.waitForSelector('.resultat', { timeout: 40000 });
     assert.match(await page.textContent('.resultat'), /Chante-la au complet/);
     assert.equal(await page.locator('.deplacer').isVisible(), false);
