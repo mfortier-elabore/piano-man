@@ -1,7 +1,7 @@
 // Profils et progression (localStorage), morceaux importés (IndexedDB). Tout reste sur l'appareil.
 
 const CLE = 'piano-man:v1';
-const REGLAGES = { canal: 11, volume: 0.8, sonTablette: false, metronome: true };
+const REGLAGES = { canal: 11, instrument: 0, volume: 0.8, sonTablette: false, metronome: true };
 
 let etat = null;
 

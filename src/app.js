@@ -1,13 +1,14 @@
 // Écrans et navigation.
 
 import { MORCEAUX, PARCOURS, LECONS, REPERTOIRE, iconeMorceau } from './lecons.js';
-import { PianoMidi } from './midi.js';
+import { INSTRUMENTS, PianoMidi, VOIES } from './midi.js';
 import { Son } from './son.js';
 import { LecteurMorceau, touchDo } from './lecteur.js';
 import { assembler, lireMidi, proposerRoles } from './fichier-midi.js';
 import { lireMusicXML, ouvrirMxl } from './musicxml.js';
 import * as stock from './stockage.js';
 import * as dessins from './dessins.js';
+import { VERSION } from './version.js';
 
 const { ICONES, etoiles } = dessins;
 const AVATARS = ['🦊', '🐸', '🐼', '🦄', '🐯', '🐙', '🦉', '🐢', '🦁', '🐧', '🐝', '🦖'];
@@ -20,6 +21,7 @@ const piano = new PianoMidi();
 const son = new Son();
 const { reglages } = stock.lire();
 piano.canal = reglages.canal;
+piano.instruments[VOIES.accompagnement] = reglages.instrument;
 
 let profil = null;
 let fermeture = null; // nettoyage de l'écran courant
@@ -362,6 +364,16 @@ function ecranRoles(lu, titre) {
 
 /* ---------- Réglages ---------- */
 
+/** Fait entendre l'accompagnement avec l'instrument et le volume choisis. */
+function entendre(touches) {
+  if (!piano.sortie || reglages.sonTablette) return;
+  const t = performance.now();
+  for (const m of touches) {
+    piano.jouer(true, m, 64 * reglages.volume, VOIES.accompagnement, t);
+    piano.jouer(false, m, 0, VOIES.accompagnement, t + 1400);
+  }
+}
+
 function ecranReglages(message = '') {
   const signal = ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="accueil" aria-label="Retour">${ICONES.retour}</button><h1>Réglages</h1></header>
     ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}
@@ -372,6 +384,7 @@ function ecranReglages(message = '') {
       <button class="danger" data-maintenir>Maintenir pour supprimer ce joueur</button>
     </section>
     <section class="reglages"><h2>Son</h2>
+      <label>Instrument de l’accompagnement <select name="instrument">${INSTRUMENTS.map(([n], i) => `<option value="${i}" ${reglages.instrument === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <label>Volume de l’accompagnement <input type="range" name="volume" min="0.2" max="1.4" step="0.1" value="${reglages.volume}"></label>
       <label>Métronome en mode Au tempo <input type="checkbox" name="metronome" ${reglages.metronome ? 'checked' : ''}></label>
       <label>Accompagnement par la tablette plutôt que le piano <input type="checkbox" name="sonTablette" ${reglages.sonTablette ? 'checked' : ''}></label>
@@ -382,7 +395,8 @@ function ecranReglages(message = '') {
       <p>La progression est gardée seulement sur cette tablette. Effacer les données de Chrome l’efface aussi.</p>
       <div class="rang"><button class="simple" data-a="exporter">Enregistrer une sauvegarde</button>
       <label class="simple">Restaurer une sauvegarde<input type="file" accept=".json,application/json"></label></div>
-    </section></main>`, {
+    </section>
+    <p class="version">Version ${VERSION}</p></main>`, {
     ...navigation,
     exporter: async () => {
       const url = URL.createObjectURL(new Blob([await stock.exporter()], { type: 'application/json' }));
@@ -405,7 +419,11 @@ function ecranReglages(message = '') {
     else if (name === 'petit' || name === 'toutOuvert') profil[name] = checked;
     else if (name === 'metronome' || name === 'sonTablette') reglages[name] = checked;
     else if (name === 'volume') reglages.volume = Number(value);
-    else if (name === 'canal') { reglages.canal = piano.canal = Number(value); piano.preparer(); }
+    else if (name === 'instrument') {
+      reglages.instrument = Number(value);
+      piano.choisirInstrument(VOIES.accompagnement, reglages.instrument);
+      entendre([60, 64, 67]);
+    } else if (name === 'canal') { reglages.canal = piano.canal = Number(value); piano.preparer(); }
     stock.sauver();
   }, { signal });
   const b = racine.querySelector('[data-maintenir]');
@@ -420,4 +438,9 @@ function ecranReglages(message = '') {
 }
 
 ecranProfils();
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || new URLSearchParams(location.search).has('horsligne'))) navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || new URLSearchParams(location.search).has('horsligne'))) {
+  // Une nouvelle version s'installe pendant qu'on regarde l'ancienne : on recharge si personne ne joue encore.
+  const miseAJour = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (miseAJour && !profil) location.reload(); });
+  navigator.serviceWorker.register('sw.js');
+}

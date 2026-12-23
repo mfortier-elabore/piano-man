@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { construireMesures, epeler, midiDepuisNom, nomNote, notesAccord } from '../src/musique.js';
@@ -64,4 +65,11 @@ test('le parcours est cohérent', () => {
     for (const e of l.etapes) if (e.type === 'jouer') assert.ok(MORCEAUX[e.morceau], `${l.id} ${e.morceau}`);
   }
   for (const m of Object.values(MORCEAUX)) for (const n of m.notes) assert.ok(n.midi >= 21 && n.midi <= 108);
+});
+
+test('la version affichée est celle du mode hors ligne, qui contient tous les fichiers', async () => {
+  const { VERSION } = await import('../src/version.js');
+  const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.ok(sw.includes(`'piano-man-${VERSION}'`));
+  for (const f of fs.readdirSync(new URL('../src/', import.meta.url))) assert.ok(sw.includes(`'${f.replace('.js', '')}'`), f);
 });

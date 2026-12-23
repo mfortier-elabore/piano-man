@@ -111,8 +111,26 @@ essai('accompagnement : attend l’étudiant, sort sur le canal 11, s’éteint 
   assert.deepEqual(n.map((d) => d[1]), [48, 52, 55]);
   assert.ok(n.every((d) => (d[0] & 15) === 10));
   await page.click('[data-a=retour]');
+  await page.waitForSelector('.entete');
   const eteintes = await page.evaluate(() => fauxPiano.envois.filter((e) => (e.d[0] & 0xf0) === 0x80).length);
   assert.equal(eteintes, 3);
+});
+
+essai('instrument : les accords en cordes, la partie des mains reste au piano, choix gardé', async (page) => {
+  await page.click('[data-a=reglages]');
+  assert.match(await page.textContent('.version'), /Version \d+/);
+  await page.selectOption('[name=instrument]', '2');
+  const programmes = () => page.evaluate(() => fauxPiano.envois.filter((e) => (e.d[0] & 0xf0) === 0xc0).map((e) => [(e.d[0] & 15) + 1, e.d[1]]));
+  assert.deepEqual((await programmes()).at(-1), [11, 49]);
+  await page.click('[data-a=accueil]');
+  await ouvrir(page, 'clair');
+  await page.click('[data-mode=ecoute]');
+  await attendre(1500);
+  const n = await page.evaluate(() => fauxPiano.envois.filter((e) => (e.d[0] & 0xf0) === 0x90).map((e) => [(e.d[0] & 15) + 1, e.d[1]]));
+  assert.ok(n.some(([c, m]) => c === 12 && m === 60), 'mélodie au piano');
+  assert.ok(n.some(([c, m]) => c === 11 && m === 48), 'accords en cordes');
+  assert.deepEqual((await programmes()).at(-1), [12, 0]);
+  assert.equal((await etat(page)).reglages.instrument, 2);
 });
 
 essai('écho du piano et sonorités superposées : ignorés', async (page) => {

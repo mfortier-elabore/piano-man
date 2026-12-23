@@ -3,6 +3,7 @@
 import { Moteur } from './moteur.js';
 import { Scene } from './scene.js';
 import { ICONES, cable, etoiles } from './dessins.js';
+import { VOIES } from './midi.js';
 
 const MODES = [['ecoute', 'oreille', 'Écouter'], ['attente', 'main', 'À mon rythme'], ['tempo', 'metronome', 'Au tempo']];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -101,7 +102,7 @@ export class LecteurMorceau {
     this.moteur = new Moteur(this.morceau, {
       mode: this.mode, mains: this.mains, vitesse: this.vitesse, boucle: this.boucle,
       fenetreMs: this.profil.petit ? 320 : 200,
-      envoyer: (on, midi, velocite) => this.accompagner(on, midi, velocite),
+      envoyer: (on, midi, velocite, n) => this.accompagner(on, midi, velocite, n),
       signaler: (e) => this.evenement(e),
     });
     this.scene = new Scene(this.canvas, this.morceau, {
@@ -153,11 +154,12 @@ export class LecteurMorceau {
   montrerVoile(html, classe = '') { this.voile.className = `voile ${classe}`; this.voile.innerHTML = html; this.voile.hidden = false; }
   cacherVoile() { this.voile.hidden = true; this.voile.innerHTML = ''; }
 
-  accompagner(on, midi, velocite) {
+  /** L'accompagnement prend l'instrument choisi ; la partie des mains reste au piano. */
+  accompagner(on, midi, velocite, n) {
     if (on && !this.accompagnement && this.mode !== 'ecoute') return;
     const force = velocite * this.reglages.volume;
     if (this.reglages.sonTablette || !this.piano.sortie) this.son.jouer(on, midi, force);
-    else this.piano.jouer(on, midi, force);
+    else this.piano.jouer(on, midi, force, n?.main === 'A' ? VOIES.accompagnement : VOIES.mains);
   }
 
   note({ on, midi, quand }) {

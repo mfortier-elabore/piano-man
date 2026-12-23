@@ -2,12 +2,24 @@
 
 const FANTOMES = /through|thru|announce/i;
 
+/** Sons du Casio PX-160 : [nom, programme, banque]. Source : liste des sons du guide de l'utilisateur. */
+export const INSTRUMENTS = [
+  ['Piano', 0, 0], ['Piano doux', 0, 3], ['Cordes', 49, 0], ['Cordes 2', 48, 0], ['Vibraphone', 11, 0], ['Clavecin', 6, 0],
+  ['Orgue d’église', 19, 0], ['Orgue jazz', 17, 0], ['Orgue électrique', 16, 0], ['Piano électrique', 4, 0], ['Piano électrique FM', 5, 0],
+];
+
+/** Chaque voie a son canal, donc son instrument et ses notes. */
+export const VOIES = { accompagnement: 0, mains: 1, piste: (i) => 2 + i };
+const CANAUX = [11, 12, 13, 14, 15, 16, 9, 8]; // le 10 sert souvent aux percussions, les 1 à 3 au clavier
+
 export class PianoMidi extends EventTarget {
   constructor() {
     super();
     this.acces = null;
     this.erreur = null;
     this.canal = 11; // canal de l'accompagnement (1 à 16)
+    this.instruments = []; // instrument de chaque voie, 0 par défaut
+    this.pretes = new Set(); // voies déjà préparées sur la sortie courante
     this.derniereNote = new Map();
   }
 
@@ -47,19 +59,35 @@ export class PianoMidi extends EventTarget {
 
   prevenir() { this.dispatchEvent(new Event('etat')); }
 
-  /** Volume plein et première sonorité (piano) sur le canal d'accompagnement. */
+  canalDe(voie) { return voie ? CANAUX.filter((c) => c !== this.canal)[voie - 1] : this.canal; }
+
+  /** À la connexion ou au changement de canal : chaque voie sera préparée de nouveau. */
   preparer() {
-    this.message(0xb0, 7, 100);
-    this.message(0xb0, 0, 0);
-    this.message(0xc0, 0);
+    this.pretes.clear();
+    this.preparerVoie(0);
+  }
+
+  /** Volume plein et choix de l'instrument. */
+  preparerVoie(voie) {
+    if (!this.sortie) return;
+    const [, programme, banque] = INSTRUMENTS[this.instruments[voie] ?? 0] ?? INSTRUMENTS[0];
+    this.pretes.add(voie);
+    this.message(voie, [0xb0, 7, 100]);
+    this.message(voie, [0xb0, 0, banque]);
+    this.message(voie, [0xc0, programme]);
+  }
+
+  choisirInstrument(voie, instrument) {
+    this.instruments[voie] = instrument;
+    this.preparerVoie(voie);
   }
 
   recevoir({ data, timeStamp }) {
     if (!data || data.length < 3) return;
     const genre = data[0] & 0xf0;
     if (genre !== 0x90 && genre !== 0x80) return;
-    // Certains pianos renvoient ce qu'ils reçoivent : on n'écoute pas le canal d'accompagnement.
-    if ((data[0] & 15) === this.canal - 1) return;
+    // Certains pianos renvoient ce qu'ils reçoivent : on n'écoute pas les canaux où l'application joue.
+    if ((data[0] & 15) === this.canal - 1 || [...this.pretes].some((v) => this.canalDe(v) - 1 === (data[0] & 15))) return;
     const midi = data[1];
     const on = genre === 0x90 && data[2] > 0;
     const quand = timeStamp || performance.now();
@@ -72,12 +100,16 @@ export class PianoMidi extends EventTarget {
     this.dispatchEvent(new CustomEvent('note', { detail: { on, midi, velocite: data[2], quand } }));
   }
 
-  message(statut, ...donnees) {
+  message(voie, [statut, ...donnees], quand) {
     if (!this.sortie) return false;
-    try { this.sortie.send([statut | (this.canal - 1), ...donnees]); return true; } catch { return false; }
+    try { this.sortie.send([statut | (this.canalDe(voie) - 1), ...donnees], quand); return true; } catch { return false; }
   }
-  jouer(on, midi, velocite = 64) {
-    return this.message(on ? 0x90 : 0x80, midi, on ? Math.max(1, Math.min(127, Math.round(velocite))) : 0);
+  /** quand : heure d'envoi (performance.now), pour un rythme plus régulier que l'écran. */
+  jouer(on, midi, velocite = 64, voie = 0, quand = undefined) {
+    if (!this.pretes.has(voie)) this.preparerVoie(voie);
+    return this.message(voie, [on ? 0x90 : 0x80, midi, on ? Math.max(1, Math.min(127, Math.round(velocite))) : 0], quand);
   }
-  toutCouper() { this.message(0xb0, 123, 0); this.message(0xb0, 120, 0); }
+  toutCouper() {
+    for (const voie of this.pretes) { this.message(voie, [0xb0, 123, 0]); this.message(voie, [0xb0, 120, 0]); }
+  }
 }

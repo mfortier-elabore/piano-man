@@ -260,7 +260,7 @@ export class Scene {
     const maxi = Math.max(...positions);
     const centre = ligne0 + 4;
     const v = e.valeur;
-    const largeur = sp * 1.18;
+    const largeur = sp * (v >= 4 ? 1.688 : 1.18); // la tête d'une ronde est plus large (mesures de Bravura)
 
     // Lignes supplémentaires
     c.strokeStyle = '#7b8c86';

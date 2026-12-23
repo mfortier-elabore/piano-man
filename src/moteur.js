@@ -70,7 +70,7 @@ export class Moteur {
   arreter() { this.pause(); }
 
   silence() {
-    for (const midi of this.actives?.keys() ?? []) this.envoyer(false, midi, 0);
+    for (const [midi, n] of this.actives ?? []) this.envoyer(false, midi, 0, n);
     this.actives?.clear();
   }
 
