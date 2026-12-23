@@ -19,6 +19,7 @@
     button:disabled { opacity: .45; cursor: default; }
     [aria-pressed=true] { background: var(--ambre); box-shadow: inset 0 0 0 4px var(--encre); }
     #resultats { margin: 0; padding-left: 28px; font-size: 22px; } #resultats li { display: list-item; background: none; padding: 0; border-radius: 0; }
+    details { font-size: 20px; } summary { min-height: 44px; cursor: pointer; font-weight: 700; } #resultats details p { font-size: 20px; }
     @media (max-width: 700px) { .page { padding: 16px 12px 48px; } li { padding: 16px; } canvas { height: 280px; } }
   </style>
 </head>
@@ -34,7 +35,7 @@
       </li>
       <li>
         <h2>2. Ta hauteur</h2>
-        <p id="etat-hauteur" role="status">Chante un long « la », ni trop haut ni trop bas. L’air s’ajustera à ta voix.</p>
+        <p id="etat-hauteur" role="status">Chante un long « la », ni trop haut ni trop bas. L’air s’ajustera à ta voix. Refais-le chaque fois que quelqu’un d’autre chante.</p>
         <div class="rang"><span class="note" id="note">–</span><div id="niveau" aria-hidden="true"><i></i></div></div>
         <div class="rang">
           <button class="simple qui" data-qui="Enfant" aria-pressed="true">Enfant</button>

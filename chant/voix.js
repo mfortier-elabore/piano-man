@@ -20,8 +20,17 @@ export function estimer(son, frequence) {
     for (let k = 0; k < pas; k++) x[i] += son[i * pas + k] / pas;
     moyenne += x[i] / n;
   }
+  // Le souffle est surtout dans l'aigu : l'adoucir garde nette la hauteur d'une voix douce.
+  const doux = 1 - Math.exp((-2 * Math.PI * 1500 * pas) / frequence);
   let energie = 0;
-  for (let i = 0; i < n; i++) { x[i] -= moyenne; energie += x[i] * x[i]; }
+  let a1 = 0;
+  let a2 = 0;
+  for (let i = 0; i < n; i++) {
+    a1 += doux * (x[i] - moyenne - a1);
+    a2 += doux * (a1 - a2);
+    x[i] = a2; 
+    energie += x[i] * x[i];
+  }
   const niveau = 10 * Math.log10(energie / n + 1e-12);
   const rien = { midi: null, clarte: 0, niveau };
   if (niveau < -90) return rien;
@@ -94,13 +103,43 @@ export function noter(trames, notes, { seuil = -60, transposition = 0 } = {}) {
   return bilan;
 }
 
-/** Comme noter, mais accepte une mélodie juste chantée plus haut ou plus bas : dit alors de combien. */
+/**
+ * Comme noter, mais accepte une mélodie juste chantée plus haut ou plus bas.
+ * decalage : écart commun à toute la phrase, en demi-tons ; on ne le signale qu'à partir d'un demi-ton.
+ */
 export function noterLibre(trames, notes, options = {}) {
-  const exact = { ...noter(trames, notes, options), transposition: 0 };
-  let mieux = exact;
-  for (let t = -5; t <= 6; t++) {
-    const b = { ...noter(trames, notes, { ...options, transposition: t }), transposition: t };
-    if (b.nombre > mieux.nombre) mieux = b;
-  }
-  return mieux.nombre >= exact.nombre + 3 ? mieux : exact;
+  const essayer = (d) => ({ ...noter(trames, notes, { ...options, transposition: d }), decalage: d });
+  const meilleur = (a, b) => (b.nombre > a.nombre || (b.nombre === a.nombre && b.nettete > a.nettete + 1e-9) ? b : a);
+  // Près de la note de départ, on suit la voix sans condition.
+  const proche = [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75].map(essayer).reduce(meilleur);
+  // Plus loin, il faut que l'air soit nettement mieux reconnu, sinon on récompenserait le hasard.
+  let loin = proche;
+  for (let d = -6; d < 6; d += 0.25) if (Math.abs(d) > 0.75) loin = meilleur(loin, essayer(d));
+  return loin.nombre >= proche.nombre + 3 ? loin : proche;
+}
+
+/**
+ * Pour chaque note, ce qui a été entendu : parts de silence, de son sans hauteur nette, de fausse note et de bonne note.
+ * ecart : demi-tons entre la voix et la note voulue, une fois le décalage commun retiré.
+ */
+export function expliquer(trames, notes, { seuil = -60, retard = 0, decalage = 0 } = {}) {
+  return notes.map((note) => {
+    const de = note.debut + retard + note.duree * 0.1;
+    const a = note.debut + retard + note.duree * 0.9;
+    const dedans = trames.filter((x) => x.t >= de && x.t < a);
+    const part = (test) => (dedans.length ? dedans.filter(test).length / dedans.length : 0);
+    const nettes = dedans.filter((x) => entendue(x, seuil));
+    const faux = (x) => Math.abs(ecart(x.midi, note.midi + decalage)) > TOLERANCE;
+    const r = {
+      mesures: dedans.length,
+      silence: part((x) => x.niveau <= seuil),
+      flou: part((x) => x.niveau > seuil && !entendue(x, seuil)),
+      faux: part((x) => entendue(x, seuil) && faux(x)),
+      juste: part((x) => entendue(x, seuil) && !faux(x)),
+      niveau: centile(dedans.map((x) => x.niveau), 0.5),
+      ecart: centile(nettes.map((x) => ecart(x.midi, note.midi + decalage)), 0.5),
+    };
+    const pires = [['silence', r.silence], ['flou', r.flou], ['faux', r.faux]].sort((x, y) => y[1] - x[1]);
+    return { ...r, raison: r.juste >= PART_JUSTE ? null : dedans.length < 5 ? 'mesures' : pires[0][0] };
+  });
 }

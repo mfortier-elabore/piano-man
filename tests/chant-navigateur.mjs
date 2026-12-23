@@ -100,10 +100,11 @@ await Promise.all([
     assert.equal(accords, 2 + 2 * 24); // la note de départ des deux essais chantés, huit accords de trois notes
     if (process.env.APERCU) await page.screenshot({ path: `${process.env.APERCU}/chant.png`, fullPage: true });
   }, { fuite: 0.02 }),
-  lancer('tout l’air un demi-ton trop haut avec le piano : reconnu et signalé', async (page) => {
+  lancer('tout l’air deux demi-tons trop haut avec le piano : reconnu et signalé', async (page) => {
     await ouvrir(page);
-    await essai(page, 'deux', 61);
-    assert.match(await page.textContent('#resultats'), /Voix et piano : (9|10|11) notes sur 11 reconnues, avec tout l’air chanté 1 demi-ton plus haut\./);
+    await hauteur(page, 62);
+    await essai(page, 'deux', 62);
+    assert.match(await page.textContent('#resultats'), /Voix et piano : (9|10|11) notes sur 11 reconnues, avec tout l’air chanté environ 2 demi-tons plus haut\./);
     assert.match(await page.textContent('#technique'), /Chrome \d+.*piano branché/);
   }, { fuite: 0.02 }),
   lancer('voix absente : rien n’est reconnu et la page le dit', async (page) => {
@@ -111,11 +112,20 @@ await Promise.all([
     await hauteur(page, 57);
     await essai(page, 'voix');
     assert.match(await page.textContent('#resultats'), /0 note sur 11 reconnue\./);
-    assert.match(await page.textContent('#verdict'), /mal suivie/);
+    assert.match(await page.textContent('#verdict'), /disparaît/);
+    await page.click('text=Pourquoi');
+    assert.match(await page.textContent('#resultats details'), /Au \(sol\) : presque pas de son/);
+    if (process.env.APERCU) await page.screenshot({ path: `${process.env.APERCU}/pourquoi.png`, fullPage: true });
+    await page.click('[data-qui=Adulte]');
+    assert.ok(await page.isDisabled('[data-essai=voix]'), 'une autre personne refait sa hauteur');
+    await hauteur(page, 64);
+    assert.ok(await page.isEnabled('[data-essai=voix]'));
   }),
   lancer('sans piano, sur petit écran : arrêter, fermer le micro et rouvrir', async (page) => {
     await ouvrir(page);
     assert.match(await page.textContent('#etat-micro'), /ne peut pas parler au piano/);
+    assert.ok(await page.isDisabled('[data-essai=voix]'), 'la hauteur vient d’abord');
+    await hauteur(page, 62);
     await page.click('#reference');
     assert.ok(await page.evaluate(() => sons) >= 1, 'note de départ par l’appareil');
     await page.click('[data-essai=deux]');
@@ -132,6 +142,7 @@ await Promise.all([
     assert.deepEqual(await page.evaluate(() => pistes.map((p) => p.readyState)), ['ended']);
     assert.ok(await page.isDisabled('[data-essai=voix]'));
     await ouvrir(page);
+    assert.ok(await page.isEnabled('[data-essai=voix]'), 'la hauteur reste après une réouverture');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'pas de défilement horizontal');
   }, { midi: false, viewport: { width: 390, height: 800 } }),
   lancer('micro refusé : le message dit quoi faire', async (page) => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DUREE, accompagnement, melodie } from '../chant/phrase.js';
-import { ecart, entendue, estimer, noter, noterLibre } from '../chant/voix.js';
+import { ecart, entendue, estimer, expliquer, noter, noterLibre } from '../chant/voix.js';
 
 const F = 48000;
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
@@ -82,9 +82,35 @@ test('phrase chantée : un air faux ou absent n’est pas récompensé', () => {
 test('phrase chantée : un air juste chanté plus haut est reconnu comme tel, avec du retard', () => {
   const notes = melodie(60);
   const r = noterLibre(trames(chanter(notes.map((n) => ({ ...n, debut: n.debut + 200, midi: n.midi + 3 })), DUREE + 500)), notes);
-  assert.equal(r.transposition, 3);
+  assert.ok(Math.abs(r.decalage - 3) <= 0.25, String(r.decalage));
   assert.ok(r.nombre >= 10);
   assert.ok(r.retard >= 100 && r.retard <= 300);
+});
+
+test('phrase chantée : un quart de ton d’écart avec la note de départ ne coûte rien', () => {
+  const notes = melodie(48);
+  const imprecis = [0.3, -0.2, 0.1, 0.3, -0.3, 0.2, -0.1, 0.3, 0.2, -0.3, 0.2];
+  const r = noterLibre(trames(chanter(notes.map((n, i) => ({ ...n, midi: n.midi + 0.5 + imprecis[i] })), DUREE + 500)), notes);
+  assert.equal(r.nombre, notes.length);
+});
+
+test('phrase chantée : une voix douce avec beaucoup de souffle reste suivie', () => {
+  // Voix à -43 dB, souffle presque aussi fort : le premier détecteur ne reconnaissait plus rien.
+  for (const tonique of [48, 60, 67]) {
+    const notes = melodie(tonique);
+    const son = trames(chanter(notes, DUREE + 500, { force: 0.0085, souffle: 0.0085 }));
+    assert.ok(noterLibre(son, notes, { seuil: -65 }).nombre >= 10, `tonique ${tonique}`);
+  }
+});
+
+test('explication : silence, fausse note et bonne note sont distingués', () => {
+  const notes = melodie(60);
+  const chantees = notes.filter((_, i) => i !== 4).map((n) => (n.syllabe === 'mi' ? { ...n, midi: n.midi - 2 } : n));
+  const d = expliquer(trames(chanter(chantees, DUREE + 500, { souffle: 0.0002 })), notes, { seuil: -60 });
+  assert.equal(d[4].raison, 'silence');
+  assert.equal(d[8].raison, 'faux');
+  assert.ok(Math.abs(d[8].ecart + 2) < 0.2);
+  assert.equal(d[0].raison, null);
 });
 
 test('avec le piano : une voix plus forte reste suivie', () => {
