@@ -599,6 +599,86 @@ essai('quatre mains : « En entier » tourne les pages, section par section', as
   assert.equal(await page.locator('.case .suivant').count(), 1);
 });
 
+essai('envoyer une leçon : message à la connexion, réussite annoncée au créateur, statistiques', async (page) => {
+  await page.evaluate(async () => {
+    const stock = await import('/src/stockage.js');
+    stock.creerProfil({ nom: 'Zoé', avatar: '🐸', petit: false });
+    stock.creerProfil({ nom: 'Ben', avatar: '🐼', petit: false });
+    const notes = [{ midi: 60, debut: 0, duree: 1, main: 'D', velocite: 64 }];
+    await stock.garderMorceau({ id: 'maison-a', titre: 'Air de Test', icone: '🚀', auteur: 'Test', maison: true, quintes: 0, notes, mesures: [{ debut: 0, duree: 4, num: 4, den: 4, numero: 1 }], tempos: [{ temps: 0, bpm: 120 }], symboles: [], longueur: 4 });
+  });
+  const changer = async (nom) => { await page.click('[data-a=profils]'); await page.click(`.profil:has-text("${nom}")`); await page.waitForSelector('.entete, [data-a=suite]'); if (await page.$('[data-a=suite]')) await page.click('[data-a=suite]'); await page.waitForSelector('[data-courrier] button'); };
+  await page.click('nav [data-a=morceaux]');
+  await page.click('.cadre:has-text("Air de Test") [data-a=envoyer]');
+  await page.click('.principal');
+  await page.waitForSelector('text=Choisis au moins une personne');
+  await page.click('[data-a=qui]:has-text("Zoé")');
+  await page.click('text=Pour toi !');
+  await page.screenshot({ path: '/tmp/envoyer.png' });
+  await page.click('.principal');
+  await page.waitForSelector('text=Zoé le verra');
+  await page.click('[data-a=suite]');
+  await page.click('[data-a=profils]');
+  await page.waitForSelector('.profil:has-text("Zoé") .bulle:visible');
+  assert.equal(await page.locator('.bulle:visible').count(), 1);
+  await page.screenshot({ path: '/tmp/bulle.png' });
+  await page.click('.profil:has-text("Zoé")');
+  await page.waitForSelector('.courrier.neuf:has-text("Air de Test"):has-text("Pour toi !")');
+  await page.screenshot({ path: '/tmp/recu.png' });
+  await page.click('nav [data-a=morceaux]');
+  await page.waitForSelector('h2:has-text("Pour toi")');
+  await page.click('.tuile.neuve');
+  await page.waitForSelector('canvas');
+  await page.evaluate(async () => {
+    const stock = await import('/src/stockage.js');
+    const { noterEssai } = await import('/src/messages.js');
+    const zoe = stock.lire().profils.find((p) => p.nom === 'Zoé');
+    if (!Object.keys(zoe.lus ?? {}).length) throw new Error('ouvert mais pas lu');
+    noterEssai(zoe, 'maison-a', { reussi: true });
+    stock.noter(zoe, 'morceaux', 'maison-a', 2);
+  });
+  await page.click('[data-a=retour]');
+  await page.waitForSelector('nav');
+  assert.equal(await page.locator('h2:has-text("Pour toi")').count(), 0, 'réussi : plus en évidence');
+  await changer('Test');
+  await page.waitForSelector('.courrier.neuf:has-text("Zoé a réussi")');
+  await page.click('[data-a=messages]');
+  await page.waitForSelector('.courrier:has-text("réussi, 1 fois")');
+  await page.screenshot({ path: '/tmp/messages.png', fullPage: true });
+  await page.click('[data-a=envoyer]');
+  await page.fill('[name=recherche]', 'menuet');
+  assert.ok(await page.locator('[data-a=choix]:visible').count() >= 1);
+  await page.locator('[data-a=choix]:visible').first().click();
+  await page.waitForSelector('text=À qui');
+  await page.click('[data-a=annuler]');
+  await changer('Ben');
+  assert.equal(await page.locator('.courrier').count(), 0);
+});
+
+essai('recherche : morceaux, grilles et chansons, avec ou sans accents', async (page) => {
+  await page.click('nav [data-a=morceaux]');
+  await page.waitForSelector('.recherche');
+  const tout = await page.locator('.tuile:visible').count();
+  await page.fill('.recherche', 'menuet');
+  const trouves = await page.locator('.tuile:visible').count();
+  assert.ok(trouves >= 1 && trouves < 10, String(trouves));
+  await page.screenshot({ path: '/tmp/recherche.png' });
+  await page.fill('.recherche', 'xyzzy');
+  assert.ok(await page.locator('.rien').isVisible());
+  await page.fill('.recherche', '');
+  assert.equal(await page.locator('.tuile:visible').count(), tout);
+  await page.click('nav [data-a=improviser]');
+  await page.waitForSelector('#emotion .tuile');
+  await page.fill('.recherche', 'pirates');
+  assert.equal(await page.locator('#emotion .tuile').count(), 1);
+  await page.click('[data-e=noel]');
+  assert.ok(await page.locator('#emotion .tuile').count() > 5 && await page.inputValue('.recherche') === '');
+  await page.click('nav [data-a=chant]');
+  await page.waitForSelector('[data-a=inventer]');
+  await page.fill('.recherche', 'clair lune');
+  assert.equal(await page.locator('.tuile:visible').count(), 1);
+});
+
 essai('enregistrer : deux pistes en boucle, muet, instrument, gardées et rouvertes, effacées', async (page) => {
   await page.click('[data-a=improviser]');
   await page.click('[data-a=libre]');
@@ -700,6 +780,8 @@ essai('leçon maison : un joueur enregistre un air, un autre l’apprend', async
   assert.equal(await page.inputValue('[name=titre]'), '<b>Petit air</b>', 'les choix restent après l’essai');
   assert.equal(await page.getAttribute('[data-v="🚀"]', 'aria-pressed'), 'true');
   await page.click('.fiche .principal');
+  await page.waitForSelector('text=À qui l’envoyer');
+  await page.click('text=Plus tard');
   await page.waitForSelector('.filtre');
   await page.click('[data-a=profils]');
   await entrer('Zoé');
@@ -784,6 +866,16 @@ for (const [nom, viewport] of [['portrait', { width: 800, height: 1232 }], ['pet
     assert.ok(h.height > viewport.height * 0.5, `musique trop petite : ${h.height}`);
     await page.click('[data-a=retour]');
     await verifier('morceaux');
+    await page.click('nav [data-a=accueil]');
+    await page.evaluate(async () => { (await import('/src/stockage.js')).creerProfil({ nom: 'Zoé', avatar: '🐸', petit: false }); });
+    await page.click('nav [data-a=accueil]');
+    await page.click('[data-a=messages]');
+    await verifier('messages');
+    await page.click('[data-a=envoyer]');
+    await verifier('choisir quoi envoyer');
+    await page.locator('[data-a=choix]').first().click();
+    await verifier('à qui envoyer');
+    await page.click('[data-a=annuler]');
     await page.click('[data-a=improviser]');
     await verifier('improviser');
     for (const [emotion, id] of [['noel', 'traineau'], ['jazz', 'blues'], ['dramatique', 'secret'], ['colere', 'dispute'], ['majestueux', 'roi'], ['heroique', 'pirates'], ['suspense', 'horloge'], ['noel', 'anges-epique'], ['noel', 'sentier-jazz'], ['noel', 'vent-swing'], ['noel', 'neige-gospel']]) {

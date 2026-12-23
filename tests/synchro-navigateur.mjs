@@ -167,6 +167,29 @@ try {
   await B.page.waitForSelector('.tuile:has-text("Air de la cuisine")', { state: 'detached' });
   fait('fichier importé : visible, modifiable et retirable sur les deux appareils');
 
+  // Léa envoie un morceau à Zoé depuis A ; Zoé le reçoit sur B, le réussit, et Léa l'apprend sur A.
+  await A.dans(`async (s) => { s.creerProfil({ nom: 'Zoé', avatar: '🐸', petit: false }); const c = await import('/src/messages.js');
+    const { profils } = s.lire(); c.envoyer(profils.find((p) => p.nom === 'Léa'), [profils.find((p) => p.nom === 'Zoé').id], { id: 'imp-1', titre: 'imp-1', mot: 'Pour toi !' }); s.sauver(); }`);
+  await A.echanger();
+  await B.page.click('[data-a=accueil]');
+  await B.page.click('[data-a=profils]');
+  await B.echanger();
+  await B.page.waitForSelector('.profil:has-text("Zoé") .bulle:visible');
+  await B.dans(`async (s) => { const c = await import('/src/messages.js'); const zoe = s.lire().profils.find((p) => p.nom === 'Zoé');
+    c.marquerLus(zoe, c.recus(zoe, s.lire().profils).map((r) => r.cle)); c.noterEssai(zoe, 'imp-1', { reussi: true }); s.noter(zoe, 'morceaux', 'imp-1', 3); }`);
+  await A.page.click('[data-a=accueil]');
+  await B.echanger();
+  await A.echanger();
+  await A.page.waitForSelector('.courrier:has-text("Zoé a réussi")');
+  for (let i = 0; i < 2; i++) { await A.echanger(); await B.echanger(); }
+  const calme = A.ecritures + B.ecritures;
+  for (let i = 0; i < 2; i++) { await A.echanger(); await B.echanger(); }
+  assert.equal(A.ecritures + B.ecritures, calme, 'pas de ping-pong');
+  await A.dans("(s) => s.supprimerProfil(s.lire().profils.find((p) => p.nom === 'Zoé').id)");
+  await A.echanger();
+  await B.echanger();
+  fait('message envoyé, reçu, et réussite annoncée d’un appareil à l’autre');
+
   const C = await appareil('C', null);
   await C.page.click('[data-a=famille]');
   await entrerCode(C, CODE);

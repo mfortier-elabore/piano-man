@@ -5,6 +5,7 @@
 // Le code familial, gardé seulement sur les appareils et dans les règles de Firestore, donne accès aux documents.
 
 import * as stock from './stockage.js';
+import { fusionnerSuivi, verifierSuivi } from './messages.js';
 
 // Ces deux valeurs sont publiques par nature : ce sont les règles et le code qui protègent les données.
 const CLE_API = 'AIzaSyAl-N4dvw3O6WMGEuc5v5h1WCOiD7QEl9g';
@@ -46,7 +47,7 @@ export function fusionner(genre, ici, ailleurs) {
   if (!ici) return ailleurs;
   if (genre === 'profil') {
     const recent = (ailleurs.modif ?? 0) >= (ici.modif ?? 0) ? ailleurs : ici;
-    return { ...recent, lecons: meilleures(ici.lecons, ailleurs.lecons), morceaux: meilleures(ici.morceaux, ailleurs.morceaux) };
+    return { ...recent, lecons: meilleures(ici.lecons, ailleurs.lecons), morceaux: meilleures(ici.morceaux, ailleurs.morceaux), ...fusionnerSuivi(ici, ailleurs) };
   }
   return (ailleurs.date ?? 0) >= (ici.date ?? 0) ? ailleurs : ici;
 }
@@ -60,7 +61,7 @@ export function verifier(genre, id, texte) {
   if (!c || typeof c !== 'object' || c.id !== id) return null;
   if (genre === 'profil') {
     if (typeof c.nom !== 'string' || typeof c.avatar !== 'string') return null;
-    return { ...c, lecons: etoilesValides(c.lecons), morceaux: etoilesValides(c.morceaux) };
+    return { ...c, lecons: etoilesValides(c.lecons), morceaux: etoilesValides(c.morceaux), ...verifierSuivi(c) };
   }
   if (genre === 'morceau') return Array.isArray(c.notes) && Array.isArray(c.mesures) && Array.isArray(c.tempos) ? c : null;
   if (genre === 'seance') return Array.isArray(c.pistes) && typeof c.profil === 'string' ? c : null;

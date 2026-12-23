@@ -16,6 +16,8 @@ import { IMAGES, PAS, composerLecon, etapesMaison, proposer } from './lecon-mais
 import { nomNote } from './musique.js';
 import { doublons, ecrireCode, synchro } from './synchro.js';
 import * as stock from './stockage.js';
+import * as courrier from './messages.js';
+import { champRecherche, correspond, filtrerTuiles } from './recherche.js';
 import * as dessins from './dessins.js';
 import { VERSION } from './version.js';
 
@@ -74,20 +76,30 @@ function ecranProfils() {
   profil = null;
   const { profils } = stock.lire();
   if (!profils.length) return ecranNouveauProfil();
-  return ecran(`<main class="page centre">
+  const signal = ecran(`<main class="page centre">
     <h1>Qui joue ?</h1>
     <div class="profils">
-      ${profils.map((p) => `<button class="profil" data-a="choisir" data-id="${esc(p.id)}"><b>${esc(p.avatar)}</b><span>${esc(p.nom)}</span></button>`).join('')}
+      ${profils.map((p) => `<button class="profil" data-a="choisir" data-id="${esc(p.id)}"><i class="bulle" hidden></i><b>${esc(p.avatar)}</b><span>${esc(p.nom)}</span></button>`).join('')}
       <button class="profil nouveau" data-a="nouveau"><b>${ICONES.plus}</b><span>Ajouter</span></button>
     </div>
   </main>`, {
     choisir: (b) => entrer(profils.find((p) => p.id === b.dataset.id)),
     nouveau: () => ecranNouveauProfil(),
   });
+  // Une enveloppe sur ceux qui ont du nouveau.
+  return stock.morceauxImportes().catch(() => []).then((morceaux) => {
+    if (signal.aborted) return;
+    for (const p of profils) {
+      const n = courrier.nonLus(p, profils, morceaux);
+      const bulle = racine.querySelector(`[data-id="${CSS.escape(p.id)}"] .bulle`);
+      if (n && bulle) { bulle.hidden = false; bulle.textContent = `✉️ ${n}`; bulle.setAttribute('aria-label', `${n} message${n > 1 ? 's' : ''}`); }
+    }
+  });
 }
 // Un joueur ajouté sur un autre appareil apparaît tout seul.
 synchro.addEventListener('recu', async () => {
   if (racine.querySelector('.profils')) ecranProfils();
+  else if (racine.querySelector('[data-courrier]')) remplirCourrier();
   else if (racine.querySelector('[data-famille]') && !racine.querySelector('[data-sur]')) {
     const y = racine.querySelector('.page').scrollTop || window.scrollY;
     await ecranMorceaux();
@@ -279,10 +291,121 @@ function ecranAccueil() {
   }).join('')}</div></section>`).join('');
   const suivante = p === null ? null : LECONS[p];
   const signal = ecran(`${entete('lecons')}<main class="page">
+    <div data-courrier></div>
     ${suivante ? `<button class="continuer" data-a="lecon" data-i="${p}"><b>${suivante.icone}</b><span><small>${p === 0 ? 'Commencer' : 'Continuer'}</small>${suivante.titre}</span>${ICONES.jouer}</button>`
     : '<p class="fini">Tu as terminé tout le parcours ! Choisis un morceau, ou importe les tiens.</p>'}
-    ${unites}</main>`, { ...navigation, lecon: (b) => lancerLecon(Number(b.dataset.i)) });
+    ${unites}</main>`, { ...navigation, ...actionsCourrier(() => remplirCourrier()), lecon: (b) => lancerLecon(Number(b.dataset.i)) });
   surveillerEntete(signal, 'lecons');
+  remplirCourrier();
+}
+
+/* ---------- Messages ---------- */
+
+const autres = () => stock.lire().profils.filter((p) => p.id !== profil.id);
+const jourDe = (date) => new Date(date).toLocaleDateString('fr-CA', { day: 'numeric', month: 'long' });
+
+const carteRecu = (r) => `<article class="courrier ${r.lu ? '' : 'neuf'}"><b>${esc(r.de.avatar)}</b>
+  <p><strong>${esc(r.de.nom)}</strong> t’envoie « ${esc(r.titre)} »${r.mot ? `<em>${esc(r.mot)}</em>` : ''}<small>${jourDe(r.date)}</small></p>
+  <button class="principal" data-a="ouvrir-recu" data-cle="${esc(r.cle)}">${esc(r.icone)} ${r.quoi === 'seance' ? 'Écouter' : 'Jouer'}</button></article>`;
+const carteReussite = (r, bouton) => `<article class="courrier ${r.lu ? '' : 'neuf'}"><b>${esc(r.qui.avatar)}</b>
+  <p><strong>${esc(r.qui.nom)}</strong> a réussi ${r.chante ? 'à chanter ' : ''}« ${esc(r.titre)} » ${etoiles(r.etoiles)}<small>${jourDe(r.date)}</small></p>
+  ${bouton ? `<button class="simple" data-a="vu" data-cle="${esc(r.cle)}">Vu</button>` : ''}</article>`;
+
+const actionsCourrier = (apres) => ({
+  messages: () => ecranMessages(),
+  vu: (b) => { if (courrier.marquerLus(profil, [b.dataset.cle])) stock.sauver(); apres(); },
+  'ouvrir-recu': (b) => ouvrirRecu(courrier.recus(profil, stock.lire().profils).find((r) => r.cle === b.dataset.cle)),
+});
+
+/** En haut de l'accueil : ce qui est nouveau pour ce joueur. */
+async function remplirCourrier() {
+  const pour = profil;
+  const morceaux = await stock.morceauxImportes().catch(() => []);
+  const zone = racine.querySelector('[data-courrier]');
+  if (!zone || profil !== pour || !pour) return;
+  const { profils } = stock.lire();
+  const neufs = courrier.recus(profil, profils).filter((r) => !r.lu);
+  const bravos = courrier.reussites(profil, profils, morceaux).filter((r) => !r.lu);
+  zone.innerHTML = profils.length < 2 ? '' : `${neufs.slice(0, 3).map(carteRecu).join('')}${bravos.slice(0, 3).map((r) => carteReussite(r, true)).join('')}
+    <button class="simple" data-a="messages">✉️ Messages${neufs.length + bravos.length ? ` (${neufs.length + bravos.length})` : ''}</button>`;
+}
+
+async function ouvrirRecu(r) {
+  if (!r) return undefined;
+  const m = r.quoi === 'seance' ? await stock.element('seance', r.id).catch(() => null)
+    : REPERTOIRE.find((x) => x.id === r.id) ?? await stock.element('morceau', r.id).catch(() => null);
+  if (!m) return ecranMessages(`« ${r.titre} » n’est pas sur cet appareil. Il a été retiré, ou il n’est pas encore arrivé.`);
+  if (courrier.marquerLus(profil, [r.cle])) stock.sauver();
+  // Un enregistrement s'ouvre en copie : ajouter une piste ne change pas celui de l'autre.
+  if (r.quoi === 'seance') return ouvrirStudio(GRILLES.find((g) => g.id === m.grille) ?? null, { ...m, id: undefined, profil: profil.id }, ecranAccueil);
+  return m.maison ? lancerMaison(m) : jouerMorceau(m);
+}
+
+async function ecranMessages(message = '') {
+  const morceaux = await stock.morceauxImportes().catch(() => []);
+  const { profils } = stock.lire();
+  const recus = courrier.recus(profil, profils);
+  const bravos = courrier.reussites(profil, profils, morceaux);
+  const fiches = courrier.statistiques(profil, profils, morceaux);
+  const etatDe = (j) => [j.reussi ? 'réussi' : j.n ? 'essayé' : j.etoiles ? 'joué' : j.ouvert ? 'ouvert' : 'pas encore ouvert',
+    j.n ? `${j.n} fois` : '', j.dernier ? `dernière fois le ${jourDe(j.dernier)}` : ''].filter(Boolean).join(', ');
+  const signal = ecran(`${entete('')}<main class="page">
+    ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}
+    <button class="principal" data-a="envoyer">Envoyer un morceau</button>
+    <section class="unite"><h2>Reçus</h2>${recus.map(carteRecu).join('') || '<p>Rien pour le moment.</p>'}</section>
+    ${bravos.length ? `<section class="unite"><h2>Bravos</h2>${bravos.slice(0, 20).map((r) => carteReussite(r, false)).join('')}</section>` : ''}
+    <section class="unite"><h2>Mes créations et mes envois</h2>${fiches.map((f) => `<article class="courrier"><b>${esc(f.icone)}</b><div><strong>${esc(f.titre)}</strong>
+      ${f.joueurs.map((j) => `<p>${esc(j.p.avatar)} ${esc(j.p.nom)} : ${etatDe(j)} ${j.etoiles ? etoiles(j.etoiles) : ''}</p>`).join('') || '<p>Personne ne l’a encore joué.</p>'}</div></article>`).join('') || '<p>Crée une leçon ou envoie un morceau : tu verras ici qui l’a joué.</p>'}</section>
+    ${synchro.active ? '' : '<p>Les messages restent sur cet appareil. Pour les voir sur les autres, branche le code familial dans les réglages.</p>'}
+  </main>`, { ...navigation, ...actionsCourrier(() => ecranMessages()), envoyer: () => ecranChoisirEnvoi() });
+  surveillerEntete(signal, '');
+  if (courrier.marquerLus(profil, bravos.map((r) => r.cle))) stock.sauver();
+}
+
+const aEnvoyer = (m) => ({ quoi: 'morceau', id: m.id, titre: m.titre, icone: iconeMorceau(m) });
+const seanceAEnvoyer = (s) => { const g = GRILLES.find((x) => x.id === s.grille); return { quoi: 'seance', id: s.id, titre: g?.titre ?? 'Mon enregistrement', icone: g?.icone ?? '🎙️' }; };
+
+/** Choisir quoi envoyer, parmi tout ce qu'il y a. */
+async function ecranChoisirEnvoi() {
+  const ajoutes = await stock.morceauxImportes().catch(() => []);
+  const gardees = await stock.seances(profil.id).catch(() => []);
+  const groupes = [['Créations et morceaux de la famille', [...ajoutes].reverse().map(aEnvoyer)], ['Mes enregistrements', gardees.map(seanceAEnvoyer)], ['Morceaux de l’application', REPERTOIRE.map(aEnvoyer)]].filter(([, l]) => l.length);
+  const choix = groupes.flatMap(([, l]) => l);
+  let i = -1;
+  const signal = ecran(`${entete('')}<main class="page"><h1>Quel morceau envoyer ?</h1>${champRecherche('Chercher un morceau')}
+    ${groupes.map(([titre, liste]) => `<section class="unite bleu"><h2>${titre}</h2><div class="tuiles">${liste.map((x) => { i += 1; return `<button class="tuile" data-a="choix" data-i="${i}"><b>${esc(x.icone)}</b><span>${esc(x.titre)}</span></button>`; }).join('')}</div></section>`).join('')}
+  </main>`, { ...navigation, choix: (b) => ecranEnvoyer(choix[Number(b.dataset.i)], ecranMessages) });
+  surveillerEntete(signal, '');
+  racine.querySelector('.recherche').addEventListener('input', (e) => filtrerTuiles(racine, e.target.value), { signal });
+}
+
+/** À qui, et avec quel mot. neuf : la leçon vient d'être gardée. */
+function ecranEnvoyer(objet, retour, neuf = false) {
+  const choisis = new Set(autres().length === 1 ? [autres()[0].id] : []);
+  const signal = ecran(`<main class="page centre"><form class="fiche large" novalidate>
+    <h1>${neuf ? 'C’est gardé ! À qui l’envoyer ?' : 'À qui l’envoyer ?'}</h1>
+    <p>${esc(objet.icone)} ${esc(objet.titre)}</p>
+    <div class="profils">${autres().map((p) => `<button type="button" class="profil" data-a="qui" data-id="${esc(p.id)}"><b>${esc(p.avatar)}</b><span>${esc(p.nom)}</span></button>`).join('')}</div>
+    <label>Petit mot <input name="mot" maxlength="80" autocomplete="off" placeholder="Facultatif"></label>
+    <div class="mots">${courrier.MOTS.map((m) => `<button type="button" class="simple" data-a="mot">${m}</button>`).join('')}</div>
+    <p class="alerte" role="alert"></p>
+    <div class="rang"><button type="button" class="simple" data-a="annuler">${neuf ? 'Plus tard' : 'Annuler'}</button><button class="principal">Envoyer</button></div>
+  </form></main>`, {
+    annuler: () => retour(),
+    mot: (b) => { racine.querySelector('[name=mot]').value = b.textContent; },
+    qui: (b) => { if (!choisis.delete(b.dataset.id)) choisis.add(b.dataset.id); racine.querySelector('.alerte').textContent = ''; marquer(); },
+  });
+  const marquer = () => racine.querySelectorAll('[data-a=qui]').forEach((b) => b.setAttribute('aria-pressed', String(choisis.has(b.dataset.id))));
+  marquer();
+  racine.querySelector('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!choisis.size) { racine.querySelector('.alerte').textContent = 'Choisis au moins une personne.'; return; }
+    courrier.envoyer(profil, [...choisis], { ...objet, mot: e.target.mot.value.trim() });
+    stock.sauver();
+    const noms = autres().filter((p) => choisis.has(p.id)).map((p) => p.nom);
+    ecran(`<main class="page centre bravo"><h1>C’est envoyé !</h1><p>${esc(noms.join(', '))} ${noms.length > 1 ? 'le verront' : 'le verra'} en ouvrant l’application.</p>
+      <button class="principal" data-a="suite">Continuer</button></main>`, { suite: () => retour() });
+  }, { signal });
 }
 
 /* ---------- Leçons ---------- */
@@ -404,12 +527,17 @@ function jouerMorceau(m) {
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurMorceau(racine, {
     ...optionsJeu(), morceau: m, vue: profil.petit ? 'chute' : 'portee',
-    surFin: (bilan, mode) => { if (mode !== 'ecoute' && bilan.etoiles) stock.noter(profil, 'morceaux', m.id, bilan.etoiles); },
+    surFin: (bilan, mode) => { 
+      if (mode === 'ecoute') return;
+      courrier.noterEssai(profil, m.id, { reussi: bilan.etoiles > 0 });
+      stock.noter(profil, 'morceaux', m.id, bilan.etoiles);
+    },
     surRetour: ecranMorceaux,
   });
 }
 
 let niveauChoisi = 0; // 0 : tous
+let rechercheMorceaux = ''; // gardée en revenant d'un morceau
 
 async function ecranMorceaux(message = '') {
   const ajoutes = await stock.morceauxImportes().catch(() => []);
@@ -417,23 +545,29 @@ async function ecranMorceaux(message = '') {
   const importes = ajoutes.filter((m) => !m.maison);
   const tous = [...REPERTOIRE, ...ajoutes];
   const dossiers = ranger(importes);
+  const aEcouter = courrier.recus(profil, stock.lire().profils).filter((r) => r.quoi === 'morceau' && !r.reussi);
+  const recus = [...new Map(aEcouter.map((r) => [r.id, r])).values()].map((r) => ({ r, m: tous.find((m) => m.id === r.id) })).filter((x) => x.m);
   const tuile = (m, bouton) => `<div class="cadre"${m.niveau ? ` data-niveau="${m.niveau}"` : ''}><button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span>
       ${m.auteur || m.histoire || m.par ? `<small>${esc(m.auteur ?? m.histoire ?? `Ajouté par ${m.par}`)}</small>` : ''}${m.horsPartage && synchro.active ? '<small>Sur cet appareil seulement</small>' : ''}${m.niveau ? `<i class="niveau" role="img" aria-label="${NIVEAUX[m.niveau - 1]}">${'<u></u>'.repeat(m.niveau)}</i>` : ''}${etoiles(profil.morceaux[m.id] ?? 0)}</button>
-      ${bouton ? `<button class="oter" data-a="${bouton}" data-id="${esc(m.id)}">${bouton === 'oublier' ? 'Retirer' : 'Modifier'}</button>` : ''}</div>`;
+      ${bouton ? `<div class="sous">${autres().length && !m.horsPartage ? `<button class="oter" data-a="envoyer" data-id="${esc(m.id)}">Envoyer</button>` : ''}<button class="oter" data-a="${bouton}" data-id="${esc(m.id)}">${bouton === 'oublier' ? 'Retirer' : 'Modifier'}</button></div>` : ''}</div>`;
   const signal = ecran(`${entete('morceaux')}<main class="page">
     ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}
+    ${champRecherche('Chercher un morceau', esc(rechercheMorceaux))}
+    ${recus.length ? `<section class="unite corail"><h2>Pour toi</h2><div class="tuiles">${recus.map(({ r, m }) => `<button class="tuile ${r.lu ? '' : 'neuve'}" data-a="ouvrir-recu" data-cle="${esc(r.cle)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span><small>De ${esc(r.de.nom)}</small></button>`).join('')}</div></section>` : ''}
     <section class="unite vert"><h2>Leçons maison</h2><div class="tuiles">
-      <button class="tuile" data-a="creer"><b>🎙️</b><span>Créer une leçon</span><small>Joue un air pour les autres</small></button>
+      <button class="tuile" data-outil data-a="creer"><b>🎙️</b><span>Créer une leçon</span><small>Joue un air pour les autres</small></button>
       ${maison.map((m) => tuile(m, 'oublier')).join('')}</div></section>
     ${dossiers.map(([d, liste]) => `<section class="unite bleu" data-famille><h2>${esc(d || 'Morceaux de la famille')}</h2>
       ${d ? '' : `<p>${synchro.active ? 'Ce que tu importes arrive sur tous les appareils de la famille.' : 'Ce que tu importes sert à tous les joueurs de cet appareil. Pour l’avoir sur les autres appareils, branche le code familial dans les réglages.'}</p>`}
-      <div class="tuiles">${d ? '' : `<label class="tuile ajouter"><b>${ICONES.plus}</b><span>Importer</span><small>MIDI ou MusicXML, un ou plusieurs</small>
+      <div class="tuiles">${d ? '' : `<label class="tuile ajouter" data-outil><b>${ICONES.plus}</b><span>Importer</span><small>MIDI ou MusicXML, un ou plusieurs</small>
         <input type="file" multiple accept="${TYPES}"></label>`}
       ${liste.map((m) => tuile(m, 'modifier')).join('')}</div></section>`).join('')}
     <div class="choix filtre" role="group" aria-label="Niveau">${['Tous', ...NIVEAUX].map((n, i) => `<button data-a="niveau" data-n="${i}" aria-pressed="${i === niveauChoisi}">${n}${i ? `<i class="niveau">${'<u></u>'.repeat(i)}</i>` : ''}</button>`).join('')}</div>
     ${GROUPES.map((g) => `<section class="unite ${g.couleur}"><h2>${g.titre}</h2><div class="tuiles">${REPERTOIRE.filter((m) => m.groupe === g.cle).map((m) => tuile(m)).join('')}</div></section>`).join('')}
   </main>`, {
     ...navigation,
+    ...actionsCourrier(() => ecranMorceaux()),
+    envoyer: (b) => ecranEnvoyer(aEnvoyer(ajoutes.find((m) => m.id === b.dataset.id)), ecranMorceaux),
     niveau: (b) => {
       niveauChoisi = Number(b.dataset.n);
       racine.querySelectorAll('.filtre button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
@@ -447,9 +581,10 @@ async function ecranMorceaux(message = '') {
     },
   });
   function filtrer() {
-    racine.querySelectorAll('.cadre[data-niveau]').forEach((c) => { c.hidden = niveauChoisi > 0 && Number(c.dataset.niveau) !== niveauChoisi; });
+    filtrerTuiles(racine, rechercheMorceaux, (c) => !niveauChoisi || !c.dataset.niveau || Number(c.dataset.niveau) === niveauChoisi);
   }
   filtrer();
+  racine.querySelector('.recherche').addEventListener('input', (e) => { rechercheMorceaux = e.target.value; filtrer(); }, { signal });
   surveillerEntete(signal, 'morceaux');
   racine.querySelector('input[type=file]').addEventListener('change', (e) => importer(e.target.files), { signal });
 }
@@ -463,10 +598,10 @@ async function ecranChant() {
   const maison = (await stock.morceauxImportes().catch(() => [])).filter((m) => m.maison && m.notes.length);
   const tuile = (c) => `<button class="tuile" data-a="chanson" data-id="${esc(c.id)}"><b>${esc(c.icone)}</b><span>${esc(c.titre)}</span>
     ${c.auteur || c.langue || c.histoire ? `<small>${esc(c.auteur ?? c.langue ?? c.histoire)}</small>` : ''}${etoiles(profil.morceaux[cleChant(c.id)] ?? 0)}</button>`;
-  const signal = ecran(`${entete('chant')}<main class="page">
+  const signal = ecran(`${entete('chant')}<main class="page">${champRecherche('Chercher une chanson')}
     <section class="unite vert"><h2>Nos chansons</h2><div class="tuiles">
-      <button class="tuile" data-a="inventer"><b>🎤</b><span>Inventer un air</span><small>En chantant</small></button>
-      <button class="tuile" data-a="creer"><b>🎹</b><span>Créer un air</span><small>Au piano</small></button>
+      <button class="tuile" data-outil data-a="inventer"><b>🎤</b><span>Inventer un air</span><small>En chantant</small></button>
+      <button class="tuile" data-outil data-a="creer"><b>🎹</b><span>Créer un air</span><small>Au piano</small></button>
       ${maison.map((m) => `<div class="cadre">${tuile(m)}<button class="oter" data-a="paroles" data-id="${esc(m.id)}">${m.paroles ? 'Changer les paroles' : 'Ajouter des paroles'}</button></div>`).join('')}</div></section>
     ${GROUPES_CHANT.map(([cle, titre, couleur]) => `<section class="unite ${couleur}"><h2>${titre}</h2><div class="tuiles">${CHANSONS.filter((c) => c.groupe === cle).map(tuile).join('')}</div></section>`).join('')}
   </main>`, {
@@ -477,6 +612,7 @@ async function ecranChant() {
     creer: () => ouvrirStudio(null, null, ecranChant),
   });
   surveillerEntete(signal, 'chant');
+  racine.querySelector('.recherche').addEventListener('input', (e) => filtrerTuiles(racine, e.target.value), { signal });
 }
 
 function inventerAir() {
@@ -527,7 +663,7 @@ function ouvrirChanson(chanson) {
     chanson, profil, piano, son, reglages,
     garderReglages: () => stock.sauver(),
     garderVoix: (midi) => { profil.voix = midi; profil.modif = Date.now(); stock.sauver(); },
-    surFin: (n) => stock.noter(profil, 'morceaux', cleChant(chanson.id), n),
+    surFin: (n) => { courrier.noterEssai(profil, cleChant(chanson.id), { reussi: n > 0 }); stock.noter(profil, 'morceaux', cleChant(chanson.id), n); },
     surRetour: ecranChant,
   });
 }
@@ -545,9 +681,9 @@ async function ecranImproviser() {
     const n = s.pistes.filter(Boolean).length;
     const jour = new Date(s.date).toLocaleDateString('fr-CA', { day: 'numeric', month: 'long' });
     return `<div class="cadre"><button class="tuile" data-a="seance" data-id="${esc(s.id)}"><b>${g?.icone ?? '🎙️'}</b><span>${g?.titre ?? 'Mon enregistrement'}</span><small>${n} piste${n > 1 ? 's' : ''}, ${jour}</small></button>
-      <button class="oter" data-a="oublier" data-id="${esc(s.id)}">Supprimer</button></div>`;
+      <div class="sous">${autres().length ? `<button class="oter" data-a="envoyer" data-id="${esc(s.id)}">Envoyer</button>` : ''}<button class="oter" data-a="oublier" data-id="${esc(s.id)}">Supprimer</button></div></div>`;
   };
-  const signal = ecran(`${entete('improviser')}<main class="page">
+  const signal = ecran(`${entete('improviser')}<main class="page">${champRecherche('Chercher une grille')}
     <div class="emotions" role="group" aria-label="Émotion">${EMOTIONS.map((e) => `<button class="${e.couleur}" data-a="emotion" data-e="${e.cle}"><b>${e.icone}</b><span>${e.titre}</span></button>`).join('')}
       <button data-a="surprise"><b>🎲</b><span>Surprise</span></button></div>
     <section class="unite" id="emotion"></section>
@@ -555,7 +691,8 @@ async function ecranImproviser() {
       <button class="tuile" data-a="libre"><b>🎙️</b><span>Page blanche</span><small>Enregistrer sans accords</small></button>
       ${gardees.map(enregistrement).join('')}</div></section></main>`, {
     ...navigation,
-    emotion: (b) => { emotionChoisie = b.dataset.e; montrerEmotion(true); },
+    emotion: (b) => { racine.querySelector('.recherche').value = ''; chercher(''); emotionChoisie = b.dataset.e; montrerEmotion(true); },
+    envoyer: (b) => ecranEnvoyer(seanceAEnvoyer(gardees.find((x) => x.id === b.dataset.id)), ecranImproviser),
     surprise: () => ouvrirStudio(GRILLES[Math.floor(Math.random() * GRILLES.length)]),
     grille: (b) => ouvrirStudio(grille(b.dataset.id)),
     libre: () => ouvrirStudio(null),
@@ -572,7 +709,15 @@ async function ecranImproviser() {
     zone.innerHTML = `<h2>${e.titre}</h2><div class="tuiles">${GRILLES.filter((g) => g.emotion === e.cle).map(tuile).join('')}</div>`;
     if (defiler) zone.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
+  // La recherche passe par toutes les émotions à la fois.
+  function chercher(requete) {
+    if (!requete.trim()) { montrerEmotion(); racine.querySelector('.rien').hidden = true; return; }
+    const trouvees = GRILLES.filter((g) => correspond(`${g.titre} ${g.ton} ${EMOTIONS.find((e) => e.cle === g.emotion).titre}`, requete));
+    racine.querySelector('#emotion').innerHTML = `<h2>Résultats</h2><div class="tuiles">${trouvees.map(tuile).join('')}</div>`;
+    racine.querySelector('.rien').hidden = trouvees.length > 0;
+  }
   montrerEmotion();
+  racine.querySelector('.recherche').addEventListener('input', (e) => chercher(e.target.value), { signal });
   surveillerEntete(signal, 'improviser');
 }
 
@@ -649,8 +794,9 @@ function ecranLeconMaison(grille, seance, retour, choix = null) {
     const m = composer();
     if (!m) return;
     try {
-      await stock.garderMorceau({ ...m, id: `maison-${crypto.randomUUID()}` });
-      ecranMorceaux();
+      const garde = { ...m, id: `maison-${crypto.randomUUID()}`, parId: profil.id, date: Date.now() };
+      await stock.garderMorceau(garde);
+      if (autres().length) ecranEnvoyer(aEnvoyer(garde), ecranMorceaux, true); else ecranMorceaux();
     } catch { racine.querySelector('.alerte').textContent = 'La tablette refuse d’enregistrer la leçon.'; }
   }, { signal });
 }
@@ -668,7 +814,12 @@ function lancerMaison(m, n = 0) {
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurMorceau(racine, {
     ...optionsJeu(), ...etapes[n], morceau: m, vue: profil.petit ? 'chute' : 'portee', guide: { index: n, total: etapes.length },
-    surFin: (bilan, mode) => { if (mode !== 'ecoute') stock.noter(profil, 'morceaux', m.id, Math.max(1, bilan.etoiles)); },
+    surFin: (bilan, mode) => { 
+      if (mode === 'ecoute') return;
+      const derniere = n === etapes.length - 1;
+      courrier.noterEssai(profil, m.id, { fini: derniere, reussi: derniere });
+      stock.noter(profil, 'morceaux', m.id, Math.max(1, bilan.etoiles));
+    },
     surSuite: () => lancerMaison(m, n + 1),
     surRetour: ecranMorceaux,
   });
@@ -728,7 +879,7 @@ function ecranImport(lus, rates, ajoutes) {
     for (const k of voulus) {
       const { lu, titre } = lus[k];
       try {
-        prets.push(preparer(lu, lu.pistes.map((_, i) => f.get(`r${k}-${i}`)), { titre: titres[k].trim() || titre, dossier: f.get('dossier').trim(), par: profil.nom }));
+        prets.push(preparer(lu, lu.pistes.map((_, i) => f.get(`r${k}-${i}`)), { titre: titres[k].trim() || titre, dossier: f.get('dossier').trim(), par: profil.nom, parId: profil.id }));
       } catch (erreur) { alerte.textContent = `${seul ? '' : `${titre} : `}${erreur.message}.`; return; }
     }
     bouton.disabled = true;

@@ -70,7 +70,7 @@ export function separerMains(notes) {
 }
 
 /** Morceau prêt à garder. horsPartage : trop gros pour aller sur les autres appareils. */
-export function preparer(lu, roles, { titre, dossier = '', par = '' }) {
+export function preparer(lu, roles, { titre, dossier = '', par = '', parId = '' }) {
   const pistes = [];
   const mains = [];
   lu.pistes.forEach((p, i) => {
@@ -81,7 +81,7 @@ export function preparer(lu, roles, { titre, dossier = '', par = '' }) {
   const m = assembler({ ...lu, pistes }, mains, titre);
   // Un MIDI donne des temps à quinze décimales, qui alourdissent le partage sans rien changer à l'oreille.
   m.notes = m.notes.map((n) => ({ ...n, debut: arrondi(n.debut), duree: arrondi(n.duree) }));
-  Object.assign(m, { id: `imp-${crypto.randomUUID()}`, source: signature(lu), date: Date.now() }, dossier && { dossier }, par && { par });
+  Object.assign(m, { id: `imp-${crypto.randomUUID()}`, source: signature(lu), date: Date.now() }, dossier && { dossier }, par && { par }, parId && { parId });
   if (canonique(m).length > TAILLE_MAX) m.horsPartage = true;
   return m;
 }

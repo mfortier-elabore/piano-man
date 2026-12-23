@@ -1,6 +1,8 @@
 // Profils et progression (localStorage), morceaux ajoutés et enregistrements (IndexedDB).
 // Tout est écrit sur l'appareil ; synchro.js l'échange avec les autres appareils de la famille, si on le demande.
 
+import { fusionnerSuivi } from './messages.js';
+
 const CLE = 'piano-man:v1';
 const REGLAGES = { canal: 11, instrument: 0, volume: 0.8, sonTablette: false, gauches: {}, sonClaviers: {}, metronome: true, ecouteurs: false, micro: '', retards: {} };
 
@@ -121,6 +123,7 @@ export async function retirer(genre, id) {
 /** Réunit deux joueurs créés sur deux appareils : meilleures étoiles, tous les enregistrements. */
 export async function reunirProfils(garde, autre) {
   for (const genre of ['lecons', 'morceaux']) for (const [k, v] of Object.entries(autre[genre])) garde[genre][k] = Math.max(garde[genre][k] ?? 0, v);
+  Object.assign(garde, fusionnerSuivi(garde, { ...autre, anciens: [...(autre.anciens ?? []), autre.id] }));
   for (const s of await seances(autre.id)) await garderSeance({ ...s, profil: garde.id });
   lire().profils = lire().profils.filter((p) => p.id !== autre.id);
   noterEffacement(`profil-${autre.id}`);
