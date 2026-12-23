@@ -10,6 +10,7 @@ import { assembler, lireMidi, proposerRoles } from './fichier-midi.js';
 import { lireMusicXML, ouvrirMxl } from './musicxml.js';
 import { IMAGES, PAS, composerLecon, etapesMaison, proposer } from './lecon-maison.js';
 import { nomNote } from './musique.js';
+import { doublons, ecrireCode, synchro } from './synchro.js';
 import * as stock from './stockage.js';
 import * as dessins from './dessins.js';
 import { VERSION } from './version.js';
@@ -65,6 +66,8 @@ function ecranProfils() {
     nouveau: () => ecranNouveauProfil(),
   });
 }
+// Un joueur ajouté sur un autre appareil apparaît tout seul.
+synchro.addEventListener('recu', () => { if (racine.querySelector('.profils')) ecranProfils(); });
 
 function ecranNouveauProfil() {
   const premier = !stock.lire().profils.length;
@@ -81,7 +84,9 @@ function ecranNouveauProfil() {
       </div>
       <p class="alerte" role="alert"></p>
       <div class="rang">${premier ? '' : '<button type="button" class="simple" data-a="annuler">Annuler</button>'}<button class="principal">C’est parti</button></div>
+      ${premier && !synchro.active ? '<button type="button" class="simple" data-a="famille">J’ai un code familial</button>' : ''}
     </form></main>`, {
+    famille: () => ecranFamille(ecranProfils),
     avatar: (b) => { avatar = b.dataset.v; marquer(); },
     age: (b) => { petit = b.dataset.v === 'petit'; marquer(); },
     annuler: ecranProfils,
@@ -102,6 +107,55 @@ function ecranNouveauProfil() {
     entrer(stock.creerProfil({ nom, avatar, petit }));
   }, { signal });
 }
+
+/* ---------- Partage entre les appareils ---------- */
+
+function ecranFamille(retour) {
+  const signal = ecran(`<main class="page centre"><form class="fiche large" novalidate>
+    <h1>Code familial</h1>
+    <p>Les joueurs, leurs étoiles, les leçons maison et les enregistrements se retrouveront sur tous les appareils qui ont ce code.</p>
+    <label>Code <input name="code" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"></label>
+    <p class="alerte" role="alert"></p>
+    <div class="rang"><button type="button" class="simple" data-a="annuler">Retour</button><button class="principal">Brancher</button></div>
+  </form></main>`, { annuler: () => retour() });
+  racine.querySelector('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const bouton = racine.querySelector('.principal');
+    const alerte = racine.querySelector('.alerte');
+    alerte.textContent = '';
+    bouton.disabled = true;
+    bouton.textContent = 'Un instant…';
+    try {
+      await synchro.brancher(e.target.code.value);
+      if (!signal.aborted) proposerReunions(doublons(stock.lire().profils), ecranProfils);
+    } catch (erreur) {
+      if (signal.aborted) return;
+      alerte.textContent = `${erreur.message}.`;
+      bouton.disabled = false;
+      bouton.textContent = 'Brancher';
+    }
+  }, { signal });
+}
+
+/** Le même prénom sur deux appareils : est-ce la même personne ? */
+function proposerReunions(paires, suite) {
+  const [paire, ...reste] = paires;
+  if (!paire) return suite();
+  const total = (p) => [p.lecons, p.morceaux].flatMap(Object.values).reduce((a, b) => a + b, 0);
+  return ecran(`<main class="page centre"><div class="fiche large">
+    <h1>${esc(paire[0].nom)} existe deux fois</h1>
+    <div class="profils">${paire.map((p) => `<div class="profil"><b>${esc(p.avatar)}</b><span>${esc(p.nom)}</span><small>${total(p)} étoiles</small></div>`).join('')}</div>
+    <p>Est-ce la même personne ? Si oui, ses meilleures étoiles et tous ses enregistrements sont réunis.</p>
+    <div class="rang"><button class="simple" data-a="garder">Garder les deux</button><button class="principal" data-a="reunir">Réunir</button></div>
+  </div></main>`, {
+    garder: () => proposerReunions(reste, suite),
+    reunir: async () => { await stock.reunirProfils(...paire); proposerReunions(doublons(stock.lire().profils).filter((l) => reste.some((r) => r[0].nom === l[0].nom) || l[0].id === paire[0].id), suite); },
+  });
+}
+
+const etatSynchro = () => (synchro.erreur ? `${synchro.erreur}. Tout reste gardé sur cet appareil.`
+  : synchro.derniere ? `À jour : ${new Date(synchro.derniere).toLocaleString('fr-CA', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}.` : 'En attente d’Internet.')
+  + (synchro.tropGros ? ' Un morceau est trop gros pour être partagé.' : '');
 
 function entrer(p) {
   profil = p;
@@ -546,7 +600,7 @@ function ecranReglages(message = '') {
       <label>Noms des notes <select name="notes">${NOMS.map(([v, n]) => `<option value="${v}" ${profil.notes === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <label>Affichage simple pour les petits <input type="checkbox" name="petit" ${profil.petit ? 'checked' : ''}></label>
       <label>Ouvrir toutes les leçons <input type="checkbox" name="toutOuvert" ${profil.toutOuvert ? 'checked' : ''}></label>
-      <button class="danger" data-maintenir>Maintenir pour supprimer ce joueur</button>
+      <button class="danger" data-maintenir>Maintenir pour supprimer ce joueur${synchro.active ? ' partout' : ''}</button>
     </section>
     <section class="reglages"><h2>Son</h2>
       <label>Instrument de l’accompagnement <select name="instrument">${INSTRUMENTS.map(([n], i) => `<option value="${i}" ${reglages.instrument === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -556,13 +610,22 @@ function ecranReglages(message = '') {
       <label>Canal MIDI de l’accompagnement <select name="canal">${Array.from({ length: 16 }, (_, i) => `<option ${reglages.canal === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
       <a class="simple" href="test-midi.html">Vérifier le piano</a>
     </section>
+    <section class="reglages"><h2>Tous les appareils de la famille</h2>
+      ${synchro.active ? `<p data-synchro>${esc(etatSynchro())}</p>
+        <div class="rang"><button class="simple" data-a="synchroniser">Synchroniser maintenant</button><button class="simple" data-a="code">Voir le code</button><button class="simple" data-a="debrancher">Débrancher cet appareil</button></div>`
+    : '<p>Avec le code familial, chacun retrouve ses étoiles, les leçons maison et les enregistrements sur tous les appareils.</p><div class="rang"><button class="simple" data-a="famille">Entrer le code familial</button></div>'}
+    </section>
     <section class="reglages"><h2>Sauvegarde</h2>
-      <p>La progression est gardée seulement sur cette tablette. Effacer les données de Chrome l’efface aussi.</p>
+      <p>${synchro.active ? 'Une copie de plus, dans un fichier à toi.' : 'La progression est gardée seulement sur cette tablette. Effacer les données de Chrome l’efface aussi.'}</p>
       <div class="rang"><button class="simple" data-a="exporter">Enregistrer une sauvegarde</button>
       <label class="simple">Restaurer une sauvegarde<input type="file" accept=".json,application/json"></label></div>
     </section>
     <p class="version">Version ${VERSION}</p></main>`, {
     ...navigation,
+    famille: () => ecranFamille(ecranReglages),
+    synchroniser: () => synchro.echanger().catch(() => {}),
+    code: (b) => { b.textContent = ecrireCode(synchro.code); },
+    debrancher: (b) => { if (b.dataset.sur) { synchro.debrancher(); ecranReglages(); } else { b.dataset.sur = '1'; b.textContent = 'Débrancher ? Rien ne s’efface'; } },
     exporter: async () => {
       const url = URL.createObjectURL(new Blob([await stock.exporter()], { type: 'application/json' }));
       const a = Object.assign(document.createElement('a'), { href: url, download: `piano-man-${new Date().toISOString().slice(0, 10)}.json` });
@@ -570,16 +633,19 @@ function ecranReglages(message = '') {
       setTimeout(() => URL.revokeObjectURL(url), 10000);
     },
   });
+  synchro.addEventListener('etat', () => { const p = racine.querySelector('[data-synchro]'); if (p) p.textContent = etatSynchro(); }, { signal });
   racine.addEventListener('change', async (e) => {
     const { name, value, checked, type, files } = e.target;
     if (type === 'file') {
       if (!files[0]) return;
       try {
         await stock.restaurer(await files[0].text());
+        synchro.apresRestauration();
         location.reload();
       } catch (erreur) { ecranReglages(`${erreur.message}.`); }
       return;
     }
+    if (['notes', 'petit', 'toutOuvert'].includes(name)) profil.modif = Date.now();
     if (name === 'notes') profil.notes = value;
     else if (name === 'petit' || name === 'toutOuvert') profil[name] = checked;
     else if (name === 'metronome' || name === 'sonTablette') reglages[name] = checked;
@@ -603,6 +669,7 @@ function ecranReglages(message = '') {
 }
 
 ecranProfils();
+synchro.suivre();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || new URLSearchParams(location.search).has('horsligne'))) {
   // Une nouvelle version s'installe pendant qu'on regarde l'ancienne : on recharge si personne ne joue encore.
   const miseAJour = !!navigator.serviceWorker.controller;
