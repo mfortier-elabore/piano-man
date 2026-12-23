@@ -34,7 +34,8 @@ La variable `CHROME` donne le chemin de Chrome s'il n'est pas à `/usr/bin/googl
 | `src/scene.js`, `src/disposition.js` | Notes qui tombent et partition |
 | `src/lecteur.js`, `src/app.js`, `src/dessins.js` | Écrans, navigation, dessins |
 | `src/seance.js`, `src/studio.js` | Improvisation en boucle et enregistrement de cinq pistes : moteur, puis écran |
-| `src/voix.js`, `src/chansons.js`, `src/chant.js` | Hauteur de la voix et pointage, paroles, écran de chant. Le son du micro reste sur l'appareil. |
+| `src/voix.js`, `src/paroles.js`, `src/chansons.js`, `src/chant.js` | Hauteur de la voix et pointage, syllabes, chansons, écran de chant. Le son du micro reste sur l'appareil. |
+| `src/transcrire.js`, `src/air-voix.js` | Un air chanté devient des notes, puis une leçon maison |
 | `src/grilles.js` | Suites d'accords et styles d'accompagnement |
 | `src/lecons.js`, `src/repertoire.js`, `src/partition-texte.js` | Parcours, répertoire et petit langage pour écrire les morceaux |
 | `src/fichier-midi.js`, `src/musicxml.js` | Import |
@@ -46,7 +47,7 @@ Dans `src/repertoire.js`, avec `ecrire({ … })`, un `groupe` et un `niveau` de 
 
 ## Ajouter une chanson à chanter
 
-Dans `src/chansons.js`, placer les paroles sur un morceau du répertoire, une syllabe par note de la main droite. Un mauvais compte lève une erreur. Seulement des paroles du domaine public.
+Dans `src/chansons.js`, placer les paroles sur un morceau du répertoire, une syllabe par note de la main droite. Un mauvais compte lève une erreur. Seulement des paroles du domaine public. La façon d'écrire les syllabes est expliquée dans `src/paroles.js`.
 
 ## Ajouter une suite d'accords
 
@@ -64,4 +65,4 @@ Changer `VERSION` dans `src/version.js` et le numéro du cache dans `sw.js` à c
 
 ## Musique et polices
 
-Mélodies du domaine public, arrangements écrits pour l'application. Les mélodies ont été comparées à des recueils ouverts : La Bonne Chanson et Gagnon (projet chanson-encoding), Mutopia et des recueils ABC. « Le blues du chat gris » est un air original. Polices Baloo 2 et Bravura sous licence SIL OFL (voir `fonts/`).
+Mélodies du domaine public, arrangements écrits pour l'application. Les mélodies ont été comparées à des recueils ouverts : La Bonne Chanson et Gagnon (projet chanson-encoding), Mutopia, *Chansons de France* de Weckerlin (Project Gutenberg) et des recueils ABC. « Le blues du chat gris » est un air original. Polices Baloo 2 et Bravura sous licence SIL OFL (voir `fonts/`).

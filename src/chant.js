@@ -48,6 +48,21 @@ export class Micro {
     return estimer(this.tampon, this.ctx.sampleRate);
   }
 
+  /** Garde environ 0,3 s de son, pour mesurer après coup ce qu'un appareil lent a laissé passer. */
+  retenir() {
+    this.analyseur.fftSize = 16384;
+    this.long = new Float32Array(16384);
+  }
+
+  /** Mesures faites il y a « retards » ms, dans l'ordre reçu. */
+  mesurerAvant(retards) {
+    this.analyseur.getFloatTimeDomainData(this.long);
+    return retards.map((ms) => {
+      const fin = this.long.length - Math.round((ms / 1000) * this.ctx.sampleRate);
+      return estimer(this.long.subarray(fin - 2048, fin), this.ctx.sampleRate);
+    });
+  }
+
   fermer() {
     this.source?.disconnect();
     this.flux?.getTracks().forEach((p) => { p.onended = null; p.stop(); });

@@ -6,7 +6,9 @@ import { Son } from './son.js';
 import { LecteurMorceau, touchDo } from './lecteur.js';
 import { Studio } from './studio.js';
 import { EMOTIONS, GRILLES } from './grilles.js';
-import { CHANSONS, GROUPES_CHANT } from './chansons.js';
+import { CHANSONS, GROUPES_CHANT, chansonMaison, melodieChantable } from './chansons.js';
+import { couperParoles, lireParoles } from './paroles.js';
+import { AirVoix } from './air-voix.js';
 import { LecteurChant } from './chant.js';
 import { assembler, lireMidi, proposerRoles } from './fichier-midi.js';
 import { lireMusicXML, ouvrirMxl } from './musicxml.js';
@@ -446,12 +448,65 @@ async function ecranMorceaux(message = '') {
 // Les étoiles du chant vivent avec celles des morceaux : elles se partagent et se fusionnent de la même façon.
 const cleChant = (id) => `chant-${id}`;
 
-function ecranChant() {
-  const tuile = (c) => `<button class="tuile" data-a="chanson" data-id="${c.id}"><b>${esc(c.icone)}</b><span>${esc(c.titre)}</span>${etoiles(profil.morceaux[cleChant(c.id)] ?? 0)}</button>`;
+async function ecranChant() {
+  const maison = (await stock.morceauxImportes().catch(() => [])).filter((m) => m.maison && m.notes.length);
+  const tuile = (c) => `<button class="tuile" data-a="chanson" data-id="${esc(c.id)}"><b>${esc(c.icone)}</b><span>${esc(c.titre)}</span>
+    ${c.auteur || c.langue ? `<small>${esc(c.auteur ?? c.langue)}</small>` : ''}${etoiles(profil.morceaux[cleChant(c.id)] ?? 0)}</button>`;
   const signal = ecran(`${entete('chant')}<main class="page">
+    <section class="unite vert"><h2>Nos chansons</h2><div class="tuiles">
+      <button class="tuile" data-a="inventer"><b>🎤</b><span>Inventer un air</span><small>En chantant</small></button>
+      <button class="tuile" data-a="creer"><b>🎹</b><span>Créer un air</span><small>Au piano</small></button>
+      ${maison.map((m) => `<div class="cadre">${tuile(m)}<button class="oter" data-a="paroles" data-id="${esc(m.id)}">${m.paroles ? 'Changer les paroles' : 'Ajouter des paroles'}</button></div>`).join('')}</div></section>
     ${GROUPES_CHANT.map(([cle, titre, couleur]) => `<section class="unite ${couleur}"><h2>${titre}</h2><div class="tuiles">${CHANSONS.filter((c) => c.groupe === cle).map(tuile).join('')}</div></section>`).join('')}
-  </main>`, { ...navigation, chanson: (b) => ouvrirChanson(CHANSONS.find((c) => c.id === b.dataset.id)) });
+  </main>`, {
+    ...navigation,
+    chanson: (b) => { const m = maison.find((x) => x.id === b.dataset.id); ouvrirChanson(m ? chansonMaison(m) : CHANSONS.find((c) => c.id === b.dataset.id)); },
+    paroles: (b) => ecranParoles(maison.find((x) => x.id === b.dataset.id)),
+    inventer: () => inventerAir(),
+    creer: () => ouvrirStudio(null, null, ecranChant),
+  });
   surveillerEntete(signal, 'chant');
+}
+
+function inventerAir() {
+  let lecteur = null;
+  ecran('', {}, () => lecteur?.fermer());
+  lecteur = new AirVoix(racine, {
+    profil, piano, son, reglages, surRetour: ecranChant,
+    garder: async (m) => { await stock.garderMorceau({ ...m, id: `maison-${crypto.randomUUID()}` }); ecranChant(); },
+  });
+}
+
+/** Paroles d'un air de la famille. On les tape ; les notes sans paroles se chantent sur « la ». */
+function ecranParoles(m) {
+  const total = melodieChantable(m).length;
+  const signal = ecran(`<main class="page centre"><form class="fiche large" novalidate>
+    <h1>${esc(m.titre)}</h1>
+    <label class="colonne">Paroles <textarea name="paroles" rows="5" maxlength="4000" autocapitalize="sentences" placeholder="Mon pe-tit chat">${esc(m.paroles ?? '')}</textarea></label>
+    <p class="compte" role="status"></p>
+    <p class="apercu-paroles" aria-label="Aperçu"></p>
+    <p>Un trait d’union sépare les syllabes. Un _ garde la même syllabe sur la note suivante.</p>
+    <p class="alerte" role="alert"></p>
+    <div class="rang"><button type="button" class="simple" data-a="annuler">Retour</button>
+      <button type="button" class="simple" data-a="couper">Couper en syllabes</button><button class="principal">Garder</button></div>
+  </form></main>`, {
+    annuler: () => ecranChant(),
+    couper: () => { zone.value = couperParoles(zone.value); compter(); },
+  });
+  const zone = racine.querySelector('textarea');
+  const compter = () => {
+    const n = lireParoles(zone.value).flat().length;
+    const reste = total - n;
+    racine.querySelector('.compte').textContent = `${n} syllabe${n > 1 ? 's' : ''} pour ${total} notes. ${!n ? 'L’air se chante sur « la ».' : reste > 0 ? `Encore ${reste} à placer, sinon « la ».` : reste < 0 ? `${-reste} de trop, dites sur la dernière note.` : 'Le compte est bon !'}`;
+    racine.querySelector('.apercu-paroles').innerHTML = n ? chansonMaison({ ...m, paroles: zone.value }).lignes.map((l) => l.map((s) => `<span>${esc(s.texte || '…')}</span>${s.finMot ? ' ' : ''}`).join('')).join('<br>') : '';
+  };
+  compter();
+  zone.addEventListener('input', compter, { signal });
+  racine.querySelector('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    // La date départage deux appareils qui ont changé les mêmes paroles.
+    try { await stock.garderMorceau({ ...m, paroles: zone.value.trim(), date: Date.now() }); ecranChant(); } catch { racine.querySelector('.alerte').textContent = 'L’appareil refuse d’enregistrer les paroles.'; }
+  }, { signal });
 }
 
 function ouvrirChanson(chanson) {

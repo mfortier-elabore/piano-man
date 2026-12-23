@@ -1,14 +1,23 @@
 // Chansons du mode chant : les paroles, posées sur les airs du répertoire. Paroles traditionnelles ou du domaine public.
-//   lu-ne   deux syllabes d'un mot        --   vrai trait d'union (Prê-te--moi)
-//   _       la syllabe continue sur la note suivante        /   nouvelle ligne
+// La façon d'écrire les syllabes est expliquée dans paroles.js.
 
 import { MORCEAUX, iconeMorceau } from './lecons.js';
+import { lireParoles } from './paroles.js';
 
 const PONT = `Sur le pont d’A-vi-gnon, l’on y dan-se, l’on y dan-se, /
   Sur le pont d’A-vi-gnon, l’on y dan-se tous en rond.`;
 const DIVIN = `Il est né, le di-vin en-fant, / Jou-ez, haut-bois, ré-son-nez, mu-set-tes ! /
   Il est né, le di-vin en-fant, / Chan-tons tous son a-vè-ne-ment !`;
-const GLORIA = 'Glo _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ri-a /';
+const GLORIA = `Glo${'-_'.repeat(15)}-ri-a /`;
+
+const DAGOBERT = 'Le bon roi Da-go-bert / A mis sa cu-lotte à l’en-vers,';
+const CANADIENNE = 'Vi-ve la Ca-na-dien-ne et ses jo-lis _ yeux _ doux,';
+const BONVENT = 'V’là l’bon vent, v’là l’jo-li vent, / V’là l’bon vent, ma mi-e';
+const MOINE = 'Ah ! si mon moi-ne vou-lait dan-ser,';
+const CAPUCHON = 'Un ca-pu-chon je lui don-ne-rais.';
+const MALBROUGH = `Mal-brough s’en va--t\u2011en guer-re, / Mi-ron-ton, ton, ton, mi-ron-tai-ne, / Mal-brough s’en va--t\u2011en guer-re, / Ne sait quand re-vien-dra.`;
+const FALALA = 'Fa la la la la, la la la la!';
+const MACDONALD = 'Old Mac-Don-ald had a farm, / E--I--E--I--O.';
 
 const PAROLES = {
   clair: 'Au clair de la lu-ne, mon a-mi Pier-rot, / Prê-te--moi ta plu-me pour é-crire un mot.',
@@ -29,42 +38,154 @@ const PAROLES = {
   'divin-enfant': `${DIVIN} / De-puis plus de qua-tre mille ans / Nous le pro-met-taient les pro-phè-tes, /
     De-puis plus de qua-tre mille ans / Nous at-ten-dions cet heu-reux temps. / ${DIVIN}`,
   anges: `Les an-ges dans nos cam-pagnes / Ont en-ton-né l’hymn’ des cieux, / Et l’é-cho de nos mon-tagnes / Re-dit ce chant mé-lo-dieux : /
-    ${GLORIA} in ex-cel-sis De-o ! / ${GLORIA} in ex-cel-sis De _ o !`,
+    ${GLORIA} in ex-cel-sis De-o ! / ${GLORIA} in ex-cel-sis De-_-o !`,
   'bergere-noel': `D’où viens--tu, ber-gè-re, d’où viens--tu ? / Je viens de l’é-ta-ble, de m’y pro-me-ner, / J’ai vu un mi-ra-cle ce soir ar-ri-vé.`,
+  tabac: 'J’ai du bon ta-bac dans ma ta-ba-tiè-re, / J’ai du bon ta-bac, tu n’en au-ras pas.',
+  maman: `Ah ! vous di-rai--je, ma-man, / Ce qui cau-se mon tour-ment ? / Pa-pa veut que je rai-sonne /
+    Comme u-ne gran-de per-sonne. / Moi, je dis que les bon-bons / Va-lent mieux que la rai-son.`,
+  ane: `Mon âne, mon âne a / Bien mal à la têt’. / Ma-dam’ lui a fait fair’ / Un bon-net pour sa fêt’, / Un bon-net pour sa fêt’, /
+    Et des sou-liers li-las, la la, / Et des sou-liers li-las.`,
+  dagobert: `${DAGOBERT} / ${DAGOBERT} / Le grand saint É-loi lui dit : Ô mon roi ! / Vo-tre Ma-jes-té est mal cu-lot-tée. /
+    C’est vrai, lui dit le roi, / Je vais la re-mettre à l’en-droit.`,
+  cadet: `Ca-det Rous-selle a trois mai-sons, / Ca-det Rous-selle a trois mai-sons, / Qui n’ont ni pou-tres ni che-vrons, / Qui n’ont ni pou-tres ni che-vrons. /
+    C’est pour lo-ger les hi-ron-del-les, / Que di-rez--vous d’Ca-det Rous-sel-le ? / Ah ! ah ! ah ! oui, vrai-ment, / Ca-det Rous-selle est bon en-fant.`,
+  coquelicot: `J’ai des-cen-du dans mon jar-din, / J’ai des-cen-du dans mon jar-din / Pour y cueil-lir du ro-ma-rin. /
+    Gen-til coq’-li-cot, mes-da-mes, / Gen-til coq’-li-cot nou-veau.`,
+  guilleri: `Il é-tait un p’tit hom-me / Qui s’ap-p’lait Guil-le-ri, / Ca-ra-bi ; il s’en fut à la chas-se, / À la chasse aux per-drix, / Ca-ra-bi, /
+    Ti-ti, ca-ra-bi, / To-to, ca-ra-bo, / Com-pè-re Guil-le-ri. / Te lai-ras--tu, te lai-ras--tu, / Te lai-ras--tu mou-_-rir ?`,
+  tartine: `Il é-tait un’ da-me Tar-ti-ne / Dans un beau pa-lais de beurr’ frais. / La mu-raille é-tait de fa-ri-ne, / Le par-quet é-tait de cro-quets. /
+    Sa chambre à cou-cher, / É-tait d’é-chau-dés, / Son lit de bis-cuits, / C’est fort bon la nuit.`,
+  dumollet: `Bon vo-ya-ge, cher Du-mol-let, / À Saint--Ma-lo dé-bar-quez sans nau-fra-ge ! / Bon vo-ya-ge, cher Du-mol-let, / Et re-ve-nez si le pa-ys vous plaît !`,
+  lapalisse: `Mes-sieurs, vous plaît--il d’ou-ïr / L’air du fa-meux La Pa-lis-se ? / Il pour-ra vous ré-jou-ir / Pour-vu qu’il vous di-ver-tis-se. /
+    La Pa-lisse eut peu de bien / Pour sou-te-nir sa nais-san-ce, / Mais il ne man-qua de rien / Dès qu’il fut dans l’a-bon-dan-ce.`,
+  bois: `Nous n’i-rons plus au bois, les lau-riers sont cou-_-pés. / La bel-le que voi-là i-ra les ra-mas-_-ser. /
+    En-trez dans la dan-se, / Vo-yez comme on dan-se, / Sau-tez, dan-sez, / Em-bras-sez qui vous vou-drez.`,
+  blonde: `Dans les jar-dins d’mon pè-re, / Les li-las sont fleu-ris, / Dans les jar-dins d’mon pè-re, / Les li-las sont fleu-ris, /
+    Tous les oi-seaux du mon-de / Vien-nent y fair’ leurs nids. / Au-près de ma blon-de, / Qu’il fait bon, fait bon, fait bon, / Au-près de ma blon-de, / Qu’il fait bon dor-mir.`,
+  alouette: 'A-lou-et-te, gen-tille a-lou-et-te, / A-lou-et-te, je te plu-me-rai.',
+  canadienne: `Vi-ve la Ca-na-dien-_-ne, vo-le, mon cœur, / Vo-_-_-_-le, / ${CANADIENNE} / Et ses jo-lis yeux doux, doux, doux, / Et ses jo-lis yeux doux, /
+    Et ses jo-lis yeux doux, doux, doux, / Et ses jo-lis yeux doux. / Vi-ve la Ca-na-dien-_-ne, vo-le, mon cœur, / Vo-_-_-_-le, / ${CANADIENNE}`,
+  bonvent: `${BONVENT} m’ap-pel-le, / V’là l’bon vent, v’là l’jo-li vent, / V’là l’bon vent, ma mi-e m’at-tend. /
+    Der-rièr’ chez nous y’a un é-tang, / Der-rièr’ chez nous y’a un é-tang, / Trois beaux ca-nards s’en vont bai-gnant. /
+    ${BONVENT} m’ap-pel-le, / V’là l’bon vent, v’là l’jo-li vent, / V’là l’bon vent, ma mi-e m’at-tend.`,
+  'saint-malo': `À Saint--Ma-lo, beau port de mer, / À Saint--Ma-lo, beau port de mer, / Trois gros na-vir’s sont ar-ri-vés. /
+    Nous i-rons sur l’eau, / Nous y prom’, pro-me-ner, / Nous i-rons jou-er dans l’î-_-le.`,
+  moine: `${MOINE} / ${MOINE} / ${CAPUCHON} / ${CAPUCHON} / Dan-se, mon moi-ne, dan-se ! / Tu n’en-tends pas la dan-se, / T’en-tends pas mon mou-lin, lon la, / Tu n’en-tends pas mon mou-lin mar-cher.`,
+  malbrough: `${MALBROUGH} / Ne sait quand re-vien-dra, / Ne sait quand re-vien-dra, / ${MALBROUGH}`,
+  minuit: `Mi-nuit, chré-tiens, c’est l’heu-re so-len-nel-le / Où l’Hom-me Dieu des-cen-dit jus-qu’à nous, /
+    Pour ef-fa-cer la tache o-ri-gi-nel-le / Et de son Père ar-rê-ter le cour-roux. / Le monde en-tier tres-sail-le d’es-pé-ran-ce / À cet-te nuit qui lui donne un Sau-veur. /
+    Peuple, à ge-noux, at-tends ta dé-li-vran-ce ! / No-ël, _ No-ël, voi-ci le Ré-demp-_-teur, / No-ël, No-ël, voi-ci le Ré-demp-_-teur !`,
+  nuit: `Si-_-lent night, ho-_-ly night, / All is calm, all is bright, / Round yon Vir-_-gin, Moth-er and Child, / Ho-ly In-fant so ten-der and mild, /
+    Sleep in heav-en-ly peace, _ / Sleep _ in heav-en-ly peace. _`,
+  souhaits: `We wish you a mer-ry Christ-mas, / We wish you a mer-ry Christ-mas, / We wish you a mer-ry Christ-mas / And a hap-py New Year. /
+    Good ti-dings we bring to you and your kin, / Good ti-dings for Christ-mas and a hap-py New Year.`,
+  halls: `Deck the halls with boughs of hol-ly, / ${FALALA} / ’Tis the sea-son to be jol-ly, / ${FALALA} / Don we now our gay ap-par-el, / ${FALALA} /
+    Troll the an-cient Yule-tide car-ol, / ${FALALA}`,
+  monde: `Joy to the world, the Lord is come, / Let earth re-ceive her King. / Let ev-_-’ry _ heart _ _ pre-pare _ Him _ room, _ _ /
+    And heav’n and na-ture _ sing, / And _ heav’n and na-ture _ sing, / And _ heav’n, _ and heav’n _ and _ na-ture sing.`,
+  'trois-rois': `We three kings of O-ri-ent are, / Bear-ing gifts we trav-erse a-far, / Field and foun-tain, moor and moun-_-tain, / Fol-low-ing yon-der star. /
+    O _ star of won-der, star of night, / Star with roy-al beau-ty bright, / West-ward lead-ing, still pro-ceed-ing, / Guide us to thy per-fect light.`,
+  wenceslas: `Good King Wen-ces-las looked out / On the feast of Ste-phen, / When the snow lay round a-bout, / Deep and crisp and e-ven. /
+    Bright-ly shone the moon that night, / Though the frost was cru-el, / When a poor man came in sight, / Gath-’ring win-ter fu-_-el.`,
+  auld: `Faut--il nous quit-ter sans es-poir, / Sans es-poir de re-tour, / Faut--il nous quit-ter sans es-poir / De nous re-voir un jour ? /
+    Ce n’est qu’un au re-voir, mes frères, / Ce n’est qu’un au re-voir, / Oui, nous nous re-ver-rons, mes frères, / Ce n’est qu’un au re-voir.`,
+  joie: `Freu-de, schö-ner Göt-ter-fun-ken, / Toch-ter aus E-ly-si-um, / Wir be-tre-ten feu-er-trun-ken, / Himm-li-sche, dein Hei-lig-tum.`,
+  mouton: `Ma-ry had a lit-tle lamb, / Lit-tle lamb, lit-tle lamb, / Ma-ry had a lit-tle lamb, / Its fleece was white as snow.`,
+  mcdonald: `${MACDONALD} / And on his farm he had a cow, / E--I--E--I--O. / With a moo moo here and a moo moo there, /
+    Here a moo, there a moo, ev-’ry-where a moo moo, / ${MACDONALD}`,
+  saints: `Oh, when the saints go march-ing in, / Oh, when the saints go march-ing in, / Lord, I want to be in that num-ber, / Oh, when the saints go march-ing in.`,
+  susanna: `Oh, I come from Al-a-bam-a / With my ban-jo on my knee, / I’m go-in’ to Lou’-si-an-a, / There my true love for to see. /
+    Oh! Su-san-na, oh, don’t you cry for me, / For I come from Al-a-bam-a / With my ban-jo on my knee.`,
+  grace: `A-maz-ing _ grace, how sweet the sound / That saved a _ wretch like me. / I once was _ lost, but now am found, / Was blind, but _ now I see.`,
+  clementine: `In a cav-ern, in a can-yon, / Ex-ca-vat-ing for a mine, / Dwelt a min-er, for-ty--nin-er, / And his daugh-ter Clem-en-tine. /
+    Oh my dar-ling, oh my dar-ling, / Oh my dar-ling Clem-en-tine, / You are lost and gone for-ev-er, / Dread-ful sor-ry, Clem-en-tine.`,
+  bonnie: `My Bon-nie lies o-ver the o-cean, / My Bon-nie lies o-ver the sea, / My Bon-nie lies o-ver the o-cean, / Oh, bring back my Bon-nie to me. /
+    Bring back, bring back, / Oh, bring back my Bon-nie to me, to me, / Bring back, bring back, / Oh, bring back my Bon-nie to me.`,
+  riviere: `From this val-ley they say you are go-ing, / We will miss your bright eyes and sweet smile, / For they say you are tak-ing the sun-shine / That has bright-ened our path-way a-while.`,
+  yankee: `Yan-kee Doo-dle went to town / A--rid-ing on a po-ny, / He stuck a feath-er in his cap / And called it mac-a-ro-ni. /
+    Yan-kee Doo-dle, keep it up, / Yan-kee Doo-dle dan-_-dy, / Mind the mu-sic and the step / And with the girls be han-dy.`,
 };
 
-/** Texte → lignes de syllabes { texte, finMot }. Une syllabe vide prolonge la précédente. */
-function lireParoles(texte) {
-  return texte.split('/').map((ligne) => ligne.trim().split(/\s+/)
-    // La ponctuation détachée (« ? », « ! ») reste collée au mot d'avant.
-    .reduce((mots, m) => { if (/^[?!:;]$/.test(m) && mots.length) mots[mots.length - 1] += `\u00a0${m}`; else mots.push(m); return mots; }, [])
-    .flatMap((mot) => {
-      if (mot === '_') return [{ texte: '', finMot: false }];
-      const parts = mot.replace(/--/g, '\u2011-').split('-');
-      return parts.map((t, i) => ({ texte: t, finMot: i === parts.length - 1 }));
-    }));
-}
+const melodieDe = (notes) => (notes.some((n) => n.main === 'D') ? 'D' : 'G');
+const base = (m) => ({ id: m.id, titre: m.titre, icone: iconeMorceau(m), bpm: m.tempos[0].bpm, longueur: m.longueur, mesures: m.mesures });
+const poser = (s, { midi, debut, duree }) => ({ ...s, midi, debut, duree });
 
-function chanson(id, groupe) {
+function chanson(id, groupe, langue) {
   const m = MORCEAUX[id];
-  const voix = m.notes.filter((n) => n.main === 'D');
+  const main = melodieDe(m.notes);
+  const voix = m.notes.filter((n) => n.main === main);
   const lignes = lireParoles(PAROLES[id]);
   const total = lignes.reduce((n, l) => n + l.length, 0);
   if (total !== voix.length) throw new Error(`${m.titre} : ${total} syllabes pour ${voix.length} notes`);
   let i = 0;
-  return {
-    id, groupe, titre: m.titre, icone: iconeMorceau(m), bpm: m.tempos[0].bpm, longueur: m.longueur, mesures: m.mesures,
-    lignes: lignes.map((l) => l.map((s) => { const { midi, debut, duree } = voix[i++]; return { ...s, midi, debut, duree }; })),
-    accompagnement: m.notes.filter((n) => n.main !== 'D'),
-  };
+  return { ...base(m), groupe, langue, lignes: lignes.map((l) => l.map((s) => poser(s, voix[i++]))), accompagnement: m.notes.filter((n) => n.main !== main) };
 }
 
-export const GROUPES_CHANT = [['comptines', 'Comptines', 'vert'], ['ici', 'Chansons d’ici', 'bleu'], ['noel', 'Noël', 'corail']];
+export const GROUPES_CHANT = [['comptines', 'Comptines et chansons', 'vert'], ['ici', 'Chansons d’ici', 'bleu'], ['noel', 'Noël', 'corail'], ['ailleurs', 'Airs d’ailleurs', 'ambre']];
+const groupe = (cle, ids, langue) => ids.split(' ').map((id) => chanson(id, cle, langue));
 export const CHANSONS = [
-  ...['clair', 'jacques', 'avignon', 'choux', 'navire', 'bergere'].map((id) => chanson(id, 'comptines')),
-  ...['fontaine', 'aviron'].map((id) => chanson(id, 'ici')),
-  ...['sapin', 'divin-enfant', 'anges', 'bergere-noel'].map((id) => chanson(id, 'noel')),
+  ...groupe('comptines', 'clair jacques avignon choux navire bergere tabac maman ane dagobert cadet coquelicot tartine guilleri dumollet lapalisse bois blonde'),
+  ...groupe('ici', 'fontaine aviron alouette canadienne bonvent saint-malo moine malbrough'),
+  ...groupe('noel', 'sapin divin-enfant anges bergere-noel minuit'),
+  ...groupe('noel', 'nuit souhaits halls monde trois-rois wenceslas', 'En anglais'),
+  ...groupe('ailleurs', 'auld'),
+  ...groupe('ailleurs', 'joie', 'En allemand'),
+  ...groupe('ailleurs', 'mouton mcdonald saints susanna grace clementine bonnie riviere yankee', 'En anglais'),
 ];
+
+/* ---------- Airs créés dans la famille ---------- */
+
+/** Une seule note à la fois : la plus haute de la main droite, sinon de la gauche. Les notes trop loin changent d'octave. */
+export function melodieChantable(morceau) {
+  const main = melodieDe(morceau.notes);
+  const parDebut = new Map();
+  for (const n of morceau.notes) {
+    if (n.main !== main) continue;
+    const autre = parDebut.get(n.debut);
+    if (!autre || n.midi > autre.midi) parDebut.set(n.debut, n);
+  }
+  const notes = [...parDebut.values()].sort((a, b) => a.debut - b.debut);
+  const milieu = [...notes].sort((a, b) => a.midi - b.midi)[Math.floor(notes.length / 2)]?.midi ?? 60;
+  return notes.map((n, i) => ({
+    debut: n.debut, duree: Math.min(n.duree, (notes[i + 1]?.debut ?? Infinity) - n.debut),
+    midi: Math.abs(n.midi - milieu) > 9 ? n.midi - 12 * Math.round((n.midi - milieu) / 12) : n.midi,
+  }));
+}
+
+/** Coupe les notes sans paroles en lignes courtes, de préférence à un silence ou à une barre de mesure. */
+function couperLignes(notes, mesures) {
+  const lignes = [[]];
+  notes.forEach((n, i) => {
+    const l = lignes.at(-1);
+    const avant = notes[i - 1];
+    const silence = avant && n.debut - avant.debut - avant.duree >= 1;
+    const barre = mesures.some((m) => Math.abs(m.debut - n.debut) < 1e-6);
+    if ((silence && l.length >= 3) || (barre && l.length >= 6) || l.length >= 10) lignes.push([n]); else l.push(n);
+  });
+  return lignes;
+}
+
+/**
+ * Leçon maison → chanson. Les paroles sont facultatives et peuvent mal compter :
+ * les notes en trop se chantent sur « la », les syllabes en trop rejoignent la dernière note.
+ */
+export function chansonMaison(morceau) {
+  const notes = melodieChantable(morceau);
+  const lignes = [];
+  let i = 0;
+  for (const syllabes of lireParoles(morceau.paroles ?? '')) {
+    const ligne = syllabes.slice(0, notes.length - i).map((s) => poser(s, notes[i++]));
+    if (ligne.length) lignes.push(ligne);
+    const reste = syllabes.slice(ligne.length);
+    if (reste.length) {
+      const n = lignes.at(-1).at(-1);
+      n.texte += (n.finMot ? ' ' : '') + reste.map((s) => s.texte + (s.finMot ? ' ' : '')).join('').trimEnd();
+      n.finMot = true;
+    }
+  }
+  if (i < notes.length) lignes.push(...couperLignes(notes.slice(i), morceau.mesures).map((l) => l.map((n) => poser({ texte: 'la', finMot: true }, n))));
+  return { ...base(morceau), auteur: morceau.auteur, maison: true, lignes, accompagnement: morceau.notes.filter((n) => n.main !== melodieDe(morceau.notes)) };
+}
 
 /** Décale la chanson pour que son milieu tombe sur la note confortable de la personne (voix, en demi-tons MIDI). */
 export function transposer(c, voix) {

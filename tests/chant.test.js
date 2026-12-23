@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CHANSONS, transposer } from '../src/chansons.js';
+import { CHANSONS, chansonMaison, melodieChantable, transposer } from '../src/chansons.js';
+import { composerLecon } from '../src/lecon-maison.js';
+import { couperParoles, lireParoles } from '../src/paroles.js';
+import { allonger, couperEnDeux, effacer, mettreEnRythme, notesDeVoix, rendreFacile } from '../src/transcrire.js';
 import { bilan, doublees, ecarter, pointer } from '../src/chant.js';
 import { DUREE, accompagnement, melodie } from '../chant/phrase.js';
 import { ecart, entendue, estimer, expliquer, noter, noterLibre } from '../src/voix.js';
@@ -138,7 +141,8 @@ function chanterChanson(chanson, voix, { faire = (l) => l, forceVoix = 0.2, forc
 }
 
 test('chansons : une syllabe par note, et des lignes qui se suivent', () => {
-  assert.ok(CHANSONS.length >= 10);
+  assert.ok(CHANSONS.length >= 48);
+  assert.equal(new Set(CHANSONS.map((c) => c.id)).size, CHANSONS.length);
   for (const c of CHANSONS) {
     const notes = c.lignes.flat();
     assert.ok(notes[0].texte, c.titre);
@@ -152,7 +156,7 @@ test('chansons : une syllabe par note, et des lignes qui se suivent', () => {
   }
 });
 
-for (const id of ['clair', 'jacques', 'choux', 'fontaine', 'sapin', 'bergere-noel']) {
+for (const id of ['clair', 'jacques', 'fontaine', 'sapin', 'tabac', 'dagobert']) {
   const c = CHANSONS.find((x) => x.id === id);
   test(`${c.titre} : trois étoiles si on chante juste, aucune si le piano joue seul`, () => {
     for (const voix of [48, 64]) {
@@ -206,4 +210,63 @@ test('chant : indulgent pour qui apprend, sans récompenser n’importe quoi', (
     assert.ok(mauvais.every((e) => e < 3), dire);
     assert.ok(mauvais.filter((e) => e === 1).length >= 9, dire);
   }
+});
+
+/* Airs de la famille */
+
+const air = (notes, plus = {}) => ({ id: 'maison-1', titre: 'Air', icone: '⭐', tempos: [{ temps: 0, bpm: 90 }], longueur: 8, mesures: [{ debut: 0, duree: 4, num: 4, den: 4 }, { debut: 4, duree: 4, num: 4, den: 4 }],
+  notes: notes.map(([debut, duree, midi, main = 'D']) => ({ debut, duree, midi, main })), ...plus });
+
+test('air de la famille : une note à la fois, sans changer le morceau', () => {
+  const m = air([[0, 2, 60], [0, 2, 64], [0, 4, 48, 'G'], [1, 1, 65], [2, 1, 88], [0, 4, 52, 'A']]);
+  const avant = JSON.stringify(m);
+  assert.deepEqual(melodieChantable(m).map((n) => [n.debut, n.duree, n.midi]), [[0, 1, 64], [1, 1, 65], [2, 1, 64]]);
+  assert.deepEqual(chansonMaison(m).accompagnement.map((n) => n.midi), [48, 52]);
+  assert.equal(JSON.stringify(m), avant);
+  assert.equal(melodieChantable(air([[0, 1, 50, 'G'], [1, 1, 40, 'A']]))[0].midi, 50, 'main gauche seule');
+});
+
+test('air de la famille : paroles justes, trop courtes, trop longues ou absentes', () => {
+  const quatre = [[0, 1, 60], [1, 1, 62], [2, 1, 64], [3, 1, 65]];
+  const dire = (paroles) => chansonMaison(air(quatre, { paroles })).lignes.map((l) => l.map((n) => n.texte + (n.finMot ? ' ' : '')).join('').trim());
+  assert.deepEqual(dire('Mon pe-tit\nchat'), ['Mon petit', 'chat']);
+  assert.deepEqual(dire('Mon chat'), ['Mon chat', 'la la']);
+  assert.deepEqual(dire('Mon tout pe-tit chat gris'), ['Mon tout petit chat gris']);
+  assert.deepEqual(dire(undefined), ['la la la la']);
+  assert.deepEqual(dire('  \n / '), ['la la la la']);
+});
+
+test('syllabes : découpage proposé, sans défaire ce qui est coupé à la main', () => {
+  const c = couperParoles("Au clair de la lune, mon ami Pierrot\nJ'ai mangé une pomme et une belle grenouille");
+  assert.equal(c, 'Au clair de la lu-ne, mon a-mi Pier-rot\nJ’ai man-gé u-ne pomme et u-ne bel-le gre-nouil-le');
+  assert.equal(couperParoles(c), c);
+  assert.equal(lireParoles('Prê-te--moi ta plu-me !')[0].length, 6);
+});
+
+test('air chanté : les notes et le rythme sont retrouvés, voix grave ou aiguë', () => {
+  for (const [id, voix] of [['clair', 50], ['jacques', 64.3], ['maman', 57], ['saints', 62]]) {
+    const c = transposer(CHANSONS.find((x) => x.id === id), voix);
+    const vrai = c.lignes.flat();
+    let g = 5;
+    const h = () => { g = (g * 16807) % 2147483647; return g / 2147483647 - 0.5; };
+    const chante = vrai.map((n) => ({ debut: n.debut * 600 + 180 + h() * 90, duree: n.duree * 600 * 0.88, midi: n.midi + 0.3 + h() * 0.4 }));
+    const r = mettreEnRythme(notesDeVoix(trames(chanter(chante, c.longueur * 600 + 600))), 100);
+    const relatif = (liste) => liste.map((n) => [n.debut - liste[0].debut, n.midi - liste[0].midi]);
+    assert.deepEqual(relatif(r.notes), relatif(vrai), c.titre);
+    const facile = rendreFacile(r.notes);
+    assert.deepEqual(relatif(facile), relatif(vrai));
+    assert.ok(facile.every((n) => ![1, 3, 6, 8, 10].includes(n.midi % 12)), 'touches blanches');
+    const seance = { grille: null, style: null, bpm: 100, temps: 4, longueur: Math.ceil(c.longueur / 4) * 4 + 4, pistes: [{ notes: facile.map((n) => ({ ...n, velocite: 72 })) }] };
+    const m = composerLecon(seance, { titre: 'a', roles: ['D'], partage: 0, pas: r.pas });
+    assert.deepEqual(relatif(m.notes), relatif(vrai), 'la leçon garde l’air');
+  }
+  assert.deepEqual(notesDeVoix(trames(new Float32Array(F))), []);
+});
+
+test('air chanté : corrections à la main', () => {
+  const n = [{ debut: 0, duree: 1, midi: 60 }, { debut: 1, duree: 1, midi: 62 }, { debut: 2, duree: 2, midi: 64 }];
+  assert.deepEqual(allonger(n, 0, 1).map((x) => x.debut), [0, 2, 3]);
+  assert.deepEqual(allonger(n, 0, -1), n);
+  assert.deepEqual(effacer(n, 1).map((x) => [x.debut, x.duree]), [[0, 2], [2, 2]]);
+  assert.deepEqual(couperEnDeux(n, 2).map((x) => [x.debut, x.duree]), [[0, 1], [1, 1], [2, 1], [3, 1]]);
 });

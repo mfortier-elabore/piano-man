@@ -48,7 +48,9 @@ function fauxMicro(fuite) {
 }
 
 let echecs = 0;
+const filtre = process.argv[2] ?? '';
 async function lancer(nom, action, { midi = true, fuite = 0, viewport = { width: 1280, height: 752 }, refus = false, profil = null } = {}) {
+  if (!nom.includes(filtre)) return;
   const contexte = await nav.newContext({ viewport, locale: 'fr-CA' });
   const page = await contexte.newPage();
   const erreurs = [];
@@ -129,6 +131,7 @@ await Promise.all([
     assert.equal((await etat(page)).profils[0].morceaux['chant-clair'], 3);
     assert.ok((await etat(page)).profils[0].modif, 'la hauteur se partage entre appareils');
     await page.click('.resultat [data-a=retour]');
+    await page.waitForSelector('[data-id=clair] .pleine');
     assert.equal(await page.locator('[data-id=clair] .pleine').count(), 3);
     assert.deepEqual(await page.evaluate(() => pistes.map((p) => p.readyState)), ['ended'], 'micro fermé en quittant');
   }, { profil: {}, fuite: 0.02 }),
@@ -148,6 +151,84 @@ await Promise.all([
     await apercu(page, 'app-phrase-bravo');
     assert.match(await page.textContent('.ligne-chant'), /^Prête.moi ta plume/);
   }, { profil: { voix: 62 }, fuite: 0.02 }),
+  lancer('application, inventer un air : chanté, corrigé, gardé, avec des paroles, puis chanté et joué', async (page) => {
+    await page.click('[data-a=inventer]');
+    await page.click('[data-a=chanter]');
+    const t = 60 / 90;
+    const airChante = [[57, 0, 1], [59, 1, 1], [61, 2, 1], [57, 3, 1], [57, 4, 1], [59, 5, 1], [61, 6, 2]];
+    await page.evaluate(([n, a]) => chanter(n, a), [airChante.map(([m, d, l]) => [m, d * t, l * t]), 4 * t + 0.3]);
+    await page.waitForTimeout((4 + 7) * t * 1000);
+    await apercu(page, 'air-chante');
+    await page.waitForTimeout(1500);
+    await page.click('[data-a=fini]');
+    await page.waitForSelector('.piste-air button');
+    assert.deepEqual(await page.locator('.piste-air button').allTextContents(), ['do', 'ré', 'mi', 'do', 'do', 'ré', 'mi']);
+    assert.equal(await page.evaluate(() => pistes[0].readyState), 'ended', 'micro fermé après la prise');
+    await page.click('.piste-air [data-i="3"]');
+    await page.click('[data-a=haut]');
+    await apercu(page, 'air-corrige');
+    assert.equal(await page.textContent('.piste-air [data-i="3"]'), 'do♯');
+    await page.click('[data-a=bas]');
+    await page.click('[data-a=nommer]');
+    await page.fill('[name=titre]', '<i>Mon air</i>');
+    await page.click('[data-a=image][data-v="🐉"]');
+    assert.equal(await page.inputValue('[name=titre]'), '<i>Mon air</i>');
+    await page.click('.fiche .principal');
+    await page.click('[data-a=paroles]');
+    await page.fill('textarea', 'Mon dragon mange des pommes');
+    await page.click('[data-a=couper]');
+    assert.equal(await page.inputValue('textarea'), 'Mon dra-gon man-ge des pom-mes');
+    assert.match(await page.textContent('.compte'), /8 syllabes pour 7 notes/);
+    await page.fill('textarea', 'Mon dra-gon mange des pom-mes');
+    assert.match(await page.textContent('.compte'), /Le compte est bon/);
+    await apercu(page, 'air-paroles');
+    await page.click('.fiche .principal');
+    const tuile = page.locator('.tuile[data-id^=maison-]');
+    assert.match(await tuile.innerText(), /🐉[\s\S]*<i>Mon air<\/i>[\s\S]*Test/);
+    await apercu(page, 'app-liste-maison');
+    await tuile.click();
+    assert.equal((await page.textContent('.ligne-chant')).trim(), 'Mon dragon mange des pommes');
+    await page.click('[data-a=chanter]');
+    // Milieu de l'air ramené à la voix (60) : ré devient do.
+    await page.evaluate(([n, a]) => chanter(n, a), [airChante.map(([m, d, l]) => [m + 1, d * t, l * t]), 1.7 + 4 * t + 0.1]);
+    await page.waitForSelector('.resultat', { timeout: 30000 });
+    assert.equal(await page.locator('.resultat .pleine').count(), 3, await page.textContent('.resultat'));
+    await page.click('.resultat [data-a=retour]');
+    await page.click('nav [data-a=morceaux]');
+    await page.click('.tuile[data-id^=maison-]');
+    await page.waitForSelector('[aria-label="Étape 1 sur 3"]');
+  }, { profil: { voix: 59 } }),
+  lancer('application, inventer un air : notes répétées gardées quand l’écran rame', async (page) => {
+    // Environ 12 images par seconde.
+    await page.evaluate(() => { const vrai = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => setTimeout(() => vrai(f), 65); window.cancelAnimationFrame = clearTimeout; });
+    await page.click('[data-a=inventer]');
+    await page.click('[data-a=chanter]');
+    const t = 60 / 90;
+    await page.evaluate(([n, a]) => chanter(n, a), [[57, 57, 57, 59, 59, 57].map((m, i) => [m, i * t, t]), 4 * t + 0.3]);
+    await page.waitForTimeout((4 + 6) * t * 1000 + 700);
+    await page.click('[data-a=fini]');
+    await page.waitForSelector('.piste-air button');
+    assert.equal(await page.locator('.piste-air button').count(), 6);
+  }, { profil: {} }),
+  lancer('application, inventer un air : silence, petit écran', async (page) => {
+    await page.click('[data-a=inventer]');
+    await apercu(page, 'air-petit');
+    assert.ok(!await debordement(page), 'accueil');
+    await page.click('[data-a=chanter]');
+    await page.waitForTimeout(3500);
+    assert.ok(!await debordement(page), 'prise');
+    await page.click('[data-a=fini]');
+    await page.waitForSelector('text=Je n’ai pas bien entendu');
+    await page.click('[data-a=chanter]');
+    await page.evaluate(() => chanter([[60, 0, 0.6], [62, 0.67, 0.6], [64, 1.33, 1.3]], 3));
+    await page.waitForTimeout(6500);
+    await page.click('[data-a=fini]');
+    await page.waitForSelector('.piste-air button');
+    await apercu(page, 'air-petit-corrige');
+    assert.ok(!await debordement(page), 'correction');
+    await page.click('[data-a=retour]');
+    await page.waitForSelector('[data-a=inventer]');
+  }, { profil: {}, midi: false, viewport: { width: 390, height: 800 } }),
   lancer('application : le piano seul ne gagne rien, et le message reste gentil', async (page) => {
     await page.click('[data-id=fontaine]');
     await page.click('[data-a=chanter]');
