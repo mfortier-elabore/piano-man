@@ -45,6 +45,67 @@ export const AIRS = [
         A4:.5 G4:.5 A4:.5 B4:.5 G4 R:.5`,
     accords: 'R:.5 G D7 G D7 C D7:2 G:2 D7:2 G:1.5' }),
 
+  // Les neuf airs suivants viennent de recueils libres : Weckerlin (Chansons de France, Project Gutenberg) et des transcriptions ABC.
+  ecrire({ id: 'dagobert', titre: 'Le bon roi Dagobert', groupe: 'comptines', niveau: 1, icone: '🤴', tempo: 100, quintes: 1, mesure: [6, 8], levee: 0.5, rythme: true,
+    D: (() => {
+      const debut = 'A4:.5 A4 G4:.5 | G4:1.5 A4:1.5 | B4:.5 C5:.5 B4:.5 A4:.5 G4:.5 A4:.5';
+      return `B4:.5 | B4 ${debut} | A4:2.5 B4:.5 | B4 ${debut} | G4:2 G4:.5 A4:.5 | B4 B4:.5 B4:.5 C5:.5 D5:.5 | A4 A4:.5 A4:.5 G4:.5 A4:.5 |
+        B4 B4:.5 B4:.5 C5:.5 D5:.5 | A4 A4:.5 A4 B4:.5 | B4 ${debut} | G4:2.5`;
+    })(),
+    accords: 'R:.5 G:1.5 D7:1.5 G:1.5 D7:1.5 G:3 D7:3 G:1.5 D7:1.5 G:1.5 D7:1.5 G:1.5 D7:1.5 G:3 G:3 D7:3 G:3 D7:3 G:1.5 D7:1.5 G:1.5 D7:1.5 G:1.5 D7:1.5 G:2.5' }),
+  ecrire({ id: 'cadet', titre: 'Cadet Rousselle', groupe: 'comptines', niveau: 1, icone: '🏠', tempo: 108, quintes: -1, mesure: [6, 8], levee: 1.5, rythme: true,
+    D: (() => {
+      const vers = 'F4 F4:.5 F4 A4:.5 | F4:1.5 G4:.5 G4:.5 G4:.5 | G4 F4:.5 E4 D4:.5';
+      return `C4:.5 D4:.5 E4:.5 | ${vers} | C4:1.5 C4:.5 D4:.5 E4:.5 | ${vers} | C4 R:.5 G4:.5 G4:.5 G4:.5 | G4 A4:.5 Bb4 A4:.5 | A4 G4:.5 G4:.5 G4:.5 G4:.5 |
+        G4 A4:.5 Bb4 A4:.5 | A4 G4:.5 F4:1.5 | F4:1.5 F4:.5 E4:.5 D4:.5 | C4:1.5 F4:.5 E4:.5 F4:.5 | G4 G4:.5 F4 E4:.5 | F4 R:.5`;
+    })(),
+    accords: 'R:1.5 F:3 F:1.5 C:1.5 C:1.5 G7:1.5 C:1.5 F:1.5 F:3 F:1.5 C:1.5 C:1.5 G7:1.5 C:3 C7:3 F:1.5 C7:1.5 C7:3 F:3 F:3 F:3 C7:3 F:1.5' }),
+  ecrire({ id: 'coquelicot', titre: 'Gentil coquelicot', groupe: 'comptines', niveau: 1, icone: '🌺', tempo: 100, quintes: -1, mesure: [2, 4], levee: 1.5, rythme: true,
+    D: `A4:.5 A4:.5 G4:.5 F4 A4 C5:.5 C5:.5 G4:1.5 A4:.5 A4:.5 G4:.5 F4 A4 C5:.5 C5:.5 G4 R:.5 G4:.5 A4:.5 Bb4:.5 C5 C5 Bb4:.5 A4:.5 G4:3
+        G4:.75 F4:.25 G4:.5 A4:.5 | F4:.5 F4:.5 F4:.5 F4:.5 | G4:.75 F4:.25 G4:.5 A4:.5 | F4:.5 F4:.5 F4`,
+    accords: 'R:1.5 F:3 C7:3 F:3 C7:3 F:3 C7:3 C7:2 F:2 C7:2 F:2' }),
+  ecrire({ id: 'guilleri', titre: 'Compère Guilleri', groupe: 'comptines', niveau: 2, icone: '🏹', tempo: 96, quintes: -1, mesure: [2, 4], levee: 0.5, rythme: true,
+    D: `C4:.5 | F4:.5 F4:.5 F4:.5 A4:.5 | F4 F4:.5 C4:.5 | F4:.5 F4:.5 F4:.5 A4:.5 | F4:.5 F4:.25 F4:.25 F4:.5 F4:.5 | C5:.5 C5:.5 C5:.5 C5:.5 | D5 Bb4:.5 Bb4:.5 |
+        Bb4:.5 Bb4:.5 Bb4:.5 D5:.5 | D5:.5 C5:.25 Bb4:.25 A4:.5 C5:.5 | C5:.5 Bb4:.25 A4:.25 G4:.5 Bb4:.5 | Bb4:.5 A4:.25 G4:.25 F4:.5 F4:.5 |
+        G4:.25 F4:.25 E4:.25 D4:.25 C4 | R:.5 C4:.5 F4:.5 F4:.5 | G4:.75 G4:.25 G4:.5 G4:.5 | A4:.75 G4:.25 A4:.5 C5:.5 | Bb4 A4:.5 G4:.5 | F4:1.5`,
+    accords: 'R:.5 F:2 F:2 F:2 F:2 F:2 Bb:2 Bb:2 Bb:1 F:1 C7:2 F:2 C7:2 F:2 C7:2 F:2 Bb:1 C7:1 F:1.5' }),
+  ecrire({ id: 'tartine', titre: 'Dame Tartine', groupe: 'comptines', niveau: 1, icone: '🍞', tempo: 112, quintes: -1, mesure: [6, 8], levee: 1.5, rythme: true,
+    D: (() => {
+      const vers = 'C5 C5:.5 Bb4:.5 C5:.5 Bb4:.5';
+      const petit = 'A4 A4:.5 A4:.5 Bb4:.5 G4:.5';
+      return `F4 A4:.5 | ${vers} | A4 A4:.5 F4 A4:.5 | ${vers} | A4 R:.5 F4 A4:.5 | ${vers} | A4 A4:.5 F4 A4:.5 | ${vers} | ${petit} | ${petit} | ${petit} |
+        C5 F4:.5 G4:.5 F4:.5 E4:.5 | F4 R:.5`;
+    })(),
+    accords: 'R:1.5 F:1.5 C7:1.5 F:3 F:1.5 C7:1.5 F:3 F:1.5 C7:1.5 F:3 F:1.5 C7:1.5 F:1.5 C7:1.5 F:1.5 C7:1.5 F:1.5 C7:1.5 F:1.5 C7:1.5 F:1.5' }),
+  ecrire({ id: 'dumollet', titre: 'Bon voyage, Monsieur Dumollet', groupe: 'comptines', niveau: 1, icone: '🧳', tempo: 112, mesure: [6, 8], levee: 1.5, rythme: true,
+    D: (() => {
+      const vers = 'E4 C4:.5 G4:.5 A4:.5 B4:.5 | C5:1.5 C5:.5 B4:.5 A4:.5 | G4:.5 A4:.5 G4:.5 F4:.5 E4:.5 D4:.5';
+      return `C5 G4:.5 | ${vers} | E4 C4:.5 C5 G4:.5 | ${vers} | C4:1.5`;
+    })(),
+    accords: 'R:1.5 C:1.5 G7:1.5 C:1.5 F:1.5 C:1.5 G7:1.5 C:3 C:1.5 G7:1.5 C:1.5 F:1.5 C:1.5 G7:1.5 C:1.5' }),
+  ecrire({ id: 'lapalisse', titre: 'La Palisse', groupe: 'comptines', niveau: 2, icone: '⚔️', tempo: 92, mesure: [2, 4], rythme: true,
+    D: (() => {
+      const fin = 'F4:.5 F4:.5 D4:.5 D4:.5 | E4:.5 G4:.5 C4:.5 B3:.25 C4:.25 | E4:.5 D4:.5 C4:.5 B3:.5 | D4 C4:.5 R:.5';
+      return `C4:.5 E4:.5 E4:.5 G4:.5 | F4:.5 D4:.5 D4:.5 D4:.25 D4:.25 | C4:.5 E4:.5 G4:.5 C5:.5 | A4 G4:.5 R:.5 | ${fin} |
+        C5:.5 C5:.5 A4:.5 A4:.5 | B4:.5 D5:.5 G4:.5 F#4:.25 G4:.25 | B4:.5 A4:.5 G4:.5 F#4:.5 | A4 G4:.5 R:.5 | ${fin}`;
+    })(),
+    accords: 'C:2 G7:2 C:2 F:1 C:1 G7:2 C:2 C:1 G7:1 G7:1 C:1 F:2 G:2 G:1 D7:1 D7:1 G:1 G7:2 C:2 C:1 G7:1 G7:1 C:1' }),
+  ecrire({ id: 'bois', titre: 'Nous n’irons plus au bois', groupe: 'comptines', niveau: 1, icone: '🌿', tempo: 96, quintes: -1, mesure: [2, 4], levee: 1.5, rythme: true,
+    D: (() => {
+      const vers = 'C5 D5 | C5:.75 Bb4:.25 A4:.5 C5:.5 | Bb4 A4:.5 G4:.5';
+      return `F4:.5 A4:.5 Bb4:.5 | ${vers} | F4:.5 F4:.5 A4:.5 Bb4:.5 | ${vers} | F4:1.5 R:.5 | F4:.5 F4:.5 F4:.5 G4:.5 | F4 C4:.5 R:.5 | F4:.5 F4:.5 F4:.5 G4:.5 |
+        F4 C4:.5 C5:.5 | A4 C5 | A4:.5 Bb4:.5 C5:.5 Bb4:.5 | G4:.5 F4:.5 E4 | F4 R`;
+    })(),
+    accords: 'R:1.5 F:1 Bb:1 F:2 C7:2 F:2 F:1 Bb:1 F:2 C7:2 F:2 F:2 F:2 F:2 F:2 F:2 F:2 C7:2 F:2' }),
+  ecrire({ id: 'blonde', titre: 'Auprès de ma blonde', groupe: 'comptines', niveau: 2, icone: '🌸', tempo: 116, quintes: 1, mesure: [6, 8], levee: 0.5, rythme: true,
+    D: (() => {
+      const vers = 'B4 C5:.5 B4 A4:.5 | G4:1.5 G4:.5 R:.5 G4:.5 | D5 D5:.5 E5 E5:.5';
+      const refrain = 'G4:1.5 A4:.5 B4:.5 C5:.5 | B4:1.5 D5 R:.5 | A4 C5:.5 B4 A4:.5';
+      return `B4:.5 | ${vers} | D5:1.5 R B4:.5 | ${vers} | D5:1.5 R D5:.5 | E5 E5:.5 E5 B4:.5 | C5:1.5 C5:.5 R:.5 C5:.5 | D5 D5:.5 D5 A4:.5 | B4:2 R |
+        ${refrain} | G4 E4:.5 D4:1.5 | ${refrain} | G4:1.5 R`;
+    })(),
+    accords: 'R:.5 G:1.5 D7:1.5 G:3 G:1.5 C:1.5 G:3 G:1.5 D7:1.5 G:3 G:1.5 C:1.5 G:3 Em:3 Am:3 D7:3 G:3 G:3 G:3 D7:3 G:1.5 D7:1.5 G:3 G:3 D7:3 G:2.5' }),
+
   /* ---------- Folklore d'ici ---------- */
   ecrire({ id: 'fontaine', titre: 'À la claire fontaine', groupe: 'ici', niveau: 1, icone: '⛲', tempo: 80, quintes: -1, mesure: [2, 4],
     D: `F4 F4:.5 A4:.5 | A4:.5 G4:.5 A4:.5 G4:.5 | F4 F4:.5 A4:.5 | A4:.5 G4:.5 A4 | A4 A4:.5 G4:.5 | F4:.5 A4:.5 C5:.5 A4:.5 |
