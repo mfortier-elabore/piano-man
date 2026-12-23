@@ -4,7 +4,7 @@ import { PianoMidi } from '../src/midi.js';
 import { nomNote } from '../src/musique.js';
 import { Son } from '../src/son.js';
 import { DUREE, TEMPS, accompagnement, melodie } from './phrase.js';
-import { centile, ecart, entendue, estimer, expliquer, noter, noterLibre } from './voix.js';
+import { centile, ecart, entendue, estimer, expliquer, noter, noterLibre } from '../src/voix.js';
 
 const $ = (id) => document.getElementById(id);
 const REFERENCE = 3 * TEMPS; // la note de départ, tenue

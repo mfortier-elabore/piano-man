@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { CHANSONS, transposer } from '../src/chansons.js';
+import { bilan, doublees, ecarter, pointer } from '../src/chant.js';
 import { DUREE, accompagnement, melodie } from '../chant/phrase.js';
-import { ecart, entendue, estimer, expliquer, noter, noterLibre } from '../chant/voix.js';
+import { ecart, entendue, estimer, expliquer, noter, noterLibre } from '../src/voix.js';
 
 const F = 48000;
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
@@ -117,4 +119,91 @@ test('avec le piano : une voix plus forte reste suivie', () => {
   const notes = melodie(62);
   const son = meler(chanter(notes, DUREE + 500), jouer(accompagnement(62), DUREE + 500, 0.03));
   assert.ok(noter(trames(son), notes).nombre >= 9);
+});
+
+/* Mode chant */
+
+/** Mesure une chanson comme l'écran le fait : voix et accompagnement dans le même micro. */
+function chanterChanson(chanson, voix, { faire = (l) => l, forceVoix = 0.2, forcePiano = 0.02 } = {}) {
+  const c = transposer(chanson, voix);
+  const ms = 60000 / c.bpm;
+  const enMs = (n) => ({ ...n, debut: n.debut * ms, duree: n.duree * ms });
+  const lignes = c.lignes.map((l) => l.map(enMs));
+  const accords = c.accompagnement.map((n) => ({ ...enMs(n), notes: [n.midi] }));
+  const duree = c.longueur * ms + 500;
+  const son = meler(chanter(faire(lignes.flat()), duree, { force: forceVoix, souffle: 0.0005 }), jouer(accords, duree, forcePiano));
+  const mesures = trames(son).map((x) => ecarter(x, voix, accords.filter((a) => x.t >= a.debut && x.t < a.debut + a.duree).map((a) => a.notes[0])));
+  const ignorees = doublees(lignes.flat(), accords);
+  return bilan(lignes.flatMap((l) => pointer(mesures, l, ignorees)));
+}
+
+test('chansons : une syllabe par note, et des lignes qui se suivent', () => {
+  assert.ok(CHANSONS.length >= 10);
+  for (const c of CHANSONS) {
+    const notes = c.lignes.flat();
+    assert.ok(notes[0].texte, c.titre);
+    notes.reduce((a, b) => { assert.ok(b.debut >= a.debut + a.duree - 1e-6, c.titre); return b; });
+    for (const voix of [45, 52, 60, 67]) {
+      const t = transposer(c, voix);
+      const bas = t.accompagnement.map((n) => n.midi);
+      assert.ok(Math.min(...bas) >= 28 && Math.max(...bas) <= 78, `${c.titre} : accompagnement hors registre`);
+      assert.ok(Number.isInteger((t.ecart - (t.accompagnement[0].midi - c.accompagnement[0].midi)) / 12), `${c.titre} : même ton`);
+    }
+  }
+});
+
+for (const id of ['clair', 'jacques', 'choux', 'fontaine', 'sapin', 'bergere-noel']) {
+  const c = CHANSONS.find((x) => x.id === id);
+  test(`${c.titre} : trois étoiles si on chante juste, aucune si le piano joue seul`, () => {
+    for (const voix of [48, 64]) {
+      const r = chanterChanson(c, voix);
+      assert.equal(r.etoiles, 3, `voix ${voix} : ${JSON.stringify(r)}`);
+      const muet = chanterChanson(c, voix, { faire: () => [] });
+      assert.equal(muet.etoiles, null, `muet ${voix} : ${JSON.stringify(muet)}`);
+    }
+  });
+}
+
+test('chant : chanter faux garde une étoile, et un piano trop fort ne punit pas', () => {
+  const c = CHANSONS.find((x) => x.id === 'clair');
+  let i = 0;
+  const faux = chanterChanson(c, 60, { faire: (l) => l.map((n) => ({ ...n, midi: n.midi + [0, 5, -4, 3, -6, 2, 6, -3][i++ % 8] })) });
+  assert.ok(faux.etoiles === 1 || faux.etoiles === 2, JSON.stringify(faux));
+  const couvert = chanterChanson(c, 60, { forceVoix: 0.01, forcePiano: 0.4 });
+  assert.ok(couvert.etoiles === null && couvert.raison === 'couverte', JSON.stringify(couvert));
+});
+
+test('chant : indulgent pour qui apprend, sans récompenser n’importe quoi', () => {
+  // Trames fabriquées directement : on juge la règle, pas la mesure du micro.
+  const chanson = (c, hauteur, { part = 0.9, retard = 0 } = {}) => {
+    const t = transposer(c, 60);
+    const ms = 60000 / c.bpm;
+    const lignes = t.lignes.map((l) => l.map((n) => ({ ...n, debut: n.debut * ms, duree: n.duree * ms })));
+    const notes = lignes.flat();
+    const mesures = [];
+    for (let x = 0; x < c.longueur * ms + 700; x += 17) {
+      const i = notes.findIndex((n) => x >= n.debut + retard && x < n.debut + retard + n.duree * part);
+      mesures.push(i < 0 ? { t: x, midi: null, clarte: 0, niveau: -95 } : { t: x, midi: hauteur(notes[i], i), clarte: 0.95, niveau: -25 });
+    }
+    return bilan(lignes.flatMap((l) => pointer(mesures, l))).etoiles;
+  };
+  let graine = 7;
+  const hasard = () => { graine = (graine * 16807) % 2147483647; return graine / 2147483647; };
+  const compte = { hachee: [], imprecise: [], monotone: [], hasard: [], bruit: [] };
+  for (const c of CHANSONS) {
+    compte.hachee.push(chanson(c, (n) => n.midi, { part: 0.45, retard: 350 }));
+    compte.imprecise.push(chanson(c, (n, i) => n.midi + [0.5, -0.4, 0.2, -0.6, 0.6, 0, -0.2][i % 7], { part: 0.6, retard: 150 }));
+    compte.monotone.push(chanson(c, () => 60));
+    const tirage = c.lignes.flat().map(() => 54 + hasard() * 12);
+    compte.hasard.push(chanson(c, (n, i) => tirage[i]));
+    compte.bruit.push(chanson(c, () => 54 + hasard() * 12));
+  }
+  const dire = JSON.stringify(compte);
+  assert.ok(compte.hachee.every((e) => e === 3), dire);
+  assert.ok(compte.imprecise.every((e) => e >= 2), dire);
+  assert.ok(compte.bruit.every((e) => e === 1), dire);
+  for (const mauvais of [compte.monotone, compte.hasard]) {
+    assert.ok(mauvais.every((e) => e < 3), dire);
+    assert.ok(mauvais.filter((e) => e === 1).length >= 9, dire);
+  }
 });
