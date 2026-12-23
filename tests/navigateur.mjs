@@ -484,6 +484,71 @@ essai('émotions : chaque grille arrive avec son instrument, un autre choix est 
   await page.waitForSelector('.case');
 });
 
+essai('quatre mains : sections, accords enrichis, notes à viser, en haut, en bas et à deux', async (page) => {
+  const visees = () => page.evaluate(() => [...document.querySelectorAll('.touches .but')].map((e) => Number(e.dataset.m)));
+  await page.click('[data-a=improviser]');
+  await page.click('[data-e=noel]');
+  await page.click('[data-id=neige-jazz]');
+  await page.selectOption('[name=section]', '1');
+  assert.equal(await page.locator('.case').count(), 8);
+  const simples = await page.locator('.case b').allTextContents();
+  await page.click('[data-a=riche]');
+  assert.notDeepEqual(await page.locator('.case b').allTextContents(), simples);
+  await page.screenshot({ path: '/tmp/quatre-haut.png' });
+  // En bas : l'application joue le haut.
+  await page.selectOption('[name=role]', 'bas');
+  await page.locator('[type=range]').fill('160');
+  await enfoncer(page, 48);
+  await page.waitForSelector('.decompte');
+  await page.waitForSelector('.decompte', { state: 'hidden', timeout: 8000 });
+  await attendre(2500);
+  const haut = (await envoisNotes(page)).filter((d) => d[0] === 0x9a && d[2]);
+  assert.ok(haut.length > 3 && haut.every((d) => d[1] >= 67), 'mélodie en haut seulement');
+  await page.waitForSelector('.touches .but');
+  const basses = await visees();
+  assert.ok(basses.length && basses.every((m) => m < 48), 'la basse à jouer');
+  await page.screenshot({ path: '/tmp/quatre-bas.png' });
+  await page.selectOption('[name=role]', 'haut');
+  await page.waitForFunction(() => document.querySelectorAll('.touches .but').length >= 4, null, { timeout: 3000 });
+  await page.screenshot({ path: '/tmp/quatre-haut2.png' });
+  // À deux : l'application se tait, le métronome reste.
+  await page.selectOption('[name=role]', 'deux');
+  await attendre(300);
+  const avant = (await envoisNotes(page)).filter((d) => d[0] === 0x9a && d[2]).length;
+  await attendre(1500);
+  assert.equal((await envoisNotes(page)).filter((d) => d[0] === 0x9a && d[2]).length, avant, 'accompagnement muet');
+  assert.ok(await page.locator('.frontiere').count() === 1 && await page.locator('[data-a=metronome]').isVisible());
+  await page.screenshot({ path: '/tmp/quatre-deux.png' });
+  // Une prise fixe la section ; tout se retrouve à la réouverture.
+  await page.click('[data-piste="0"]');
+  await page.waitForSelector('.piste-c.prise');
+  await attendre(1900); // la prise part à la mesure suivante
+  await enfoncer(page, 64);
+  await page.waitForSelector('.pleine.p0', { timeout: 25000 });
+  assert.ok(await page.locator('[name=section]').isDisabled());
+  await attendre(200);
+  const [s] = await seances(page);
+  assert.deepEqual([s.role, s.section, s.riche, s.longueur], ['deux', 1, true, 32]);
+  await page.click('[data-a=retour]');
+  await page.click('[data-a=seance]');
+  assert.deepEqual([await page.inputValue('[name=role]'), await page.inputValue('[name=section]'), await page.getAttribute('[data-a=riche]', 'aria-pressed')], ['deux', '1', 'true']);
+  await page.click('[data-a=lecon]');
+  await page.waitForSelector('[data-a=annuler]');
+  await page.click('[data-a=annuler]');
+  await page.click('[data-a=retour]');
+});
+
+essai('quatre mains : « En entier » tourne les pages, section par section', async (page) => {
+  await page.click('[data-a=improviser]');
+  await page.click('[data-e=noel]');
+  await page.click('[data-id=vent-swing]');
+  const premiere = await page.textContent('[data-section]');
+  await page.locator('[type=range]').fill('180');
+  await enfoncer(page, 65);
+  await page.waitForFunction((n) => document.querySelector('[data-section]').textContent !== n, premiere, { timeout: 40000 });
+  assert.equal(await page.locator('.case .ici').count(), 1);
+});
+
 essai('enregistrer : deux pistes en boucle, muet, instrument, gardées et rouvertes, effacées', async (page) => {
   await page.click('[data-a=improviser]');
   await page.click('[data-a=libre]');
@@ -671,7 +736,7 @@ for (const [nom, viewport] of [['portrait', { width: 800, height: 1232 }], ['pet
     await verifier('morceaux');
     await page.click('[data-a=improviser]');
     await verifier('improviser');
-    for (const [emotion, id] of [['noel', 'traineau'], ['jazz', 'blues'], ['dramatique', 'secret'], ['colere', 'dispute'], ['majestueux', 'roi'], ['heroique', 'pirates'], ['suspense', 'horloge']]) {
+    for (const [emotion, id] of [['noel', 'traineau'], ['jazz', 'blues'], ['dramatique', 'secret'], ['colere', 'dispute'], ['majestueux', 'roi'], ['heroique', 'pirates'], ['suspense', 'horloge'], ['noel', 'anges-epique'], ['noel', 'sentier-jazz'], ['noel', 'vent-swing'], ['noel', 'neige-gospel']]) {
       await page.click(`[data-e=${emotion}]`);
       await verifier(`émotion ${emotion}`);
       await page.click(`[data-id=${id}]`);
@@ -679,9 +744,10 @@ for (const [nom, viewport] of [['portrait', { width: 800, height: 1232 }], ['pet
       await attendre(200);
       await verifier(id);
       const c = await page.locator('.touches').boundingBox();
+      await page.screenshot({ path: `/tmp/${id}-${viewport.width}.png` });
       assert.ok(c.y + c.height <= viewport.height + 1, 'clavier coupé');
       const coupes = await page.evaluate(() => [...document.querySelectorAll('.case span')].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).map((e) => e.textContent));
-      assert.deepEqual(coupes, [], 'accords coupés');
+      assert.deepEqual(coupes, [], `accords coupés : ${id}`);
       await page.click('[data-a=retour]');
     }
     await page.click('[data-e=epique]');

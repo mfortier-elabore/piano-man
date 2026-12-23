@@ -110,7 +110,7 @@ export function composerLecon({ grille, style, bpm, temps, longueur, pistes }, {
   // Le rythme des mains est écrit en croches égales : l'accompagnement aussi.
   if (avecAccords) voix.push({ role: 'A', notes: accompagner({ ...grille, swing: false }, STYLES[style] ? style : grille.styles[0]) });
   const morceau = assembler({
-    pistes: voix, tempos: [{ temps: 0, bpm }], chiffrages: [{ temps: 0, num: temps, den: 4 }], exact: true,
+    pistes: voix, tempos: [{ temps: 0, bpm }], chiffrages: [grille?.battue ? { temps: 0, num: temps * 2, den: 8 } : { temps: 0, num: temps, den: 4 }], exact: true,
     quintes: grille ? grille.quintes : devinerArmure(eleve),
     pedale: pedaleDe(pistes, roles, pas),
     symboles: avecAccords ? segments(grille).map((s) => ({ temps: s.debut, symbole: s.accord.symbole })) : [],

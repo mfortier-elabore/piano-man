@@ -1,14 +1,16 @@
 // Écran d'improvisation et d'enregistrement : grille d'accords, clavier éclairé et cinq pistes.
 
 import { MAX_PISTES, Seance } from './seance.js';
-import { STYLES, ecrireSymbole, nomsAccord, segments } from './grilles.js';
+import { STYLES, ecrireSymbole, nomLettre, nomsAccord, partie, segments } from './grilles.js';
 import { INSTRUMENTS, VOIES } from './midi.js';
-import { estNoire, nomNote } from './musique.js';
+import { estNoire, midiDepuisNom, nomNote } from './musique.js';
 import { ICONES, cable } from './dessins.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const BAS = 48;
-const HAUT = 84;
+const CLAVIERS = { haut: [48, 84], bas: [36, 72], deux: [36, 84] }; // touches montrées selon la place de l'étudiant
+const ROLES = [['haut', 'Je joue en haut'], ['bas', 'Je joue en bas'], ['deux', 'À deux au piano']];
+const MILIEU = 60;
+const pcDe = (nom) => (midiDepuisNom(`${nom}4`) + 12) % 12;
 
 /**
  * options : grille (ou null pour enregistrer sans accords), sauvegarde (séance déjà enregistrée ou null),
@@ -20,8 +22,13 @@ export class Studio {
     this.racine = racine;
     this.ecouteurs = new AbortController();
     const s = this.sauvegarde;
+    this.source = this.grille; // la grille complète ; this.grille est la section choisie
+    this.section = s?.section ?? null;
+    this.riche = s?.riche ?? false;
+    this.role = (this.grille && s?.role) || 'haut';
+    this.grille = partie(this.source, this);
     this.seance = new Seance({
-      grille: this.grille, style: s?.style, tempo: s?.bpm, temps: this.grille ? undefined : s?.temps ?? 4, longueur: s?.longueur ?? null,
+      grille: this.grille, role: this.role, style: s?.style, tempo: s?.bpm, temps: this.grille ? undefined : s?.temps ?? 4, longueur: s?.longueur ?? null,
       pistes: s?.pistes ?? [],
       envoyer: (...a) => this.envoyer(...a), pedaler: (...a) => this.pedaler(...a), signaler: (e) => this.evenement(e),
     });
@@ -30,10 +37,12 @@ export class Studio {
     this.instrument = this.reglages.instrumentsGrilles?.[this.grille?.id] ?? this.grille?.instrument ?? this.reglages.instrument;
     this.piano.choisirInstrument(VOIES.accompagnement, this.instrument);
     this.metronome = true;
+    if (this.role === 'deux') this.seance.accompagnement = false;
+    this.page = null;
     this.segments = this.grille ? segments(this.grille) : [];
     this.seance.pistes.forEach((p, i) => { if (p) this.piano.choisirInstrument(VOIES.piste(i), p.instrument ?? 0); });
     this.monter();
-    this.piano.viser([BAS, HAUT - 12]);
+    this.placerClavier();
     this.surveillerPiano();
     this.image = requestAnimationFrame(() => this.trame());
   }
@@ -45,22 +54,24 @@ export class Studio {
     this.racine.innerHTML = `<main class="jeu studio">
       <header class="barre">
         <button class="rond" data-a="retour" aria-label="Retour">${ICONES.retour}</button>
-        <h1>${esc(grille?.titre ?? 'Mon enregistrement')}</h1>
+        <h1>${esc(grille?.titre ?? 'Mon enregistrement')}${grille?.sections ? '<small data-section></small>' : ''}</h1>
         ${grille ? `<button class="finir" data-a="finir" hidden>${ICONES.drapeau}<span>Finir</span></button>` : ''}
         <button class="finir" data-a="lecon" hidden>${ICONES.piano}<span>En faire une leçon</span></button>
         <button class="rond" data-a="jouer"></button>
       </header>
       <section class="outils" aria-label="Accompagnement">
-        ${grille ? `<div class="choix" role="group" aria-label="Style">${grille.styles.map((s) => `<button data-style="${s}">${STYLES[s].nom}</button>`).join('')}</div>`
+        ${grille ? `<div class="choix" role="group" aria-label="Style" data-styles>${grille.styles.map((s) => `<button data-style="${s}">${STYLES[s].nom}</button>`).join('')}</div>`
     : `<div class="choix" role="group" aria-label="Temps par mesure"><button data-temps="4">4 temps</button><button data-temps="3">3 temps</button></div>`}
         <label class="vitesse"><span data-v></span><input type="range" min="40" max="180" step="2" value="${seance.bpm}" aria-label="Tempo, en battements par minute"></label>
         ${grille ? `<label class="instrument"><select name="instrument" aria-label="Instrument de l’accompagnement">${this.choixInstrument(this.instrument)}</select></label>
+          <select name="role" aria-label="Ta place au piano">${ROLES.map(([v, n]) => `<option value="${v}" ${v === this.role ? 'selected' : ''}>${n}</option>`).join('')}</select>
+          ${grille.sections ? `<select name="section" aria-label="Partie de la grille"><option value="">En entier</option>${grille.sections.map((x, i) => `<option value="${i}" ${i === this.section ? 'selected' : ''}>${x.nom}</option>`).join('')}</select>
+          <div class="choix"><button data-a="riche">${ICONES.baguette}<span>Enrichis</span></button></div>` : ''}
           <div class="choix"><button data-a="accompagnement">${ICONES.accords}<span>Accords</span></button></div>`
-    : `<div class="choix"><button data-a="metronome">${ICONES.metronome}<span>Métronome</span></button></div>`}
+    : ''}
+        <div class="choix" data-metronome><button data-a="metronome">${ICONES.metronome}<span>Métronome</span></button></div>
       </section>
-      <section class="grille ${grille ? '' : 'libre'}" aria-label="${grille ? 'Suite d’accords' : 'Position'}">${grille ? grille.cases.map((accords, i) => `<div class="case" data-case="${i}">
-        ${accords.map((a) => `<span><b>${ecrireSymbole(a.symbole)}</b>${this.profil.petit || accords.length > 1 ? '' : `<small>${nomsAccord(a, this.profil.notes === 'lettres' ? 'lettres' : 'solfege').join(' ')}</small>`}</span>`).join('')}</div>`).join('')
-    : '<p data-position></p>'}
+      <section class="grille ${grille ? '' : 'libre'}" aria-label="${grille ? 'Suite d’accords' : 'Position'}">${grille ? '<div class="cases"></div>' : '<p data-position></p>'}
         <div class="decompte" hidden></div><div class="voile" hidden></div></section>
       <section class="pistes" aria-label="Pistes enregistrées"></section>
       <div class="touches"></div>
@@ -70,10 +81,8 @@ export class Studio {
     // Le clavier est redessiné à la forme de l'écran, pour ne pas étirer les noms.
     this.observateur = new ResizeObserver(() => {
       const { width, height } = this.$('.touches').getBoundingClientRect();
-      this.$('.touches').innerHTML = this.dessinClavier((22 * 40 * height) / Math.max(1, width));
-      this.touches = new Map([...this.racine.querySelectorAll('[data-m]')].map((e) => [Number(e.dataset.m), e]));
-      this.segment = null;
-      if (!this.seance.enCours) this.placerCurseur(null);
+      this.forme = height / Math.max(1, width);
+      this.redessinerClavier();
     });
     this.touches = new Map();
     this.observateur.observe(this.$('.touches'));
@@ -95,33 +104,111 @@ export class Studio {
     this.afficher();
   }
 
+  /** Grande étendue de l'étudiant : un petit clavier se place dessus. */
+  placerClavier() {
+    const [bas, haut] = CLAVIERS[this.role];
+    this.piano.viser([bas, haut - 12]);
+  }
+
+  redessinerClavier() {
+    if (!this.forme) return;
+    this.$('.touches').innerHTML = this.dessinClavier(this.forme);
+    this.touches = new Map([...this.racine.querySelectorAll('[data-m]')].map((e) => [Number(e.dataset.m), e]));
+    this.segment = null;
+    if (!this.seance.enCours) this.placerCurseur(null);
+  }
+
+  /** Montre une section : ses mesures, son nom, et les notes qui y sonnent bien. */
+  montrerPage(i) {
+    const { grille, profil } = this;
+    if (!grille || this.page === i) return;
+    this.page = i;
+    const { nom, de, a } = grille.pages?.[i] ?? { de: 0, a: grille.cases.length };
+    this.premier = this.segments.findIndex((s) => s.mesure === de);
+    const systeme = profil.notes === 'lettres' ? 'lettres' : 'solfege';
+    const vises = grille.sections && this.role !== 'bas';
+    this.$('.cases').innerHTML = grille.cases.slice(de, a).map((accords, k) => `<div class="case" data-case="${de + k}">${accords.map((x, j) => {
+      const segment = this.segments.filter((s) => s.mesure === de + k)[j];
+      const aide = vises ? `<small class="but">${segment.cibles.map((c) => nomLettre(c, systeme)).join(' ')}</small>`
+        : accords.length > 1 ? '' : `<small>${nomsAccord(x, systeme).join(' ')}</small>`;
+      return `<span><b>${ecrireSymbole(x.symbole)}</b>${profil.petit ? '' : aide}</span>`;
+    }).join('')}</div>`).join('');
+    const titre = this.$('[data-section]');
+    if (titre) titre.textContent = nom;
+    this.redessinerClavier();
+  }
+
+  /** Autre section, autres accords ou autre place : la grille à jouer change. */
+  regler(change) {
+    const { seance } = this;
+    const jouait = seance.enCours;
+    const suivante = partie(this.source, { section: this.section, riche: this.riche, ...change });
+    if (!seance.changerGrille(suivante)) return;
+    Object.assign(this, change);
+    this.grille = suivante;
+    this.segments = segments(suivante);
+    this.page = null;
+    this.montrerPage(0);
+    if (!seance.vide) this.enregistrerSeance();
+    if (jouait && !seance.enCours) this.partir();
+    this.afficher();
+  }
+
+  changerRole(role) {
+    this.role = role;
+    this.seance.changerRole(role);
+    // À deux, les deux personnes font toute la musique ; le métronome garde le tempo.
+    if (this.seance.accompagnement === (role === 'deux')) this.seance.basculerAccompagnement();
+    this.placerClavier();
+    this.page = null;
+    this.montrerPage(0);
+    if (this.invite) this.inviter();
+    if (!this.seance.vide) this.enregistrerSeance();
+    this.afficher();
+  }
+
   choixInstrument(choisi) {
     return INSTRUMENTS.map(([n], i) => `<option value="${i}" ${Number(choisi) === i ? 'selected' : ''}>${n}</option>`).join('');
   }
 
-  dessinClavier(h) {
+  /** forme : hauteur du clavier divisée par sa largeur, à l'écran. */
+  dessinClavier(forme) {
     const l = 40;
+    const [BAS, HAUT] = CLAVIERS[this.role];
+    let total = 0;
+    for (let m = BAS; m <= HAUT; m++) total += estNoire(m) ? 0 : 1;
+    const h = total * l * forme;
     let x = 0;
     let blanches = '';
     let noires = '';
-    const sures = this.grille?.sures ?? [];
+    const sures = this.grille?.pages?.[this.page ?? 0]?.sures ?? this.grille?.sures ?? [];
+    let milieu = 0;
     for (let m = BAS; m <= HAUT; m++) {
       const noire = estNoire(m);
+      if (m === MILIEU) milieu = x;
       const [gauche, largeur, haut] = noire ? [x - 12, 24, h * 0.6] : [x + 1, l - 2, h];
       const centre = gauche + largeur / 2;
       const nom = this.profil.notes === 'aucun' || noire ? '' : `<text x="${centre}" y="${h - 9}" text-anchor="middle">${nomNote(m, 0, this.profil.notes === 'deux' ? 'solfege' : this.profil.notes)}</text>`;
       const touche = `<g data-m="${m}" class="${noire ? 'noire' : 'blanche'}"><rect x="${gauche}" y="-6" width="${largeur}" height="${haut + 6}" rx="5"/>
-        ${sures.includes(m % 12) ? `<circle cx="${centre}" cy="${noire ? haut - 13 : h * 0.73}" r="6.500"/>` : ''}${nom}</g>`;
+        ${sures.includes(m % 12) && this.enHaut(m) ? `<circle cx="${centre}" cy="${noire ? haut - 13 : h * 0.73}" r="6.500"/>` : ''}${nom}</g>`;
       if (noire) noires += touche; else { blanches += touche; x += l; }
     }
-    return `<svg viewBox="0 0 ${x} ${h}" role="img" aria-label="Clavier">${blanches}${noires}</svg>`;
+    return `<svg viewBox="0 0 ${x} ${h}" role="img" aria-label="Clavier">${blanches}${noires}${this.role === 'haut' ? '' : `<path class="frontiere" d="M${milieu} -6V${h}"/>`}</svg>`;
   }
+
+  /** Cette touche appartient-elle à la partie du haut ? */
+  enHaut(m) { return this.role === 'haut' || (this.role === 'deux' && m >= MILIEU); }
 
   inviter() {
     if (!this.grille || this.debranche) return;
+    const { conseil, bas, sections } = this.source;
+    const trait = '<i class="accord"></i> notes de l’accord';
+    const legende = this.role === 'bas' ? `<i class="but"></i> basse, main gauche ${trait}, main droite` : `${sections ? '<i class="but"></i> à viser ' : ''}${trait} <i class="sure"></i> sonne toujours bien`;
+    const texte = this.role === 'haut' ? conseil : this.role === 'bas' ? bas ?? 'Joue la basse à gauche et l’accord à droite. L’application invente la mélodie.'
+      : 'L’un joue à gauche de la ligne rouge, l’autre à droite. Le métronome garde le tempo.';
     this.montrerVoile(`<div class="depart"><button class="gros" data-a="jouer" aria-label="Partir">${ICONES.jouer}</button>
-      <p>Joue une note pour partir.</p>${this.profil.petit ? '' : `<small>${esc(this.grille.conseil)}</small>`}
-      <small class="legende"><i class="accord"></i> notes de l’accord <i class="sure"></i> sonne toujours bien</small></div>`);
+      <p>Joue une note pour partir.</p>${this.profil.petit ? '' : `<small>${esc(texte)}</small>`}
+      <small class="legende">${legende}</small></div>`);
     this.invite = true;
   }
 
@@ -135,8 +222,15 @@ export class Studio {
     marquer('[data-temps]', (b) => Number(b.dataset.temps) === seance.temps);
     this.racine.querySelectorAll('[data-temps]').forEach((b) => { b.disabled = !!seance.longueur || !!seance.prise; });
     marquer('[data-a=accompagnement]', () => seance.accompagnement);
+    if (this.grille) this.$('[data-a=accompagnement] span').textContent = this.role === 'bas' ? 'Mélodie' : 'Accords';
     marquer('[data-a=metronome]', () => this.metronome);
-    this.$('[data-v]').textContent = `♩ ${seance.bpm}`;
+    marquer('[data-a=riche]', () => this.riche);
+    // La basse d'une piste enregistrée suit une section : on n'en change plus.
+    const section = this.$('[name=section]');
+    if (section) section.disabled = !seance.vide || !!seance.prise;
+    if (this.grille) this.$('[data-styles]').hidden = this.role === 'bas';
+    this.$('[data-metronome]').hidden = !!this.grille && this.role !== 'deux';
+    this.$('[data-v]').textContent = `${seance.battue === 1 ? '♩' : '♩.'} ${Math.round(seance.bpm / seance.battue)}`;
     const jouer = this.$('.barre [data-a=jouer]');
     jouer.innerHTML = seance.enCours ? ICONES.stop : ICONES.jouer;
     jouer.setAttribute('aria-label', seance.enCours ? 'Arrêter' : 'Jouer');
@@ -177,11 +271,18 @@ export class Studio {
     const t = pos === null || pos < 0 ? null : pos % this.grille.longueur;
     const k = t === null ? (pos === null ? -1 : 0) : this.segments.findIndex((s) => t < s.fin);
     if (k === this.segment) return;
+    const mesure = this.segments[Math.max(0, k)].mesure;
+    if (this.grille.pages) this.montrerPage(k < 0 ? this.page ?? 0 : this.grille.pages.findIndex((p) => mesure < p.a)); else this.montrerPage(0);
     this.segment = k;
-    this.racine.querySelectorAll('.case span').forEach((e, i) => e.classList.toggle('ici', i === k));
+    this.racine.querySelectorAll('.case span').forEach((e, i) => e.classList.toggle('ici', i + this.premier === k));
     const accord = this.segments[k]?.accord;
     const cibles = accord?.intervalles.map((i) => (accord.racine + i) % 12) ?? [];
-    for (const [m, e] of this.touches) e.classList.toggle('cible', cibles.includes(m % 12));
+    const vises = this.source.sections ? (this.segments[k]?.cibles ?? []).map(pcDe) : [];
+    for (const [m, e] of this.touches) {
+      const enHaut = this.enHaut(m);
+      e.classList.toggle('cible', cibles.includes(m % 12));
+      e.classList.toggle('but', enHaut ? vises.includes(m % 12) : !!accord && m < 48 && m % 12 === accord.basse);
+    }
   }
 
   /* ---------- Commandes ---------- */
@@ -202,6 +303,7 @@ export class Studio {
       case 'jouer': return seance.enCours ? this.arreter() : this.partir();
       case 'lecon': return this.surLecon(this.contenu());
       case 'finir': seance.terminerBientot(); return this.afficher();
+      case 'riche': return this.regler({ riche: !this.riche });
       case 'accompagnement': seance.basculerAccompagnement(); return this.afficher();
       case 'metronome': this.metronome = !this.metronome; return this.afficher();
       default: return undefined;
@@ -214,7 +316,9 @@ export class Studio {
       this.reglages.instrumentsGrilles = { ...this.reglages.instrumentsGrilles, [this.grille.id]: this.instrument };
       this.piano.choisirInstrument(VOIES.accompagnement, this.instrument);
       this.garderReglages();
-    } else if (champ.name === 'instrument-piste') {
+    } else if (champ.name === 'section') this.regler({ section: champ.value === '' ? null : Number(champ.value) });
+    else if (champ.name === 'role') this.changerRole(champ.value);
+    else if (champ.name === 'instrument-piste') {
       this.seance.pistes[this.ouverte].instrument = Number(champ.value);
       this.piano.choisirInstrument(VOIES.piste(this.ouverte), Number(champ.value));
       this.enregistrerSeance();
@@ -262,7 +366,7 @@ export class Studio {
 
   contenu() {
     const { style, bpm, temps, longueur, pistes } = this.seance;
-    return { id: this.id, profil: this.profil.id, grille: this.grille?.id ?? null, style, bpm, temps, longueur, pistes, date: Date.now() };
+    return { id: this.id, profil: this.profil.id, grille: this.grille?.id ?? null, role: this.role, section: this.section, riche: this.riche, style, bpm, temps, longueur, pistes, date: Date.now() };
   }
 
   enregistrerSeance() { this.garder(this.contenu(), this.seance.vide); }
@@ -290,11 +394,11 @@ export class Studio {
     if (e.type === 'pulsation') {
       const prise = this.seance.prise;
       const avantPrise = prise ? prise.debut - e.temps : 0;
-      if (e.decompte || (!this.grille && this.metronome) || (avantPrise > 0 && avantPrise <= this.seance.temps)) this.son.tic(e.fort);
+      if (e.decompte || ((!this.grille || this.role === 'deux') && this.metronome) || (avantPrise > 0 && avantPrise <= this.seance.temps)) this.son.tic(e.fort);
       const reste = e.decompte ? -e.temps : avantPrise > 0 && avantPrise <= this.seance.temps ? avantPrise : 0;
       const d = this.$('.decompte');
       d.hidden = !reste;
-      d.textContent = Math.round(reste) || '';
+      d.textContent = Math.round(reste / this.seance.battue) || '';
       return;
     }
     if (e.type === 'gardee') this.enregistrerSeance();
@@ -309,7 +413,7 @@ export class Studio {
       this.montrerVoile(`${cable}<p>Branche le piano et allume-le.</p>`);
     } else if (this.debranche) {
       this.debranche = false;
-      this.piano.viser([BAS, HAUT - 12]);
+      this.placerClavier();
       this.cacherVoile();
       this.inviter();
     }

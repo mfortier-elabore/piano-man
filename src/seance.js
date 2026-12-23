@@ -4,7 +4,7 @@
 // Le temps se compte en noires depuis le départ. Tout se répète à chaque « tour » (la grille au complet,
 // ou la première prise quand on enregistre sans grille).
 
-import { accompagner, accordFinal } from './grilles.js';
+import { accompagner, accordFinal, improviser } from './grilles.js';
 
 export const MAX_PISTES = 5;
 const AVANCE_MS = 90; // notes envoyées un peu d'avance, avec leur heure exacte
@@ -17,8 +17,10 @@ export class Seance {
    * envoyer(on, midi, velocite, voie, heureMs) ; voie : 'accompagnement' ou le numéro de la piste.
    * pedaler(valeur, voie, heureMs) : pédale d'une piste, de 0 à 127.
    */
-  constructor({ grille = null, style = null, tempo, temps, longueur = null, pistes = [], envoyer = () => {}, pedaler = () => {}, signaler = () => {} }) {
+  constructor({ grille = null, style = null, role = 'haut', tempo, temps, longueur = null, pistes = [], envoyer = () => {}, pedaler = () => {}, signaler = () => {} }) {
     this.grille = grille;
+    this.role = role; // ce que joue l'étudiant : 'haut', 'bas' ou 'deux' (deux personnes au même piano)
+    this.battue = grille?.battue ?? 1; // durée d'un battement, en noires : 1,5 en 6/8
     this.style = style ?? grille?.styles[0] ?? null;
     this.temps = temps ?? grille?.temps ?? 4;
     this.bpm = tempo ?? grille?.tempo ?? 90;
@@ -35,10 +37,13 @@ export class Seance {
   }
 
   composer() {
-    this.boucle = this.grille ? accompagner(this.grille, this.style) : [];
-    this.sortie = this.grille ? [
-      ...accompagner(this.grille, this.style, { dernier: true }),
-      ...accordFinal(this.grille, this.longueur - (this.grille.finRemplace ? this.temps : 0)),
+    const { grille } = this;
+    const jouer = (o) => (this.role === 'bas' ? improviser(grille, o) : accompagner(grille, this.style, o));
+    this.boucle = grille ? jouer() : [];
+    const fin = grille ? accordFinal(grille, this.longueur - (grille.finRemplace ? this.temps : 0)) : [];
+    this.sortie = grille ? [
+      ...jouer({ dernier: true }),
+      ...(this.role === 'bas' ? fin.slice(-3).map((n) => ({ ...n, midi: n.midi + 24 })) : fin),
     ] : [];
   }
 
@@ -53,6 +58,17 @@ export class Seance {
     if (this.enCours) this.origine = maintenant - (this.position(maintenant) * 60000) / bpm;
     this.bpm = bpm;
   }
+  /** Autre section ou accords enrichis. La longueur ne change pas quand des pistes existent. */
+  changerGrille(grille) {
+    if (!this.vide && grille.longueur !== this.longueur) return false;
+    if (grille.longueur !== this.longueur) this.arreter();
+    this.grille = grille;
+    this.longueur = grille.longueur;
+    this.couper('accompagnement');
+    this.composer();
+    return true;
+  }
+  changerRole(role) { this.role = role; this.couper('accompagnement'); this.composer(); }
   changerStyle(style) { this.style = style; this.composer(); }
 
   /** Départ avec une mesure de décompte. */
@@ -234,7 +250,7 @@ export class Seance {
       return false;
     });
 
-    for (; this.battu <= pos + EPS; this.battu += 1) {
+    for (; this.battu <= pos + EPS; this.battu += this.battue) {
       this.signaler({ type: 'pulsation', temps: this.battu, decompte: this.battu < 0, fort: Math.abs(this.battu % this.temps) < EPS });
     }
     this.vu = pos;

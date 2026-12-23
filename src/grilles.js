@@ -8,36 +8,41 @@
 //   fin        accord tenu à la fin ; finRemplace : il prend la place de la dernière mesure
 
 import { midiDepuisNom, nomNote } from './musique.js';
+import { QUATRE_MAINS } from './quatre-mains.js';
 
 const INTERVALLES = {
   '': [0, 4, 7], m: [0, 3, 7], 7: [0, 4, 7, 10], m7: [0, 3, 7, 10], maj7: [0, 4, 7, 11],
   m6: [0, 3, 7, 9], '7sus4': [0, 5, 7, 10], 5: [0, 7],
+  m5: [0, 7], sus2: [0, 2, 7], sus4: [0, 5, 7], 6: [0, 4, 7, 9], '6(9)': [0, 4, 7, 9, 14], add9: [0, 4, 7, 14], 'm(add9)': [0, 3, 7, 14],
+  9: [0, 4, 7, 10, 14], m9: [0, 3, 7, 10, 14], maj9: [0, 4, 7, 11, 14], 13: [0, 4, 7, 10, 21], '7(b9)': [0, 4, 7, 10, 13], '7(#9)': [0, 4, 7, 10, 15],
   dim: [0, 3, 6], dim7: [0, 3, 6, 9], aug: [0, 4, 8], m7b5: [0, 3, 6, 10],
 };
 // Nombre de lettres entre la fondamentale et chaque note de l'accord, pour bien l'écrire (la♭ et non sol♯).
 const LETTRES = 'CDEFGAB';
 const SOLFEGE = ['do', 'ré', 'mi', 'fa', 'sol', 'la', 'si'];
-const PAS = { 0: 0, 3: 2, 4: 2, 5: 3, 6: 4, 7: 4, 8: 4, 9: 5, 10: 6, 11: 6 };
+const PAS = { 0: 0, 2: 1, 13: 1, 14: 1, 15: 1, 21: 5, 3: 2, 4: 2, 5: 3, 6: 4, 7: 4, 8: 4, 9: 5, 10: 6, 11: 6 };
 
 const classe = (nom) => midiDepuisNom(`${nom}4`) % 12;
 const mod = (n, d) => ((n % d) + d) % d;
 
 export function lireAccord(symbole) {
-  const m = /^([A-G][#b]?)(maj7|aug|m7b5|m7|m6|m|dim7|dim|7sus4|7|5)?(?:\/([A-G][#b]?))?$/.exec(symbole);
-  if (!m) throw new Error(`Accord illisible : ${symbole}`);
+  const m = /^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/.exec(symbole);
+  if (!m || !INTERVALLES[m[2]]) throw new Error(`Accord illisible : ${symbole}`);
   const [, nom, qualite = '', basse] = m;
   return { symbole, nom, racine: classe(nom), basse: classe(basse ?? nom), renverse: !!basse, intervalles: INTERVALLES[qualite] };
 }
 
-export const ecrireSymbole = (s) => s.replaceAll('b', '♭').replaceAll('#', '♯');
+export const ecrireSymbole = (s) => s.replace('dim7', '°7').replaceAll('b', '♭').replaceAll('#', '♯');
 
 /** Noms des notes de l'accord. systeme : 'lettres', sinon do ré mi. */
 export function nomsAccord(accord, systeme = 'solfege') {
   const depart = LETTRES.indexOf(accord.nom[0]);
   return accord.intervalles.map((i) => {
     const pas = i === 9 && accord.intervalles.includes(6) ? 6 : PAS[i];
-    const lettre = (depart + pas) % 7;
-    const ecart = mod(accord.racine + i - classe(LETTRES[lettre]) + 6, 12) - 6;
+    let lettre = (depart + pas) % 7;
+    const ecartDe = () => mod(accord.racine + i - classe(LETTRES[lettre]) + 6, 12) - 6;
+    if (ecartDe() < -1) lettre = mod(lettre - 1, 7); // do plutôt que ré double bémol
+    const ecart = ecartDe();
     return (systeme === 'lettres' ? LETTRES[lettre] : SOLFEGE[lettre]) + (ecart > 0 ? '♯' : ecart < 0 ? '♭' : '');
   });
 }
@@ -77,6 +82,16 @@ export const STYLES = {
   cascade: { nom: 'Cascade', lie: true, arpege: [1, 5, 8, 10, 12, 10, 8, 5], pas: suite(16, 0.25, (i) => ['arpege', i % 4 ? 40 : 54]) },
   cinq: { nom: 'Cinq temps', pas: [[0, 1.4, 'O', 72], [1.5, 1.4, 'O', 64], [3, 0.9, 'B', 60], [4, 0.9, 'F', 60], [0, 0.4, 'A', 52], [1.5, 0.4, 'A', 48], [3, 0.4, 'A', 50]] },
   contretemps: { nom: 'Contretemps', pas: [[0, 0.8, 'B', 66], [2, 0.8, 'F', 62], ...[0.5, 1.5, 2.5, 3.5].map((t) => [t, 0.3, 'A', 52])] },
+  // Rythmes des grilles à quatre mains. H : basse une octave plus haut.
+  ostinato: { nom: 'Ostinato', arpege: [1, 5, 8, 5], pas: [[0, 'tout', 'A', 40], ...suite(8, 0.5, (i) => ['arpege', i ? 48 : 62])] },
+  timbales: { nom: 'Timbales', pas: [[0, 'tout', 'A', 48], [0, 0.9, 'O', 72], ...suite(8, 0.5, (i) => ['B', 40 + i * 3]).slice(2)] },
+  valsedouce: { nom: 'Valse douce', pas: [[0, 1.9, 'B', 58], [1, 0.7, 'A', 36], [2, 0.7, 'A', 36], [2, 0.9, 'F', 46]] },
+  valsejazz: { nom: 'Valse jazz', pas: [[0, 1.4, 'B', 66], [1.5, 0.4, 'A', 52], [2, 0.8, 'A', 48]] },
+  clap: { nom: 'Gospel', pas: [[0, 1.3, 'B', 70], [1.5, 1.3, 'H', 62], ...[0.5, 1, 2, 2.5].map((t) => [t, 0.4, 'A', t % 1 ? 46 : 54])] },
+  assaut: { nom: 'Assaut', pas: [...suite(8, 0.5, (i) => ['O', i === 0 || i === 3 ? 78 : 58]), [1, 0.3, 'A', 66], [3, 0.3, 'A', 66]] },
+  stoptime: { nom: 'Stop-time', pas: [[0, 0.5, 'O', 80], [0, 0.5, 'A', 72]] },
+  ballade: { nom: 'Ballade', lie: true, pas: [[0, 1.9, 'B', 56], [2, 1.9, 'F', 48], [0, 'tout', 'A', 42]] },
+  shuffle: { nom: 'Shuffle', pas: [...suite(8, 0.5, (i) => [i % 2 ? 'H' : 'B', i % 2 ? 50 : 66]), [1, 0.4, 'A', 58], [3, 0.4, 'A', 58]] },
   quintes: { nom: 'Quintes de cloche', pas: [[0, 0.4, 'Q', 66], [1.5, 0.4, 'Q', 56], [3, 0.4, 'Q', 60]] },
 };
 
@@ -343,19 +358,72 @@ export const GRILLES = [
   { id: 'detective', titre: 'Le détective', emotion: 'jazz', icone: '🕵️', ton: 'Do mineur', quintes: -3, temps: 4, tempo: 104, swing: true, instrument: VIBRAPHONE,
     accords: 'Cm6 | Fm6 | Cm6 | G7 | Cm6 | Ab7 | G7 | Cm6', sures: 'C D Eb F G',
     styles: ['walking', 'charleston', 'loup', 'stride'], fin: 'Cm6', conseil: 'Glisse de fa à fa dièse, puis sol, comme un espion.' },
+  ...QUATRE_MAINS.map((g) => ({ ...g, instrument: { CORDES, CORDES_2, ORGUE_JAZZ, ORGUE_ELEC }[g.instrument] })),
 ].map((g) => {
-  const cases = g.accords.split('|').map((m) => m.trim().split(/\s+/).map(lireAccord));
+  if (g.sections) return partie(g);
+  const cases = lireCases(g.accords);
   return { ...g, cases, sures: g.sures.split(' ').map(classe), longueur: cases.length * g.temps };
 });
+
+function lireCases(texte) { return texte.split('|').map((m) => m.trim().split(/\s+/).map(lireAccord)); }
+
+/**
+ * Grille à quatre mains : la grille à jouer pour une section (null : en entier), avec les accords simples ou enrichis.
+ * pages : ce que l'écran montre à la fois, [{ nom, de, a, sures, quintes }], en mesures. Les autres grilles sont rendues telles quelles.
+ */
+export function partie(grille, { section = null, riche = false } = {}) {
+  if (!grille?.sections) return grille;
+  const choisies = (section === null ? grille.ordre : [section]).map((i) => grille.sections[i]);
+  const pages = [];
+  const cases = [];
+  const cibles = [];
+  for (const s of choisies) {
+    const de = cases.length;
+    cases.push(...lireCases(riche ? s.riches : s.accords));
+    cibles.push(...s.cibles.split('|').map((m) => m.trim().split(/\s+/).map((c) => c.split('.'))));
+    pages.push({ nom: s.nom, de, a: cases.length, sures: s.sures.split(' ').map(classe), quintes: s.quintes });
+  }
+  const { fin } = choisies.at(-1);
+  const dernier = cases.at(-1);
+  return {
+    ...grille, cases, cibles, pages, fin, sures: pages[0].sures, quintes: pages[0].quintes, longueur: cases.length * grille.temps,
+    finRemplace: dernier.length === 1 && dernier[0].racine === lireAccord(fin).racine,
+  };
+}
+
+/** Les deux notes qui disent l'accord : la tierce, puis la septième, la sixte ou la quinte. En lettres. */
+export function ciblesDe(accord) {
+  const a = accord.intervalles;
+  const tierce = a.find((i) => i >= 2 && i <= 5) ?? 0;
+  const autre = a.find((i) => i >= 9 && i <= 11) ?? quinteDe(accord);
+  const noms = nomsAccord(accord, 'lettres');
+  return [tierce, autre].map((i) => noms[a.indexOf(i)].replace('♭', 'b').replace('♯', '#'));
+}
+/** Nom d'une note écrite en lettres, dans le système voulu. */
+export const nomLettre = (n, systeme) => (systeme === 'lettres' ? n[0] : SOLFEGE[LETTRES.indexOf(n[0])]) + n.slice(1).replace('b', '♭').replace('#', '♯');
 
 /** Suite des accords dans le temps : [{ debut, fin, accord }]. */
 export const segments = (grille) => grille.cases.flatMap((accords, i) => {
   const duree = grille.temps / accords.length;
-  return accords.map((accord, k) => ({ debut: i * grille.temps + k * duree, fin: i * grille.temps + (k + 1) * duree, accord }));
+  const ecrites = grille.cibles?.[i];
+  // La feuille vise l'accord simple : si la version enrichie en met deux dans la mesure, chacun a ses propres notes.
+  return accords.map((accord, k) => ({
+    debut: i * grille.temps + k * duree, fin: i * grille.temps + (k + 1) * duree, accord, mesure: i,
+    cibles: (accords.length === ecrites?.length ? ecrites[k] : null) ?? ciblesDe(accord),
+  }));
 });
 
 const placer = (pc, bas) => bas + mod(pc - bas, 12);
 export const voix = (accord, bas = 50) => {
+  // Neuvième, treizième : la main droite joue la tierce, la septième (ou la quinte) et la tension ; la basse suffit pour la fondamentale.
+  const tension = accord.intervalles.find((i) => i > 12);
+  if (tension) {
+    const corps = accord.intervalles.filter((i) => i > 0 && i < 12);
+    const garde = (corps.length > 2 ? corps.filter((i) => i !== 7) : corps).map((i) => placer(accord.racine + i, bas));
+    let haute = placer(accord.racine + tension, bas);
+    if (garde.some((m) => Math.abs(m - haute) === 1)) haute += 12; // jamais un frottement serré
+    return [...garde, haute].sort((a, b) => a - b);
+  }
   // Quatre notes : la quinte n'apporte rien, la basse la fait déjà entendre.
   const garde = accord.intervalles.length > 3 ? accord.intervalles.filter((i) => i !== 7) : accord.intervalles;
   return garde.map((i) => placer(accord.racine + i, bas)).sort((a, b) => a - b);
@@ -366,7 +434,7 @@ const quinteDe = (accord) => [6, 8].find((i) => accord.intervalles.includes(i)) 
 /** Degré 1 à 12 de l'accord, à partir d'une fondamentale placée. */
 function degre(accord, racine, d) {
   const quinte = quinteDe(accord);
-  const tierce = accord.intervalles.find((i) => i >= 3 && i <= 5) ?? quinte;
+  const tierce = accord.intervalles.find((i) => i >= 2 && i <= 5) ?? quinte;
   return racine + { 1: 0, 3: tierce, 5: quinte, 6: 9, 7: 10, 8: 12, 10: 12 + tierce, 12: 12 + quinte }[d];
 }
 
@@ -392,6 +460,7 @@ export function accompagner(grille, cleStyle, { dernier = false } = {}) {
   const nb = grille.cases.length - (dernier && grille.finRemplace ? 1 : 0);
   for (let mesure = 0; mesure < nb; mesure++) {
     const debutMesure = mesure * grille.temps;
+    const { quintes } = grille.pages?.find((p) => mesure < p.a) ?? grille;
     for (const [temps, longueur, quoi, force] of style.pas) {
       if (temps >= grille.temps) continue;
       const t = debutMesure + temps;
@@ -406,6 +475,7 @@ export function accompagner(grille, cleStyle, { dernier = false } = {}) {
       switch (quoi) {
         case 'B': ajouter(t1, duree, basse, force); break;
         case 'O': ajouter(t1, duree, [basse, basse + 12], force); break;
+        case 'H': ajouter(t1, duree, basse + 12, force); break;
         case 'A': ajouter(t1, duree, voix(accord), force); break;
         case 'a': {
           const v = voix(accord);
@@ -419,7 +489,7 @@ export function accompagner(grille, cleStyle, { dernier = false } = {}) {
         case 'grave': ajouter(t1, duree * 0.5, voix(accord, 55)[0], force); break;
         case 'V': ajouter(t1, duree, voix(accord, 55), force); break;
         case 'Q': { const r = placer(accord.racine, 45); ajouter(t1, duree, [r, r + quinteDe(accord)], force); break; }
-        case 'M': ajouter(t1, duree, montee(grille, basse, suivant.basse)[temps - (grille.temps - 2)], force); break;
+        case 'M': ajouter(t1, duree, montee({ quintes }, basse, suivant.basse)[temps - (grille.temps - 2)], force); break;
         case 'basse': {
           const d = style.basse[rang % style.basse.length];
           // Accord renversé : la basse part de la note demandée et remonte dans l'accord.
@@ -456,6 +526,44 @@ export function accordFinal(grille, debut) {
   const basse = placer(accord.basse, 31);
   return [basse, basse + 12, ...voix(accord)].filter((m, i, l) => l.indexOf(m) === i)
     .map((midi, i) => ({ debut: debut + i * 0.06, duree: grille.temps - 0.4, midi, velocite: 58 }));
+}
+
+/**
+ * Partie du haut improvisée par l'application quand l'étudiant joue en bas. Aucun air connu : des phrases de deux mesures
+ * qui se posent sur les notes à viser, reliées par des notes qui sonnent toujours bien, puis un silence.
+ */
+export function improviser(grille, { dernier = false } = {}) {
+  const notes = [];
+  const liste = segments(grille);
+  const nb = grille.cases.length - (dernier && grille.finRemplace ? 1 : 0);
+  const pres = (pc, de, bas = 67, haut = 88) => [0, 1, 2].map((o) => placer(pc, bas) + 12 * o).filter((m) => m <= haut)
+    .reduce((a, b) => (Math.abs(b - de) < Math.abs(a - de) ? b : a));
+  const ajouter = (debut, duree, midi, velocite) => notes.push({ debut: grille.swing ? swinguer(debut) : debut, duree, midi, velocite });
+  let ici = 74;
+  const { temps } = grille;
+  for (let m = 0; m < nb; m++) {
+    const page = grille.pages?.find((p) => m < p.a) ?? grille;
+    const s = liste.filter((x) => x.mesure === m);
+    const suivant = liste.find((x) => x.mesure === (m + 1) % grille.cases.length);
+    const t = m * temps;
+    const phrase = m % 4;
+    const but = pres(classe(s[0].cibles[m % 2]), phrase === 0 ? 76 : ici);
+    if (phrase === 3) { ajouter(t, temps - 0.6, but, 58); ici = but; continue; }
+    ajouter(t, phrase === 1 ? temps / 2 - 0.1 : 0.9, but, 64);
+    ici = but;
+    const milieu = s[1] ?? s[0];
+    const place = s[1] ? temps / 2 : phrase === 1 ? temps / 2 : 1;
+    const seconde = pres(classe(milieu.cibles[(m + 1) % 2]), ici + 2);
+    ajouter(t + place, Math.max(0.4, temps - place - 1.1), seconde, 56);
+    ici = seconde;
+    // Deux croches qui marchent vers la note à viser suivante.
+    const vers = pres(classe(suivant.cibles[(m + 1) % 2]), ici);
+    const pas = [];
+    const sens = vers > 80 || (vers > 71 && vers >= ici) ? -1 : 1; // par en dessous si on monte, en restant dans le registre
+    for (let n = vers + sens; pas.length < 2; n += sens) if (page.sures.includes(mod(n, 12))) pas.unshift(n);
+    if (temps - place > 1.01) pas.forEach((n, i) => { ajouter(t + temps - 1 + i * 0.5, 0.42, n, 48); ici = n; });
+  }
+  return notes.sort((a, b) => a.debut - b.debut);
 }
 
 export const nomsSures = (grille, systeme) => grille.sures.map((pc) => nomNote(60 + pc, grille.quintes, systeme));
