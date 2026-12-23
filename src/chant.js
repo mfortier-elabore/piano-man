@@ -506,7 +506,8 @@ export class LecteurChant {
       const cible = this.noteA(chantee);
       this.trace.push({ t: chantee, midi: cible && entendue(trame, SEUIL) ? cible.midi + ecart(trame.midi, cible.midi) : null, juste: !!cible && trame.midi !== null && Math.abs(ecart(trame.midi, cible.midi)) <= 1 });
     }
-    const i = this.lignes.findIndex((l) => t < l.at(-1).debut + l.at(-1).duree);
+    // Pendant le décompte, on montre déjà la phrase où l'on repart.
+    const i = this.lignes.findIndex((l) => Math.max(t, j.de) < l.at(-1).debut + l.at(-1).duree);
     if (!j.lecon && i >= 0 && i !== j.ligne) { j.ligne = i; this.montrerParoles(i); }
     this.suivreSyllabe(t);
     if (j.chante && !j.lecon) while (j.pointees < this.lignes.length && t > this.finLigne(j.pointees) + this.attente) this.pointerLigne(j.pointees++);

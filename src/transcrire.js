@@ -5,7 +5,7 @@ import { proposerPas } from './lecon-maison.js';
 
 const TROU = 60; // ms : un silence plus long sépare deux notes
 const COURTE = 110; // ms : plus bref, c'est un glissé ou une consonne
-const CREUX = 6; // dB : une baisse nette au milieu d'une hauteur (« la la »)
+const CREUX = 9; // dB : une baisse nette au milieu d'une hauteur (« la la »). Une voix d'enfant qui tient une note faiblit déjà de 6 à 8 dB.
 const CHANGER = 7; // coût d'une nouvelle note : une glissade d'environ 100 ms coûte moins cher, une vraie note plus
 
 const milieu = (liste) => centile(liste, 0.5);
@@ -148,21 +148,81 @@ function surLaGamme(notes) {
 
 const HABITUEL = 150; // ms : retard ordinaire de la voix et du micro sur le compte
 
-/** Met les notes (ms) sur la grille du rythme. Cherche le petit retard et la petite différence de vitesse de la personne. */
-export function mettreEnRythme(notes, bpm, pas = null, retard = HABITUEL) {
-  if (!notes.length) return { notes: [], pas: pas ?? 1 };
+/**
+ * Suit une vitesse qui s'éloigne du compte ou qui change en route (Viterbi). Pour chaque note, l'état est la vitesse et la
+ * place, sur le temps ou entre deux temps. L'écart entre deux départs doit être un nombre entier de croches, et les notes
+ * longues tombent plutôt sur le temps. Changer de vitesse coûte, peu si c'est peu.
+ * croches : écarts entre les départs ; longues : notes tenues ; depart : la première note est-elle entre deux temps ?
+ * Rend les écarts en croches entières et la vitesse de chaque note, en part de la vitesse choisie.
+ */
+function suivreVitesse(croches, longues, depart) {
+  const vitesses = Array.from({ length: 27 }, (_, i) => 0.72 * 1.025 ** i); // de 0,72 à 1,37
+  const n = vitesses.length;
+  const place = (contretemps, i) => (contretemps && longues[i] ? 0.6 : 0);
+  let couts = Array.from({ length: 2 * n }, (_, e) => 3 * Math.log(vitesses[e % n]) ** 2 + (Math.floor(e / n) === depart ? 0 : 0.5) + place(e >= n, 0));
+  const venu = croches.map((ecart, i) => {
+    const etats = couts.map((_, e) => {
+      const v = vitesses[e % n];
+      let mieux = { cout: Infinity };
+      const proche = Math.round(ecart * v);
+      for (const k of [proche - 1, proche, proche + 1]) {
+        if (k < 1) continue;
+        const juste = Math.min(4, ((ecart * v - k) / (0.16 * Math.sqrt(k))) ** 2 / 2) + 0.02 * k + 0.05 * Math.log(v) ** 2 + place(e >= n, i + 1);
+        const avant = ((e >= n ? 1 : 0) + k) % 2 ? n : 0; // place de la note d'avant
+        for (let c = 0; c < n; c++) {
+          const cout = couts[avant + c] + Math.min(2.5, 0.35 * Math.abs(e % n - c)) + juste;
+          if (cout < mieux.cout) mieux = { cout, de: avant + c, k };
+        }
+      }
+      return mieux;
+    });
+    couts = etats.map((x) => x.cout);
+    return etats;
+  });
+  let e = couts.indexOf(Math.min(...couts));
+  const pas = [];
+  const allures = [vitesses[e % n]];
+  for (let i = venu.length - 1; i >= 0; i--) { pas.unshift(venu[i][e].k); e = venu[i][e].de; allures.unshift(vitesses[e % n]); }
+  return { pas, allures, contretemps: e >= n };
+}
+
+const HORS_COMPTE = 0.04; // écart moyen à la grille, en croches au carré : au-delà, la personne n'a peut-être pas suivi le compte
+
+/**
+ * Met les notes (ms) sur la grille du rythme. Cherche le petit retard et la petite différence de vitesse de la personne.
+ * bpm : la vitesse vraiment chantée, si elle s'éloigne de celle du compte.
+ * fixe : on chante par-dessus d'autres voix, la vitesse est donc la leur.
+ */
+export function mettreEnRythme(notes, bpm, pas = null, retard = HABITUEL, { fixe = false } = {}) {
+  if (!notes.length) return { notes: [], pas: pas ?? 1, bpm };
   const ms = 60000 / bpm;
-  const poser = (f, o) => notes.map((n) => ({ midi: n.midi, debut: (n.debut / ms) * f + o, duree: (n.duree / ms) * f }));
+  const erreur = (f, o) => {
+    let e = 0;
+    for (const n of notes) { const b = (n.debut / ms) * f + o; e += (b * 2 - Math.round(b * 2)) ** 2 + 0.25 * (b - Math.round(b)) ** 2; }
+    return e / notes.length;
+  };
   let choix = null;
-  for (let f = 0.88; f <= 1.1201; f += 0.01) {
+  for (let f = fixe ? 1 : 0.88; f <= (fixe ? 1 : 1.1201); f += 0.01) {
     for (let o = -0.5; o < 0.5; o += 0.05) {
-      let e = 0;
-      for (const n of notes) { const b = (n.debut / ms) * f + o; e += (b * 2 - Math.round(b * 2)) ** 2 + 0.25 * (b - Math.round(b)) ** 2; }
-      e = e / notes.length + 0.15 * Math.abs(f - 1) + 0.15 * (o + retard / ms) ** 2;
+      const e = erreur(f, o) + 0.15 * Math.abs(f - 1) + 0.15 * (o + retard / ms) ** 2;
       if (!choix || e < choix.e) choix = { e, f, o };
     }
   }
-  const temps = poser(choix.f, choix.o);
+  let temps = notes.map((n) => ({ midi: n.midi, debut: (n.debut / ms) * choix.f + choix.o, duree: (n.duree / ms) * choix.f }));
+  let vitesse = bpm;
+  const flou = notes.reduce((s, n) => { const b = ((n.debut / ms) * choix.f + choix.o) * 2; return s + (b - Math.round(b)) ** 2; }, 0) / notes.length;
+  if (!fixe && notes.length >= 8 && flou > HORS_COMPTE) {
+    const place = ((notes[0].debut - retard) / ms) * 2; // sur le compte, en croches
+    const croches = notes.slice(1).map((n, i) => ((n.debut - notes[i].debut) / ms) * 2);
+    const { pas: k, allures, contretemps } = suivreVitesse(croches, notes.map((n) => n.duree / ms > 1.3), Math.abs(Math.round(place)) % 2);
+    // Un rythme hésitant n'est pas une autre vitesse : on ne la suit que si elle explique nettement mieux les départs.
+    const reste = croches.reduce((somme, c, i) => somme + (c * allures[i + 1] - k[i]) ** 2, 0) / croches.length;
+    if (reste < 0.8 * flou) {
+      let debut = Math.max(0, 2 * Math.round((place - contretemps) / 2) + contretemps) / 2;
+      temps = notes.map((n, i) => { if (i) debut += k[i - 1] / 2; return { midi: n.midi, debut, duree: (n.duree / ms) * allures[i] }; });
+      vitesse = Math.round(bpm * milieu(allures));
+    }
+  }
   const p = pas ?? Math.max(0.5, proposerPas(temps));
   const posees = [];
   for (const n of temps) {
@@ -176,7 +236,7 @@ export function mettreEnRythme(notes, bpm, pas = null, retard = HABITUEL) {
     // La respiration entre deux notes ne s'écrit pas ; un vrai silence, oui.
     if (n.duree > place || place - n.duree < 1) n.duree = Number.isFinite(place) ? place : n.duree;
   });
-  return { notes: posees, pas: p };
+  return { notes: posees, pas: p, bpm: vitesse };
 }
 
 /** Change le ton pour rester sur les touches blanches le plus possible, si possible autour de do, près du do du milieu. */
@@ -190,6 +250,12 @@ export function rendreFacile(notes) {
   const centre = milieu(notes.map((n) => n.midi + choix));
   const octave = 12 * Math.round((66 - centre) / 12);
   return notes.map((n) => ({ ...n, midi: n.midi + choix + octave }));
+}
+
+/** Rapproche une voix ajoutée des autres, par octaves entières : une voix grave se chante naturellement sous ce qu'elle entend. */
+export function placerOctave(notes, autres) {
+  const ecart = milieu(autres.map((n) => n.midi)) - milieu(notes.map((n) => n.midi));
+  return notes.map((n) => ({ ...n, midi: n.midi + 12 * Math.round(ecart / 12) }));
 }
 
 /* ---------- Corrections à la main : chacune renvoie une nouvelle liste ---------- */

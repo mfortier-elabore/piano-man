@@ -204,6 +204,9 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .battement { display: flex; gap: 22px; justify-content: center; margin-bottom: 14px; } .battement i { width: 26px; height: 26px; border-radius: 50%; background: var(--feutre-clair); } .battement .ici { background: var(--ambre); transform: scale(1.35); }
 .rouleau { overflow: auto hidden; } .piste-air { position: relative; min-width: 100%; height: calc(100% - 64px); }
 .piste-air button { position: absolute; min-height: 56px; border-radius: 14px; background: var(--ambre); color: var(--encre); font-weight: 700; font-size: 20px; overflow: hidden; }
+.piste-air > i { position: absolute; min-height: 20px; margin-top: 18px; border-radius: 8px; background: #4d8b7e; }
+.tempo { display: flex; align-items: center; gap: 12px; } .tempo button { width: 56px; height: 56px; border-radius: 50%; background: var(--feutre-clair); color: var(--ivoire); font-size: 32px; line-height: 1; } .tempo output { min-width: 2.2em; font-size: 30px; font-variant-numeric: tabular-nums; }
+.gros:disabled { opacity: .4; } .outils-air .simple[aria-pressed=true] { background: var(--ambre); }
 .piste-air [aria-pressed=true] { outline: 5px solid var(--ivoire); z-index: 1; } .piste-air .sonne { background: var(--vert); }
 .outils-air { flex: none; display: grid; gap: 14px; padding: 14px 16px 18px; background: var(--encre); } .outils-air .rang { gap: 10px 12px; } .outils-air .simple { color: var(--encre); }
 .fiche .colonne { flex-direction: column; align-items: stretch; gap: 8px; } textarea { width: 100%; border: 2px solid #9fb5ab; border-radius: 14px; background: #fff; padding: 12px 16px; font: inherit; font-weight: 500; line-height: 1.4; resize: vertical; }
@@ -233,4 +236,10 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
   .scene:has(.accueil-chant) + .paroles, .accueil-chant .histoire, .accueil-chant .rang + p { display: none; } .accueil-chant { gap: 6px; line-height: 1.2; } .accueil-chant .gros { width: 64px; height: 64px; } .accueil-chant .gros svg { width: 36px; height: 36px; }
   .accueil-chant .options-chant { font-size: 18px; gap: 0 20px; } .options-chant label { min-height: 44px; } .options-chant select, .options-chant .simple { min-height: 44px; font-size: 16px; } .options-chant input { width: 28px; height: 28px; } .discret-chant { font-size: 15px; }
   .barre { padding: 6px 12px; } .gros { width: 88px; height: 88px; } .consigne { font-size: 24px; } .bravo .etoile, .resultat .etoile { width: 72px; height: 72px; }
+}
+@media (max-width: 700px), (max-height: 560px) {
+  .outils-air { gap: 8px; padding: 8px 12px 10px; } .outils-air .rang { gap: 8px; } .outils-air button { flex: none; min-height: 44px; padding: 4px 16px; font-size: 17px; }
+}
+@media (max-height: 560px) {
+  .outils-air .rang { flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; padding-bottom: 5px; }
 }

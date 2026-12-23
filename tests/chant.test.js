@@ -3,7 +3,7 @@ import test from 'node:test';
 import { CHANSONS, chansonMaison, melodieChantable, transposer } from '../src/chansons.js';
 import { composerLecon } from '../src/lecon-maison.js';
 import { couperParoles, lireParoles } from '../src/paroles.js';
-import { allonger, couperEnDeux, effacer, mettreEnRythme, notesDeVoix, rendreFacile } from '../src/transcrire.js';
+import { allonger, couperEnDeux, effacer, mettreEnRythme, notesDeVoix, placerOctave, rendreFacile } from '../src/transcrire.js';
 import { bilan, doublees, ecarter, pointer } from '../src/chant.js';
 import { DUREE, accompagnement, melodie } from '../chant/phrase.js';
 import { ecart, entendue, estimer, expliquer, mesurerRetard, noter, noterLibre } from '../src/voix.js';
@@ -297,4 +297,32 @@ test('chant : le retard des écouteurs est retrouvé, et une seule note tenue ne
   const tenue = trames(chanter(notes.map((n) => ({ ...n, midi: notes[0].midi })), fin));
   assert.ok(mesurerRetard(tenue, notes).part < 0.6);
   assert.equal(bilan(lignes.flatMap((l) => pointer(tenue, l))).etoiles, 1);
+});
+
+test('air chanté loin du compte, ou qui change de vitesse : le rythme suit la personne', () => {
+  const ms = 60000 / 90;
+  for (const [vitesses, bpm] of [[[1.2, 1.2], 75], [[0.82, 0.82], 110], [[1.2, 1], null]]) {
+    const vrai = CHANSONS.find((x) => x.id === 'clair').lignes.flat();
+    let t = 300;
+    const chante = vrai.map((n, i) => {
+      if (i) t += (n.debut - vrai[i - 1].debut) * ms * vitesses[i < vrai.length / 2 ? 0 : 1];
+      return { midi: n.midi, debut: t + (i % 3) * 20, duree: n.duree * ms * 0.8 };
+    });
+    const r = mettreEnRythme(chante, 90);
+    assert.deepEqual(r.notes.map((n) => n.debut - r.notes[0].debut), vrai.map((n) => n.debut - vrai[0].debut));
+    if (bpm) assert.ok(Math.abs(r.bpm - bpm) <= 4, `${r.bpm} au lieu de ${bpm}`);
+  }
+});
+
+test('voix par-dessus une autre : la vitesse reste celle du morceau, et l’octave se rapproche', () => {
+  const chante = [0, 1.2, 2.4, 3.6, 4.8, 6, 7.2, 8.4, 9.6].map((d) => ({ midi: 48, debut: d * 600 + 150, duree: 400 }));
+  assert.equal(mettreEnRythme(chante, 100, null, 150, { fixe: true }).bpm, 100);
+  assert.equal(mettreEnRythme(chante, 100, null, 150, { fixe: true }).notes.at(-1).debut, 9.5);
+  assert.deepEqual(placerOctave([{ midi: 45 }, { midi: 48 }, { midi: 52 }], [{ midi: 69 }, { midi: 72 }]).map((n) => n.midi), [69, 72, 76]);
+});
+
+test('note tenue qui faiblit un peu : une seule note ; « la la » bien détachés : deux', () => {
+  const tenir = (creux) => trames(chanter([{ debut: 100, duree: 1600, midi: 62 }], 2000)).map((f) => ({ ...f, niveau: f.niveau - creux * Math.max(0, 1 - Math.abs(f.t - 900) / 80) }));
+  assert.equal(notesDeVoix(tenir(7)).length, 1);
+  assert.equal(notesDeVoix(tenir(14)).length, 2);
 });

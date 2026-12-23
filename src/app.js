@@ -608,18 +608,18 @@ async function ecranChant() {
     ...navigation,
     chanson: (b) => { const m = maison.find((x) => x.id === b.dataset.id); ouvrirChanson(m ? chansonMaison(m) : CHANSONS.find((c) => c.id === b.dataset.id)); },
     paroles: (b) => ecranParoles(maison.find((x) => x.id === b.dataset.id)),
-    inventer: () => inventerAir(),
+    inventer: () => inventerAir(maison),
     creer: () => ouvrirStudio(null, null, ecranChant),
   });
   surveillerEntete(signal, 'chant');
   racine.querySelector('.recherche').addEventListener('input', (e) => filtrerTuiles(racine, e.target.value), { signal });
 }
 
-function inventerAir() {
+function inventerAir(airs) {
   let lecteur = null;
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new AirVoix(racine, {
-    profil, piano, son, reglages, surRetour: ecranChant, garderReglages: () => stock.sauver(),
+    profil, piano, son, reglages, airs, surRetour: ecranChant, garderReglages: () => stock.sauver(),
     garder: async (m) => { await stock.garderMorceau({ ...m, id: `maison-${crypto.randomUUID()}` }); ecranChant(); },
   });
 }
