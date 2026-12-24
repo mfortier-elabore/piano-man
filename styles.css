@@ -405,3 +405,5 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .tempo { display: inline-flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 700; } .tempo output { min-width: 2.2em; text-align: center; color: var(--ambre); font-size: 26px; }
 .tempo .rond { width: 56px; height: 56px; font-size: 32px; line-height: 1; color: var(--ivoire); }
 @media (max-height: 560px) { .tempo { font-size: 18px; } .tempo .rond { width: 48px; height: 48px; } }
+.resultat .defauts { font-size: 20px; color: var(--ambre); }
+@media (max-height: 520px) { .chant .resultat .defauts { display: none; } }

@@ -339,11 +339,26 @@ test('silence : ajouté avant une note, la suite se décale ; enlevé sans jamai
   assert.deepEqual(debuts(air), [0, 1, 2]);
 });
 
+test('niveaux du chant : plus juste et mieux tenu, et on sait pourquoi une note est ratée', () => {
+  const air = [60, 62, 64, 65, 67, 65, 64, 62].map((midi, i) => ({ midi, debut: i * 600, duree: 600 }));
+  const juger = (decale, tenue, niveau) => {
+    const t = trames(chanter(air.map((n) => ({ ...n, midi: n.midi + decale, debut: n.debut + 150, duree: n.duree * tenue })), 5600));
+    const p = pointer(t, air, undefined, { retard: 150, niveau });
+    return [p.filter((x) => x.juste).length, ...new Set(p.filter((x) => !x.juste).map((x) => x.defaut))].join(' ');
+  };
+  for (const niveau of [0, 1, 2]) assert.equal(juger(0, 0.8, niveau), '8', `une consonne entre les notes ne coûte rien, niveau ${niveau}`);
+  assert.equal(juger(0.2, 0.9, 2), '8', 'l’imprécision du micro ne compte pas contre la voix');
+  assert.deepEqual([0, 1, 2].map((n) => juger(0.42, 0.9, n)), ['8', '8', '0 haut']);
+  assert.deepEqual([0, 1, 2].map((n) => juger(-0.65, 0.9, n)), ['8', '0 bas', '0 bas']);
+  assert.deepEqual([0, 1, 2].map((n) => juger(0, 0.6, n)), ['8', '8', '0 lachee']);
+  assert.deepEqual([0, 1, 2].map((n) => juger(0, 0.42, n)), ['8', '0 lachee', '0 lachee']);
+});
+
 test('combat chanté : bien chanter gagne, chanter faux perd, une voix absente n’est jamais une faute', () => {
   const air = [60, 62, 64, 65, 67, 65, 64, 62, 60, 64, 67, 60].map((midi, i) => ({ midi, debut: i * 600, duree: 600 }));
   const verdicts = (chante) => {
     const t = trames(chanter(chante.map((n) => ({ ...n, debut: n.debut + 150, duree: 540 })), 7800));
-    return air.map((_, i) => jugerNote(t, air, i, undefined, { retard: 150, seuil: -60 }));
+    return air.map((_, i) => jugerNote(t, air, i, undefined, { retard: 150, seuil: -60 }).verdict);
   };
   const jouer = (liste, options) => {
     const c = combatChante(air.length, options);

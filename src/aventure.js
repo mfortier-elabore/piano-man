@@ -22,6 +22,8 @@ export const OR_ETOILE = [4, 12, 30];
 export const OR_REJOUER = [2, 5, 12];
 /** Une étoile vaut selon la vitesse du combat : la moitié du tempo, la moitié de l'or. On touche le reste en le refaisant plus vite. */
 export const VITESSE_MAX = 1.2;
+/** En chantant, un niveau plus exigeant multiplie l'or : facile, moyen, difficile (voir EXIGENCES dans chant.js). */
+export const OR_NIVEAU = [1, 1.25, 1.5];
 /** Une seule main, ou une version simplifiée. */
 export const PART_SIMPLE = 0.7;
 /** Tant de bonnes notes de suite : un coup spécial, qui frappe deux fois plus fort. */
@@ -239,7 +241,7 @@ export function heros(profil) {
   const porte = {};
   for (const [genre] of GENRES) { const o = ARTICLES.get(h?.porte?.[genre]); if (o?.genre === genre && objets.includes(o.id)) porte[genre] = o.id; }
   // L'or qui reste se calcule : ce qui a été gagné, moins ce qui a été acheté.
-  const traces = Object.fromEntries(Object.entries(h?.traces && typeof h.traces === 'object' ? h.traces : {}).filter(([, t]) => traceValide(t)).slice(0, 200).map(([k, t]) => [k, { s: t.s, v: t.v }]));
+  const traces = Object.fromEntries(Object.entries(h?.traces && typeof h.traces === 'object' ? h.traces : {}).filter(([, t]) => traceValide(t)).slice(0, 200).map(([k, t]) => [k, { s: t.s, v: t.v, ...(t.n && { n: t.n }) }]));
   // Une invitation fermée ne revient pas d'un autre appareil : on retient quand elle l'a été.
   const ferme = entier(h?.ferme);
   const salon = [salonValide(h?.salon)].find((x) => x && x.t > ferme);
@@ -331,29 +333,29 @@ const jour = (ms) => { const d = new Date(ms); return d.getFullYear() * 10000 + 
  * Le monstre est battu : range le butin dans le profil et dit ce qui a été gagné.
  * plein : combat féroce, ou joueur de 5 à 7 ans. Chaque nouvelle étoile rapporte, comptée à part pour les deux
  * combats ; rejouer sans faire mieux rapporte de moins en moins, une fois par jour et par morceau.
- * vitesse : part du tempo du morceau. Le carnet garde les étoiles multipliées par elle.
+ * vitesse : part du tempo du morceau. niveau : celui du chant. Le carnet garde les étoiles multipliées par les deux.
  */
-export function butin(profil, id, etoiles, plein = true, maintenant = Date.now(), monstre = null, vitesse = 1) {
+export function butin(profil, id, etoiles, plein = true, maintenant = Date.now(), monstre = null, vitesse = 1, niveau = 0) {
   const h = heros(profil);
   if (!h.actif || etoiles < 1) return { or: 0, monte: null, tresor: null, libere: null, missions: [] };
   const carnet = plein ? h.pleins : h.demis;
-  const valeur = Math.round(etoiles * Math.min(VITESSE_MAX, Math.max(0, vitesse)) * 100) / 100;
+  const valeur = Math.round(etoiles * Math.min(VITESSE_MAX, Math.max(0, vitesse)) * OR_NIVEAU[niveau] * 100) / 100;
   const neuves = Math.max(0, valeur - (carnet[id] ?? 0));
-  const niveau = Math.min(2, monstre?.rangee ?? 0);
+  const rangee = Math.min(2, monstre?.rangee ?? 0);
   const aujourdhui = jour(maintenant);
   const trouvaille = plein ? attirail(profil).pouvoirs.or ?? 0 : 0; // ce que le compagnon déniche en plus
-  const prime = primeDe(h, niveau);
+  const prime = primeDe(h, rangee);
   let or = 0;
-  if (neuves) or = Math.round(neuves * (OR_ETOILE[niveau] * (plein ? 1 : 0.5) + trouvaille) * prime);
+  if (neuves) or = Math.round(neuves * (OR_ETOILE[rangee] * (plein ? 1 : 0.5) + trouvaille) * prime);
   else if (h.battus[id] !== aujourdhui) {
-    or = Math.floor(OR_REJOUER[niveau] / 2 ** (h.fois[id] ?? 0));
+    or = Math.floor(OR_REJOUER[rangee] / 2 ** (h.fois[id] ?? 0));
     if (or) h.fois[id] = (h.fois[id] ?? 0) + 1;
   }
   // Le bestiaire : 1, ce monstre a été battu ; 2, il a laissé son trésor rare (trois étoiles en vrai combat, une seule fois).
   let tresor = null;
   if (monstre) {
     if (plein && etoiles >= 3 && (h.vus[monstre.dessin] ?? 0) < 2) {
-      tresor = { nom: monstre.tresor, or: Math.round(OR_TRESOR[niveau] * prime) };
+      tresor = { nom: monstre.tresor, or: Math.round(OR_TRESOR[rangee] * prime) };
       or += tresor.or;
       h.vus[monstre.dessin] = 2;
     } else h.vus[monstre.dessin] = Math.max(h.vus[monstre.dessin] ?? 0, 1);
@@ -389,11 +391,11 @@ export function butin(profil, id, etoiles, plein = true, maintenant = Date.now()
   return { or, monte: nouveau.numero > ancien.numero ? nouveau : null, tresor, libere, missions };
 }
 
-/** Ce qu'un vrai combat peut encore rapporter sur ce morceau, trois étoiles à pleine vitesse et trésor compris. Pour l'écran des morceaux. */
+/** Ce qu'un vrai combat peut encore rapporter sur ce morceau, trois étoiles à pleine vitesse, au niveau le plus exigeant si on chante, et trésor compris. Pour l'écran des morceaux. */
 export function gainPossible(profil, id, niveau = 1) {
   const h = heros(profil);
   const monstre = monstreDe(id, niveau);
-  const reste = Math.max(0, 3 * (profil.petit ? 1 : VITESSE_MAX) - (h.pleins[id] ?? 0));
+  const reste = Math.max(0, 3 * (profil.petit ? 1 : VITESSE_MAX * (estChante(id) ? OR_NIVEAU.at(-1) : 1)) - (h.pleins[id] ?? 0));
   const prime = primeDe(h, monstre.rangee);
   return Math.round(reste * (OR_ETOILE[monstre.rangee] + (attirail(profil).pouvoirs.or ?? 0)) * prime) + ((h.vus[monstre.dessin] ?? 0) < 2 ? Math.round(OR_TRESOR[monstre.rangee] * prime) : 0);
 }
@@ -506,13 +508,14 @@ export const morceauDe = (cle) => cle.replace(/^chant-/, '');
 
 const cleDuel = (adversaire, id) => `${adversaire}|${id}`;
 
-const traceValide = (t) => !!t && typeof t.s === 'string' && TRACE.test(t.s) && Number.isFinite(t.v) && t.v >= 30 && t.v <= 150;
-const meilleureTrace = (a, b) => (!a ? b : !b ? a : scoreTrace(a.s) !== scoreTrace(b.s) ? (scoreTrace(a.s) > scoreTrace(b.s) ? a : b) : a.s >= b.s ? a : b);
+const traceValide = (t) => !!t && typeof t.s === 'string' && TRACE.test(t.s) && Number.isFinite(t.v) && t.v >= 30 && t.v <= 150 && (t.n === undefined || t.n in OR_NIVEAU);
+const valeurTrace = (t) => scoreTrace(t.s) * OR_NIVEAU[t.n ?? 0];
+const meilleureTrace = (a, b) => (!a ? b : !b ? a : valeurTrace(a) !== valeurTrace(b) ? (valeurTrace(a) > valeurTrace(b) ? a : b) : a.s >= b.s ? a : b);
 
-/** Garde la trace d'un combat féroce si elle bat la précédente. vitesse : en pourcentage. */
-export function garderTrace(profil, id, trace, vitesse, maintenant = Date.now()) {
+/** Garde la trace d'un combat féroce si elle bat la précédente. vitesse : en pourcentage. niveau : celui du chant, gardé s'il n'est pas facile. */
+export function garderTrace(profil, id, trace, vitesse, maintenant = Date.now(), niveau = 0) {
   const h = heros(profil);
-  const neuve = { s: trace, v: Math.round(vitesse) };
+  const neuve = { s: trace, v: Math.round(vitesse), ...(niveau && { n: niveau }) };
   if (!h.actif || !traceValide(neuve) || meilleureTrace(h.traces[id], neuve) !== neuve) return false;
   profil.heros = { ...h, traces: { ...h.traces, [id]: neuve }, modif: maintenant };
   return true;

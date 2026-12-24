@@ -513,3 +513,17 @@ test('recommencer à zéro : tout repart, les défis restent, et un vieil appare
   assert.equal(heros(p).depart, 1001);
   assert.equal(fusionnerHeros(p, { heros: f }).heros.gagne, 0);
 });
+
+test('niveaux du chant : un niveau plus exigeant rapporte plus, et son fantôme se fait au même niveau', () => {
+  const cle = cleChant('clair');
+  const or = (niveau) => butin(joueur({ actif: true }), cle, 3, true, 1e12, null, 1, niveau).or;
+  assert.deepEqual([0, 1, 2].map(or), [1, 1.25, 1.5].map((x) => Math.round(3 * x * OR_ETOILE[0])));
+  const p = joueur({ actif: true });
+  butin(p, cle, 3, true, 1e12, null, 1, 0);
+  assert.equal(butin(p, cle, 3, true, 1e12, null, 1, 2).or, Math.round(1.5 * OR_ETOILE[0]), 'on touche seulement la différence');
+  assert.equal(garderTrace(p, cle, '4444', 100, 1), true);
+  assert.equal(heros(p).traces[cle].n, undefined);
+  assert.equal(garderTrace(p, cle, '4442', 100, 1, 2), true, 'presque aussi bien, mais en difficile');
+  assert.equal(heros(p).traces[cle].n, 2);
+  assert.equal(garderTrace(p, cle, '4444', 100, 1, 0), false);
+});

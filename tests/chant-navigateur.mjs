@@ -506,6 +506,27 @@ await Promise.all([
     await page.click('[data-a=retour]');
     await page.waitForSelector('.campagne');
   }, { profil: { voix: 62, chante: true, heros: { actif: true, demis: Object.fromEntries(CHANSONS.filter((c) => c.groupe === 'comptines').map((c) => [`chant-${c.id}`, 1])) } }, viewport: { width: 390, height: 780 } }),
+  lancer('niveaux du chant : difficile rapporte plus, et une note trop basse est expliquée', async (page) => {
+    await page.click('[data-id=clair]');
+    assert.equal(await page.isDisabled('[name=niveau]'), true, 'sans écouteurs, le micro n’est pas assez précis');
+    await page.check('[name=ecouteurs]');
+    await page.selectOption('[name=niveau]', '2');
+    assert.match(await page.textContent('[name=niveau]'), /Difficile \(or × 1,5\)/);
+    await apercu(page, 'niveau-accueil');
+    assert.ok(!await debordement(page), 'accueil');
+    const bas = [3, 14];
+    await chanterApp(page, 'clair', 62, (i) => (bas.includes(i) ? -0.55 : 0));
+    await page.waitForFunction(() => document.querySelector('.ligne-chant').textContent.startsWith('Prête'), null, { timeout: 25000 });
+    await page.waitForTimeout(600);
+    await apercu(page, 'niveau-note');
+    await page.waitForSelector('.resultat', { timeout: 40000 });
+    await apercu(page, 'niveau-fin');
+    assert.ok(!await debordement(page), 'fin');
+    assert.equal(await page.textContent('.defauts'), 'trop bas : 2');
+    const h = (await etat(page)).profils[0].heros;
+    assert.equal(h.pleins['chant-clair'], 5.4);
+    assert.equal(h.traces['chant-clair'].n, 2);
+  }, { profil: { voix: 62, heros: { actif: true } }, viewport: { width: 390, height: 780 } }),
   lancer('tempo du chant : plus vite, retenu, et changé en pause sans perdre le combat', async (page) => {
     await page.click('[data-id=clair]');
     assert.equal(await page.textContent('.tempo output'), '114');
