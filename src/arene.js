@@ -7,10 +7,21 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const ENCRE = '#15302c';
 const GESTES = ['touche', 'special', 'esquive', 'riposte', 'rate', 'garde'];
 
+/**
+ * Les places du tas d'or, dans l'ordre où les pièces tombent : le tas s'élargit et monte en même temps, plus haut au
+ * milieu. rang : trois rangées, du fond vers l'avant. Une pièce a un peu de travers, comme dans un vrai tas.
+ */
+const PLACES = [0, 1, 2].flatMap((rang) => [-3, -2, -1, 0, 1, 2, 3].flatMap((k) => Array.from({ length: 9 }, (_, etage) => {
+  const ecart = k + (rang === 1 ? 0.5 : 0);
+  const travers = ((rang * 7 + (k + 3) * 5 + etage * 11) % 7) - 3;
+  return { x: 64 + ecart * 15 + travers * 0.7, y: 42 + rang * 5 - etage * 4.2, z: rang * 100 + etage, cout: etage + Math.abs(ecart) * 2.3 + (rang === 1 ? 0 : 0.8), penche: travers * 1.6 };
+}))).sort((a, b) => a.cout - b.cout).slice(0, 48);
+const PIECE = '<g><path d="M-10 0v4a10 4 0 0 0 20 0v-4z" fill="#b8740c"/><path d="M-6 3.2v4M-2 4v4M2 4v4M6 3.2v4" stroke="#8a5205" stroke-width=".9"/><ellipse rx="10" ry="4" fill="#ffc93c"/><ellipse rx="7" ry="2.5" fill="#f0a81e"/><path d="M-7.5-1.4A8.6 3.2 0 0 1 1-3.1" fill="none" stroke="#fff3bf" stroke-width="1.3" stroke-linecap="round"/></g>';
+
 /** Bandeau : le héros, la ligne de vie et le monstre. aventure : voir LecteurMorceau. */
 export class Arene {
   static html(aventure, profil) {
-    return aventure ? `<div class="arene" hidden><b class="heros">${esc(profil.avatar)}<small>${esc((aventure.attirail ?? []).join(''))}</small></b><span class="tas" aria-hidden="true"></span>
+    return aventure ? `<div class="arene" hidden><b class="heros">${esc(profil.avatar)}<small>${esc((aventure.attirail ?? []).join(''))}</small></b>${aventure.gagner ? '<svg class="tas" viewBox="0 0 128 62" aria-hidden="true"></svg>' : ''}
         <em class="mot"></em><div class="vie" role="img"><i></i></div><span>${esc(aventure.monstre.nom)}${ELEMENTS[aventure.monstre.faiblesse] ? ` <i class="crainte" title="Craint ${ELEMENTS[aventure.monstre.faiblesse][1]}">${ELEMENTS[aventure.monstre.faiblesse][0]}</i>` : ''}</span><b class="monstre">${imageDe(aventure.monstre.dessin) ? `<img src="${imageDe(aventure.monstre.dessin)}" alt="">` : esc(aventure.monstre.dessin)}</b></div>` : '';
   }
 
@@ -56,9 +67,7 @@ export class Arene {
   montrerVie() {
     const { vie = 1, equilibre = 0, feroce = false } = this.combat ?? {};
     const barre = this.$('.vie i');
-    // Les pièces s'empilent à mesure que les bonnes notes tombent ; elles sont comptées à la fin.
-    const pieces = this.combat ? Math.min(10, Math.floor((this.combat.points / this.combat.total) * 10)) : 0;
-    if (this.$('.tas').childElementCount !== pieces) this.$('.tas').innerHTML = '<i>🪙</i>'.repeat(pieces);
+    this.empiler(this.combat ? this.combat.points / this.combat.total : 0);
     if (!feroce) {
       Object.assign(barre.style, { left: '', width: `${vie * 100}%` });
       this.$('.vie').setAttribute('aria-label', `Vie du monstre : ${Math.round(vie * 100)} %`);
@@ -67,6 +76,23 @@ export class Arene {
     Object.assign(barre.style, { left: `${50 + Math.min(0, equilibre) * 50}%`, width: `${Math.abs(equilibre) * 50}%` });
     barre.classList.toggle('recule', equilibre < 0);
     this.$('.vie').setAttribute('aria-label', equilibre < 0 ? `Le monstre a l’avantage : ${Math.round(-equilibre * 100)} %` : `Tu as l’avantage : ${Math.round(equilibre * 100)} %`);
+  }
+
+  /** Le tas d'or grossit avec les bonnes notes ; l'or est compté à la fin. part : de 0 à 1. Rien là où il n'y a pas d'or à gagner. */
+  empiler(part) {
+    const tas = this.$('.tas');
+    if (!tas) return;
+    const pieces = Math.min(PLACES.length, Math.floor(part * PLACES.length + 1e-9));
+    if (tas.childElementCount > pieces) tas.replaceChildren();
+    // Seules les nouvelles pièces tombent ; chacune se glisse devant celles du fond et sur celles du dessous.
+    for (let i = tas.childElementCount; i < pieces; i += 1) {
+      const { x, y, z, penche } = PLACES[i];
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('transform', `translate(${x} ${y}) rotate(${penche})`);
+      g.dataset.z = z;
+      g.innerHTML = PIECE;
+      tas.insertBefore(g, [...tas.children].find((e) => Number(e.dataset.z) > z) ?? null);
+    }
   }
 
   /** Relance une petite animation : touche, special, esquive, riposte ou rate. */
