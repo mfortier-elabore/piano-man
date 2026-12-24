@@ -105,14 +105,14 @@ export class Scene {
     const g = bete.geste;
     const duree = { touche: 200, critique: 420, riposte: 380 }[g?.geste];
     if (g && maintenant - g.debut < duree && !this.calme) {
-      const p = (maintenant - g.debut) / duree;
+      const p = Math.max(0, (maintenant - g.debut) / duree);
       const retour = 1 - p;
       if (g.geste === 'touche') dx = Math.sin(p * Math.PI * 4) * 7 * retour;
       else if (g.geste === 'critique') { dx = 34 * retour + Math.sin(p * Math.PI * 6) * 9 * retour; echelle = 1 - 0.1 * retour; alpha = pale + 0.3 * retour; lueur = retour; }
       else { dx = -60 * Math.sin(p * Math.PI); dy = 26 * Math.sin(p * Math.PI); echelle = 1 + 0.22 * Math.sin(p * Math.PI); alpha = pale + 0.25 * Math.sin(p * Math.PI); }
     }
     if (bete.fin) {
-      const p = Math.min(1, (maintenant - bete.fin.debut) / 900);
+      const p = Math.min(1, Math.max(0, (maintenant - bete.fin.debut) / 900));
       if (p >= 1) return;
       alpha *= 1 - p;
       if (!this.calme && bete.fin.geste === 'vaincu') { tourne = p * 1.6; echelle *= 1 - 0.5 * p; dy += p * 60; }
@@ -153,7 +153,7 @@ export class Scene {
     const VOL = 240; // temps que met le trait de lumière à rejoindre le monstre
     this.critiques = this.critiques.filter((k) => maintenant - k.debut < DUREE);
     for (const k of this.critiques) {
-      const age = maintenant - k.debut;
+      const age = Math.max(0, maintenant - k.debut); // le coup peut être daté d'un instant après le début de l'image
       const p = age / DUREE;
       const y = yClavier - 4;
       if (!k.fixe) {

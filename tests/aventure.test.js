@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOUTIQUE, Combat, GENRES, MONSTRES, OR_DOUX, OR_PAR_ETOILE, OR_REJOUER, PARFAIT_MS, SERIE_SPECIALE, TENUE_MIN_MS, acheter, activer, attirail, butin, fusionnerHeros, heros, monstreDe, objet, porter, rang } from '../src/aventure.js';
+import { BOUTIQUE, Combat, GENRES, MONSTRES, OR_DOUX, OR_PAR_ETOILE, OR_REJOUER, PARFAIT_MS, SERIE_SPECIALE, TENUE_MIN_MS, acheter, activer, attirail, butin, fusionnerHeros, heros, monstreDe, objet, porter, rang, OR_DUEL, defis, duel, ecrireTrace, garderTrace, lireTrace, scoreTrace } from '../src/aventure.js';
 import { fusionner, canonique } from '../src/synchro.js';
 
 const joueur = (h) => ({ id: 'a', nom: 'Léa', avatar: '🦊', lecons: {}, morceaux: {}, ...(h ? { heros: h } : {}) });
@@ -99,15 +99,15 @@ test('rang : monte avec l’or gagné, et le butin l’annonce', () => {
 });
 
 test('aventure reçue d’ailleurs : ce qui est étrange est corrigé', () => {
-  assert.deepEqual(heros(joueur({ actif: 'oui', or: -4, gagne: 'x', objets: ['dague', 'licorne'], porte: { arme: 'dague' }, battus: { a: 1, b: 'z' }, modif: 3.7 })), { actif: false, or: 0, gagne: 0, battus: { a: 1 }, pleins: {}, demis: {}, objets: [], porte: {}, modif: 3 });
-  assert.deepEqual(heros({}), { actif: false, or: 0, gagne: 0, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, modif: 0 });
+  assert.deepEqual(heros(joueur({ actif: 'oui', or: -4, gagne: 'x', objets: ['dague', 'licorne'], porte: { arme: 'dague' }, battus: { a: 1, b: 'z' }, modif: 3.7 })), { actif: false, or: 0, gagne: 0, battus: { a: 1 }, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, modif: 3 });
+  assert.deepEqual(heros({}), { actif: false, or: 0, gagne: 0, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, modif: 0 });
 });
 
 test('deux appareils : l’or ne se perd pas, le dernier choix d’activer gagne, l’ordre ne compte pas', () => {
   const ici = joueur({ actif: true, or: 30, gagne: 50, battus: { a: 20261224 }, pleins: { a: 2 }, demis: { a: 3 }, modif: 10 });
   const ailleurs = joueur({ actif: false, or: 10, gagne: 10, battus: { a: 20261223, b: 20261222 }, pleins: { a: 3, b: 1 }, modif: 20 });
   const f = fusionnerHeros(ici, ailleurs).heros;
-  assert.deepEqual(f, { actif: false, or: 50, gagne: 50, battus: { a: 20261224, b: 20261222 }, pleins: { a: 3, b: 1 }, demis: { a: 3 }, objets: [], porte: {}, modif: 20 });
+  assert.deepEqual(f, { actif: false, or: 50, gagne: 50, battus: { a: 20261224, b: 20261222 }, pleins: { a: 3, b: 1 }, demis: { a: 3 }, objets: [], porte: {}, traces: {}, duels: {}, modif: 20 });
   assert.deepEqual(fusionnerHeros(ailleurs, ici).heros, f);
   assert.deepEqual(fusionnerHeros(joueur(), joueur()), {});
   assert.equal(fusionnerHeros(joueur(), ici).heros.or, 50);
@@ -120,7 +120,7 @@ test('deux appareils : l’or ne se perd pas, le dernier choix d’activer gagne
 
 test('aventure venue du réseau : vérifiée avant d’être gardée', async () => {
   const { verifier } = await import('../src/synchro.js');
-  assert.deepEqual(verifier('profil', 'a', JSON.stringify(joueur({ actif: true, or: 'beaucoup', gagne: 12 }))).heros, { actif: true, or: 12, gagne: 12, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, modif: 0 });
+  assert.deepEqual(verifier('profil', 'a', JSON.stringify(joueur({ actif: true, or: 'beaucoup', gagne: 12 }))).heros, { actif: true, or: 12, gagne: 12, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, modif: 0 });
   assert.equal('heros' in verifier('profil', 'a', JSON.stringify(joueur())), false);
 });
 
@@ -163,4 +163,45 @@ test('boutique entre deux appareils : les achats s’additionnent, l’or reste 
   // Des objets que l'or gagné ne peut pas payer, ou portés sans être achetés : écartés.
   const triche = heros(joueur({ gagne: 50, objets: ['couronne', 'bouclier', 'bouclier'], porte: { armure: 'couronne', arme: 'bouclier' } }));
   assert.deepEqual([triche.objets, triche.or, triche.porte], [['bouclier'], 10, {}]);
+});
+
+test('trace d’un combat : un caractère par note, relue sans perte utile', () => {
+  const c = new Combat(4, true);
+  const [a, b, d, e] = [{}, {}, {}, {}];
+  c.coup(0, 1000, a); c.relache(1000, 1000, true, a); // parfaite et bien tenue : 2
+  c.coup(200, 1000, b); // en retard : 0,7
+  c.coup(0, 100, d); // courte et parfaite : 1,5
+  const s = c.trace([a, b, d, e]);
+  assert.equal(s, '8360');
+  assert.deepEqual(lireTrace(s), [2, 0.75, 1.5, 0]);
+  assert.equal(scoreTrace(s), 43);
+  assert.equal(ecrireTrace([99]), 'z');
+});
+
+test('défis : la meilleure trace est gardée, on affronte celles des autres, un duel gagné paie une fois', () => {
+  const lea = { ...joueur({ actif: true }), id: 'lea' };
+  assert.equal(garderTrace(lea, 'clair', '4444', 100, MIDI), true);
+  assert.equal(garderTrace(lea, 'clair', '4440', 100, MIDI), false, 'moins bonne');
+  assert.equal(garderTrace(lea, 'clair', 'pas une trace !', 100), false);
+  assert.equal(garderTrace(joueur(), 'clair', '4444', 100), false, 'hors aventure');
+  const moi = joueur({ actif: true });
+  let liste = defis(moi, [lea, joueur()]);
+  assert.deepEqual(liste.map((d) => [d.de.id, d.id, d.score, d.mien, d.battu]), [['lea', 'clair', 40, 0, false]]);
+  assert.deepEqual(duel(moi, 'lea', 'clair', 40, 40, MIDI), { gagne: false, or: 0 }, 'égalité : le fantôme garde son titre');
+  assert.deepEqual(duel(moi, 'lea', 'clair', 55, 40, MIDI), { gagne: true, or: OR_DUEL });
+  assert.deepEqual(duel(moi, 'lea', 'clair', 60, 40, MIDI), { gagne: true, or: 0 });
+  assert.deepEqual([moi.heros.or, moi.heros.duels], [OR_DUEL, { 'lea|clair': 60 }]);
+  garderTrace(moi, 'clair', '8888', 100, MIDI);
+  liste = defis(moi, [lea]);
+  assert.deepEqual([liste[0].mien, liste[0].battu], [80, true]);
+});
+
+test('défis entre deux appareils : la meilleure trace et les duels gagnés restent, les traces louches sont écartées', () => {
+  const ici = joueur({ actif: true, gagne: 15, traces: { clair: { s: '44', v: 100 }, joie: { s: '8', v: 80 } }, duels: { 'lea|clair': 50 }, modif: 5 });
+  const ailleurs = joueur({ actif: true, traces: { clair: { s: '88', v: 90 }, vent: { s: '4', v: 100 } }, modif: 9 });
+  const f = fusionnerHeros(ici, ailleurs).heros;
+  assert.deepEqual(f.traces, { clair: { s: '88', v: 90 }, joie: { s: '8', v: 80 }, vent: { s: '4', v: 100 } });
+  assert.deepEqual(f.duels, { 'lea|clair': 50 });
+  assert.deepEqual(fusionnerHeros(ailleurs, ici).heros, f);
+  assert.deepEqual(heros(joueur({ traces: { a: { s: 'ÉÉ', v: 100 }, b: { s: '44', v: 500 }, c: 'x', d: { s: '4', v: 100, autre: 1 } } })).traces, { d: { s: '4', v: 100 } });
 });
