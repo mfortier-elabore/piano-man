@@ -4,7 +4,7 @@
 import { Ambiance } from './ambiance.js';
 import { Arene, Geant } from './arene.js';
 import { Combat, PARFAIT_MS, SEUILS, etoilesContinues, partGagnee } from './aventure.js';
-import { transposer } from './chansons.js';
+import { allure, transposer } from './chansons.js';
 import { COULEURS } from './scene.js';
 import { ICONES, etoiles } from './dessins.js';
 import { VOIES } from './midi.js';
@@ -22,6 +22,8 @@ const JUGEMENT = 120; // ms à laisser après une note, retard compris, avant de
 const TRAINE = 700; // ms d'écoute après la dernière note
 const REPRISES = 2; // en apprenant : essais de plus sur une phrase, puis on avance quand même
 const COURTE = 260; // ms : une note plus brève ne compte pas, la consonne la couvre
+const TEMPO = { min: 0.5, max: 1.5 }; // part du tempo du morceau
+const borner = (part) => Math.min(TEMPO.max, Math.max(TEMPO.min, Math.round(part * 100) / 100));
 const POLICE = "'Baloo 2', sans-serif";
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -196,7 +198,7 @@ export function bilan(points) {
   const part = somme(comptent.filter((p) => p.juste)) / total;
   const cause = (nom) => somme(comptent.filter((p) => p.raison === nom)) / total;
   const r = { justes: comptent.filter((p) => p.juste).length, total: comptent.length, part };
-  if (cause('sautee') > 0.5) return { ...r, etoiles: null, raison: 'sautee' };
+  if (cause('sautee') >= 0.49) return { ...r, etoiles: null, raison: 'sautee' };
   if (part < 0.5 && cause('silence') + cause('mesures') > 0.5) return { ...r, etoiles: null, raison: 'silence' };
   if (part < 0.5 && cause('flou') > 0.35 && cause('flou') >= cause('faux')) return { ...r, etoiles: null, raison: 'couverte' };
   return { ...r, etoiles: part >= 0.75 ? 3 : part >= 0.5 ? 2 : 1, raison: null };
@@ -218,7 +220,9 @@ export class LecteurChant {
     this.ecouteurs = new AbortController();
     this.jeu = null; // chanson en cours
     this.ecoute = null; // recherche de la hauteur en cours
-    this.lent = this.profil.petit; // les petits ont besoin de plus de temps
+    this.cleTempo = `${this.profil.id}|${this.chanson.id}`;
+    // Le tempo choisi est retenu pour ce joueur et cette chanson. Au départ, les petits ont plus de temps.
+    this.part = borner(this.reglages.tempos?.[this.cleTempo] ?? allure(this.chanson.id) * (this.profil.petit ? 0.75 : 1));
     this.monter();
     this.preparer();
     this.accueil();
@@ -276,7 +280,33 @@ export class LecteurChant {
   get voix() { return this.profil.voix; }
   get fantome() { return this.aventure?.fantome ?? null; }
   /** Vitesse de la musique. Un duel se chante à celle du fantôme. */
-  get vitesse() { return this.fantome ? this.fantome.vitesse / 100 : this.lent ? 0.75 : 1; }
+  get vitesse() { return this.fantome ? this.fantome.vitesse / 100 : this.part; }
+  /** Temps battus à la minute, comme sur un métronome. */
+  get battements() { return Math.round(60000 / this.pulsation); }
+  htmlTempo() {
+    return this.fantome ? '' : `<span class="tempo" role="group" aria-label="Tempo">Tempo
+      <button class="rond" data-a="tempo-moins" aria-label="Moins vite" ${this.part <= TEMPO.min ? 'disabled' : ''}>−</button><output>${this.battements}</output>
+      <button class="rond" data-a="tempo-plus" aria-label="Plus vite" ${this.part >= TEMPO.max ? 'disabled' : ''}>+</button></span>`;
+  }
+
+  /** Change le tempo d'un cran. En pause, la chanson commencée continue au nouveau tempo, avec ses notes déjà pointées. */
+  changerTempo(pas) {
+    if (this.fantome) return;
+    const avant = this.part;
+    this.part = borner(this.part + pas);
+    this.reglages.tempos = { ...this.reglages.tempos, [this.cleTempo]: this.part };
+    this.garderReglages();
+    const { jeu } = this;
+    if (!jeu) { this.preparer(); return; }
+    const k = avant / this.part;
+    for (const n of new Set([...this.notes, ...this.accompagnement, ...this.air])) { n.debut *= k; n.duree *= k; }
+    for (const nom of ['ms', 'duree', 'pulsation']) this[nom] *= k;
+    // Ce qui a été entendu à l'autre tempo est déjà pointé ; son retard reste bon.
+    jeu.trames = [];
+    this.trace = [];
+    jeu.pause = this.lignes[jeu.ligne][0].debut;
+    this.plusLent = Math.min(this.plusLent ?? 1.5, avant, this.part);
+  }
   /** Retard de la voix sur la musique, mesuré pendant les chansons et gardé pour l'appareil. */
   get retard() { return this.reglages.retards?.[this.reglages.ecouteurs ? 'ecouteurs' : 'haut'] ?? RETARD; }
 
@@ -323,7 +353,7 @@ export class LecteurChant {
         <p>Trouvons d’abord ta voix.<br>Chante un long « la », sans forcer.</p>`}
       <div class="rang options-chant">
         <label><input type="checkbox" name="ecouteurs" ${this.reglages.ecouteurs ? 'checked' : ''}> J’ai des écouteurs</label>
-        ${this.fantome ? '' : `<label><input type="checkbox" name="lent" ${this.lent ? 'checked' : ''}> Plus lentement</label>`}
+        ${this.htmlTempo()}
         <label><input type="checkbox" name="garder" ${this.garderEssai ? 'checked' : ''}> Enregistrer mon essai</label>
         ${melodies?.choix.length > 1 ? `<label>Je chante <select name="melodie">${melodies.choix.map(([v, n]) => `<option value="${v}" ${v === melodies.voie ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
         ${this.micro.choix.length > 1 ? `<label>Micro <select name="micro"><option value="">Automatique</option>${this.micro.choix.map((m) => `<option value="${esc(m.id)}" ${m.id === this.reglages.micro ? 'selected' : ''}>${esc(m.nom)}</option>`).join('')}</select></label>` : ''}
@@ -339,7 +369,6 @@ export class LecteurChant {
     if (name === 'garder') this.garderEssai = checked;
     if (name === 'melodie') { this.melodies.changer(value); return; }
     if (name === 'micro') { this.reglages.micro = value; this.garderReglages(); this.fermerMicro(); }
-    if (name === 'lent') { this.lent = checked; this.preparer(); }
     this.accueil();
   }
 
@@ -349,7 +378,13 @@ export class LecteurChant {
       case 'retour': return this.surRetour();
       case 'hauteur': return this.trouverHauteur();
       case 'chanter': return this.demarrer(true);
-      case 'ralentir': this.lent = true; return this.demarrer(true);
+      case 'ralentir': this.changerTempo(-0.2); return this.demarrer(true);
+      case 'tempo-moins': case 'tempo-plus': {
+        this.changerTempo(b.dataset.a === 'tempo-plus' ? 0.1 : -0.1);
+        if (this.jeu) this.montrerPause(); else this.accueil();
+        this.$(`[data-a=${b.dataset.a}]:not(:disabled)`)?.focus();
+        return undefined;
+      }
       case 'suite': return this.surSuite();
       case 'lancer-defi': return this.aventure.surDefier();
       case 'apprendre': return this.apprendre();
@@ -469,7 +504,8 @@ export class LecteurChant {
     this.geant = oui ? new Geant(this.aventure.monstre.dessin, this.profil.petit) : null;
     this.ambiance = oui ? Ambiance.pour(this.aventure.element, { calme: matchMedia('(prefers-reduced-motion: reduce)').matches }) : null;
     this.suiteCritiques = 0;
-    this.arene.preparer(this.combat, () => ({ etoiles: etoilesContinues(this.partJuste(), SEUILS.voix), vitesse: this.combat?.feroce ? this.vitesse : null }));
+    this.plusLent = null; // le tempo le plus lent de ce combat, s'il a changé en route : c'est lui qui compte pour l'or
+    this.arene.preparer(this.combat, () => ({ etoiles: etoilesContinues(this.partJuste(), SEUILS.voix), vitesse: this.combat?.feroce ? Math.min(this.plusLent ?? this.vitesse, this.vitesse) : null }));
     this.duel = this.fantome && this.combat?.feroce ? { affiche: '' } : null;
     this.$('.pointage').hidden = !this.duel;
     this.montrerDuel(0);
@@ -540,7 +576,7 @@ export class LecteurChant {
   perdre() {
     this.arreter();
     this.montrer(`<div class="resultat">${this.arene.perdre()}
-      ${this.lent || this.fantome ? '' : '<button class="ligne" data-a="ralentir"><b>🐢</b> Plus lentement</button>'}
+      ${this.part <= TEMPO.min || this.fantome ? '' : '<button class="ligne" data-a="ralentir"><b>🐢</b> Plus lentement</button>'}
       <button class="ligne" data-a="apprendre">${ICONES.micro} Apprendre phrase par phrase</button>
       <div class="rang"><button class="gros" data-a="chanter" aria-label="Recommencer le combat">${ICONES.reprendre}</button></div></div>`);
   }
@@ -570,7 +606,7 @@ export class LecteurChant {
     this.$('[data-a=pause]').innerHTML = ICONES.jouer;
     this.$('[data-a=pause]').setAttribute('aria-label', 'Continuer');
     this.montrer(`<div class="pause-chant"><button class="gros" data-a="pause" aria-label="Continuer">${ICONES.jouer}</button>
-      <p>Choisis une phrase, ou continue.</p>
+      <p>Choisis une phrase, ou continue.</p>${this.htmlTempo()}
       <div class="phrases">${this.lignes.map((l, i) => `<button data-a="phrase" data-i="${i}" aria-pressed="${i === ligne}">${esc(texte(l))}</button>`).join('')}</div></div>`);
     this.$('.phrases [aria-pressed=true]').scrollIntoView({ block: 'center' });
   }
@@ -745,7 +781,7 @@ export class LecteurChant {
     this.precedent = r.justes;
     this.geant?.reagir(r.etoiles ? 'vaincu' : 'fuite', performance.now());
     const vrai = r.etoiles && this.combat?.feroce;
-    const trace = vrai ? { s: this.combat.trace(this.comptees), v: Math.round(this.vitesse * 100) } : null;
+    const trace = vrai ? { s: this.combat.trace(this.comptees), v: Math.round(Math.min(this.vitesse, this.plusLent ?? 1.5) * 100) } : null;
     const butin = this.combat ? this.arene.finir(r.etoiles, { trace, duel: () => this.finirDuel() }) : ''; // avant de noter les étoiles
     if (r.etoiles) { this.surFin?.(r.etoiles); this.son.bravo(); }
     const message = { sautee: 'Chante-la au complet pour les gagner.', silence: 'Je n’ai presque pas entendu ta voix. Approche-toi du micro et recommence.',

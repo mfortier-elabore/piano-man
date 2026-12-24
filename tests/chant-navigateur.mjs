@@ -6,7 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import { CHANSONS, transposer } from '../src/chansons.js';
+import { CHANSONS, allure, transposer } from '../src/chansons.js';
 
 const racine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
@@ -98,9 +98,9 @@ async function essai(page, genre, tonique) {
 const etat = (page) => page.evaluate(() => JSON.parse(localStorage['piano-man:v1']));
 const apercu = async (page, nom) => { if (process.env.APERCU) await page.screenshot({ path: `${process.env.APERCU}/${nom}.png` }); };
 /** Chante la chanson ouverte dans l'application, dès que la page commence. */
-async function chanterApp(page, id, voix, fausser = () => 0, bouton = '[data-a=chanter]') {
+async function chanterApp(page, id, voix, fausser = () => 0, bouton = '[data-a=chanter]', part = allure(id)) {
   const c = transposer(CHANSONS.find((x) => x.id === id), voix);
-  const s = 60 / c.bpm;
+  const s = 60 / (c.bpm * part);
   const attente = 1.7 + (c.mesures.at(-1).num === 3 ? 3 : 4) * s + 0.1;
   await page.click(bouton);
   await page.evaluate(([n, a]) => chanter(n, a), [c.lignes.flat().map((n, i) => [n.midi + fausser(i), n.debut * s, n.duree * s]), attente]);
@@ -139,7 +139,7 @@ await Promise.all([
     await page.click('[data-id=clair]');
     await page.click('[data-a=apprendre]');
     const c = transposer(CHANSONS.find((x) => x.id === 'clair'), 62);
-    const s = 60 / c.bpm;
+    const s = 60 / (c.bpm * allure(c.id));
     const phrase = c.lignes[0].map((n) => [n.midi, (n.debut - c.lignes[0][0].debut) * s, n.duree * s]);
     await page.waitForSelector('text=À toi !', { timeout: 15000 });
     await apercu(page, 'app-phrase');
@@ -390,13 +390,13 @@ await Promise.all([
     await apercu(page, 'combat-victoire');
     assert.ok(await page.locator('.arene.vaincu').count(), 'monstre battu');
     assert.equal(await page.locator('.resultat .pleine').count(), 3);
-    assert.equal(await page.textContent('.butin b'), '💰 +11');
-    assert.match(await page.textContent('.bourse-finale'), /💰 11/);
-    assert.match(await page.textContent('.or-combat'), /💰 6/);
+    assert.equal(await page.textContent('.butin b'), '💰 +12');
+    assert.match(await page.textContent('.bourse-finale'), /💰 12/);
+    assert.match(await page.textContent('.or-combat'), /💰 7/);
     const p = (await etat(page)).profils[0];
-    assert.deepEqual([p.heros.or, p.heros.pleins['chant-clair'], p.morceaux['chant-clair']], [11, 3, 3]);
+    assert.deepEqual([p.heros.or, p.heros.pleins['chant-clair'], p.morceaux['chant-clair']], [12, 3.6, 3]);
     assert.deepEqual(Object.keys(p.heros.traces), ['chant-clair'], 'le combat chanté laisse son propre fantôme, à part du piano');
-    assert.equal(p.heros.traces['chant-clair'].v, 100);
+    assert.equal(p.heros.traces['chant-clair'].v, 130);
     await page.click('.resultat [data-a=suite]');
     await page.waitForFunction(() => document.querySelector('.barre h1').textContent !== 'Au clair de la lune');
   }, { profil: { voix: 62, heros: { actif: true } } }),
@@ -462,12 +462,12 @@ await Promise.all([
     await apercu(page, 'voix-defis');
     await page.click('[data-a=defier]');
     assert.match(await page.textContent('.annonce-combat'), /fantôme de Léa t’attend : 750 dégâts/);
-    assert.equal(await page.locator('[name=lent]').count(), 0, 'à la vitesse du fantôme');
+    assert.equal(await page.locator('.tempo').count(), 0, 'à la vitesse du fantôme');
     await page.click('[data-a=chanter]');
     await page.waitForSelector('text=Pour un défi, mets des écouteurs');
     await page.check('[name=ecouteurs]');
     await apercu(page, 'voix-defi-accueil');
-    const duree = await chanterApp(page, 'clair', 62);
+    const duree = await chanterApp(page, 'clair', 62, undefined, undefined, 1);
     await page.waitForFunction(() => Number(document.querySelector('[data-lui]').textContent) > 100 && Number(document.querySelector('[data-moi]').textContent) > 100, null, { timeout: 20000 });
     assert.ok(!await debordement(page), 'duel');
     await apercu(page, 'voix-duel');
@@ -508,6 +508,38 @@ await Promise.all([
     await page.click('[data-a=retour]');
     await page.waitForSelector('.campagne');
   }, { profil: { voix: 62, chante: true, heros: { actif: true, demis: Object.fromEntries(CHANSONS.filter((c) => c.groupe === 'comptines').map((c) => [`chant-${c.id}`, 1])) } }, viewport: { width: 390, height: 780 } }),
+  lancer('tempo du chant : plus vite, retenu, et changé en pause sans perdre le combat', async (page) => {
+    await page.click('[data-id=clair]');
+    assert.equal(await page.textContent('.tempo output'), '114');
+    await page.click('[data-a=tempo-plus]');
+    assert.equal(await page.textContent('.tempo output'), '123');
+    await apercu(page, 'tempo-accueil');
+    assert.ok(!await debordement(page), 'accueil');
+    await page.click('[data-a=retour]');
+    await page.click('[data-id=clair]');
+    assert.equal(await page.textContent('.tempo output'), '123', 'retenu pour cette chanson');
+    await page.check('[name=ecouteurs]');
+    await chanterApp(page, 'clair', 62, undefined, undefined, 1.4);
+    await page.waitForFunction(() => document.querySelector('.ligne-chant').textContent.startsWith('Prête'), null, { timeout: 25000 });
+    await page.click('[data-a=pause]');
+    await page.click('[data-a=tempo-moins]');
+    await page.click('[data-a=tempo-moins]');
+    assert.equal(await page.textContent('.tempo output'), '106');
+    await apercu(page, 'tempo-pause');
+    assert.ok(!await debordement(page), 'pause');
+    // La suite, depuis la phrase où l'on s'est arrêté, au nouveau tempo.
+    const c = transposer(CHANSONS.find((x) => x.id === 'clair'), 62);
+    const s = 60 / (c.bpm * 1.2);
+    const i = await page.evaluate(() => Number(document.querySelector('.phrases [aria-pressed=true]').dataset.i));
+    assert.equal(i, 1);
+    await page.waitForTimeout(6000); // la voix imitée finit ce qui était prévu à l'ancien tempo
+    const reste = c.lignes.slice(i).flat();
+    await page.click('.pause-chant .gros, .phrases [aria-pressed=true]');
+    await page.evaluate(([n, a]) => chanter(n, a), [reste.map((n) => [n.midi, (n.debut - reste[0].debut) * s, n.duree * s]), 1.8 + 4 * s]);
+    await page.waitForSelector('.resultat', { timeout: 40000 });
+    assert.equal(await page.locator('.resultat .pleine').count(), 3, await page.textContent('.resultat'));
+    assert.equal((await etat(page)).profils[0].heros.traces['chant-clair'].v, 120, 'le tempo le plus lent compte');
+  }, { profil: { voix: 62, heros: { actif: true } }, viewport: { width: 390, height: 780 } }),
   lancer('application, petite tablette : écouter, écran caché, retour', async (page) => {
     assert.ok(!await debordement(page), 'liste');
     await page.click('[data-id=avignon]');

@@ -543,7 +543,7 @@ export const morceauDe = (cle) => cle.replace(/^chant-/, '');
 
 const cleDuel = (adversaire, id) => `${adversaire}|${id}`;
 
-const traceValide = (t) => !!t && typeof t.s === 'string' && TRACE.test(t.s) && Number.isFinite(t.v) && t.v >= 30 && t.v <= 120;
+const traceValide = (t) => !!t && typeof t.s === 'string' && TRACE.test(t.s) && Number.isFinite(t.v) && t.v >= 30 && t.v <= 150;
 const meilleureTrace = (a, b) => (!a ? b : !b ? a : scoreTrace(a.s) !== scoreTrace(b.s) ? (scoreTrace(a.s) > scoreTrace(b.s) ? a : b) : a.s >= b.s ? a : b);
 
 /** Garde la trace d'un combat féroce si elle bat la précédente. vitesse : en pourcentage. */
