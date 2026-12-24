@@ -3,7 +3,8 @@
 import { MAX_PISTES, Seance } from './seance.js';
 import { STYLES, ecrireSymbole, nomLettre, nomsAccord, partie, segments } from './grilles.js';
 import { INSTRUMENTS, VOIES } from './midi.js';
-import { estNoire, midiDepuisNom, nomNote } from './musique.js';
+import { midiDepuisNom } from './musique.js';
+import { dessinTouches, jouerAuDoigt } from './touches.js';
 import { ICONES, cable } from './dessins.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -193,27 +194,9 @@ export class Studio {
 
   /** forme : hauteur du clavier divisée par sa largeur, à l'écran. */
   dessinClavier(forme) {
-    const l = 40;
-    const [BAS, HAUT] = CLAVIERS[this.role];
-    let total = 0;
-    for (let m = BAS; m <= HAUT; m++) total += estNoire(m) ? 0 : 1;
-    const h = total * l * forme;
-    let x = 0;
-    let blanches = '';
-    let noires = '';
+    const [bas, haut] = CLAVIERS[this.role];
     const sures = this.grille?.pages?.[this.page ?? 0]?.sures ?? this.grille?.sures ?? [];
-    let milieu = 0;
-    for (let m = BAS; m <= HAUT; m++) {
-      const noire = estNoire(m);
-      if (m === MILIEU) milieu = x;
-      const [gauche, largeur, haut] = noire ? [x - 12, 24, h * 0.6] : [x + 1, l - 2, h];
-      const centre = gauche + largeur / 2;
-      const nom = this.profil.notes === 'aucun' || noire ? '' : `<text x="${centre}" y="${h - 9}" text-anchor="middle">${nomNote(m, 0, this.profil.notes === 'deux' ? 'solfege' : this.profil.notes)}</text>`;
-      const touche = `<g data-m="${m}" class="${noire ? 'noire' : 'blanche'}"><rect x="${gauche}" y="-6" width="${largeur}" height="${haut + 6}" rx="5"/>
-        ${sures.includes(m % 12) && this.enHaut(m) ? `<circle cx="${centre}" cy="${noire ? haut - 13 : h * 0.73}" r="6.500"/>` : ''}${nom}</g>`;
-      if (noire) noires += touche; else { blanches += touche; x += l; }
-    }
-    return `<svg viewBox="0 0 ${x} ${h}" role="img" aria-label="Clavier">${blanches}${noires}${this.role === 'haut' ? '' : `<path class="frontiere" d="M${milieu} -6V${h}"/>`}</svg>`;
+    return dessinTouches({ bas, haut, forme, noms: this.profil.notes, sures, pointer: (m) => this.enHaut(m), frontiere: this.role !== 'haut' });
   }
 
   /** Cette touche appartient-elle à la partie du haut ? */
@@ -486,20 +469,7 @@ export class Studio {
     }
   }
 
-  clavierTactile(signal) {
-    let tenue = null;
-    const lacher = () => { if (tenue !== null) { this.son.jouer(false, tenue); this.note({ on: false, midi: tenue }); tenue = null; } };
-    this.$('.touches').addEventListener('pointerdown', (e) => {
-      const g = e.target.closest('[data-m]');
-      if (!g) return;
-      this.son.reveiller();
-      tenue = Number(g.dataset.m);
-      this.son.jouer(true, tenue, 80);
-      this.note({ on: true, midi: tenue, velocite: 80, quand: performance.now() });
-    }, { signal });
-    window.addEventListener('pointerup', lacher, { signal });
-    window.addEventListener('pointercancel', lacher, { signal });
-  }
+  clavierTactile(signal) { jouerAuDoigt(this.$('.touches'), { son: this.son, note: (n) => this.note(n), signal }); }
 
   async garderAllume() {
     try { this.verrou = await navigator.wakeLock?.request('screen'); } catch { /* sans gravité */ }
