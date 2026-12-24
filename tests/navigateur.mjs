@@ -27,7 +27,7 @@ async function lancer(nom, action, { profil = {}, viewport = { width: 1280, heig
   const contexte = await nav.newContext({ viewport, locale: 'fr-CA', acceptDownloads: true });
   const page = await contexte.newPage();
   const erreurs = [];
-  page.on('pageerror', (e) => erreurs.push(e.message));
+  page.on('pageerror', (e) => erreurs.push(process.env.PILE ? e.stack : e.message));
   page.on('console', (m) => { if (m.type() === 'error') erreurs.push(m.text()); });
   await page.addInitScript((c) => { window.clavierEssai = c; }, clavier);
   await page.addInitScript({ path: path.join(racine, 'tests/faux-midi.js') });
@@ -243,6 +243,44 @@ essai('aventure, leçon : l’étape à jouer devient un combat, nommé claireme
   assert.equal(await page.getAttribute('[data-mode=tempo]', 'aria-pressed'), 'true');
   assert.deepEqual(await page.locator('[data-mode] span').allTextContents(), ['Combat', 'Combat doux', 'Écouter']);
   assert.match(await page.textContent('[data-v]'), /80/);
+}, { profil: { heros: { actif: true } } });
+
+essai('aventure, défi en différé : on affronte le fantôme d’un autre joueur, le duel gagné paie une fois', async (page) => {
+  const notes = MORCEAUX.clair.notes.filter((n) => n.main !== 'A').length;
+  await page.evaluate((n) => {
+    const e = JSON.parse(localStorage['piano-man:v1']);
+    e.profils.push({ id: 'p2', nom: 'Léa', avatar: '🐸', petit: false, notes: 'solfege', lecons: {}, morceaux: {}, heros: { actif: true, gagne: 30, traces: { clair: { s: '3'.repeat(n), v: 100 }, disparu: { s: '44', v: 100 } } } });
+    localStorage['piano-man:v1'] = JSON.stringify(e);
+  }, notes);
+  await page.reload();
+  await page.click('[data-a=choisir]');
+  await page.click('[data-a=ouvrir]');
+  await page.click('text=Continuer');
+  await page.waitForSelector('.carte-aventure');
+  await page.click('.carte-aventure');
+  await page.click('[data-a=defis]');
+  await page.waitForSelector('.defi');
+  assert.equal(await page.locator('.defi').count(), 1, 'un morceau disparu ne se défie pas');
+  assert.match(await page.textContent('.defi'), new RegExp(`Léa a fait ${Math.round(notes * 7.5)} dégâts sur « Au clair de la lune »`));
+  await page.click('[data-a=defier]');
+  await page.waitForSelector('.jeu.en-duel');
+  assert.equal(await page.locator('[data-a=outils]').isVisible(), false, 'mêmes conditions que le fantôme');
+  await jouerAuTempo(page, 'clair');
+  await page.waitForFunction(() => Number(document.querySelector('[data-lui]').textContent) > 0 && Number(document.querySelector('[data-moi]').textContent) > 0, null, { timeout: 15000 });
+  await page.waitForSelector('.resultat', { timeout: 40000 });
+  assert.match(await page.textContent('.resultat .promotion'), /Tu bats le fantôme de Léa.*💰 \+15/s);
+  let h = (await etat(page)).profils[0].heros;
+  assert.ok(h.duels['p2|clair'] > notes * 7.5);
+  assert.equal(h.traces.clair.s.length, notes, 'mon combat devient un fantôme à son tour');
+  const or = h.or;
+  await page.click('.resultat [data-a=suite]');
+  await page.waitForSelector('.defi');
+  assert.match(await page.textContent('.defi'), /Fantôme battu/);
+  await page.click('[data-a=defier]');
+  await jouerAuTempo(page, 'clair');
+  await page.waitForSelector('.resultat', { timeout: 40000 });
+  h = (await etat(page)).profils[0].heros;
+  assert.ok(h.or - or <= 12, 'le même duel ne paie pas deux fois');
 }, { profil: { heros: { actif: true } } });
 
 essai('aventure, 5 à 7 ans : la musique attend toujours, et rapporte tout l’or', async (page) => {

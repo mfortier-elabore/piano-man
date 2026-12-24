@@ -291,3 +291,9 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .article:disabled { opacity: .45; box-shadow: none; } .article.achete small { color: var(--texte-doux); }
 .article[aria-pressed=true] { background: var(--ambre); box-shadow: 0 4px 0 #c78312; } .article[aria-pressed=true] small { color: var(--encre); }
 .choix button > b { font-size: 24px; line-height: 1.15; }
+/* Défis contre un fantôme */
+.pointage { display: flex; justify-content: space-between; gap: 16px; padding: 0 22px 4px; font-size: 20px; font-weight: 800; } .pointage[hidden] { display: none; }
+.pointage span { display: flex; align-items: center; gap: 6px; opacity: .75; } .pointage b { font-size: 26px; line-height: 1; } .pointage i { font-style: normal; font-size: 24px; color: var(--ambre); min-width: 2.2em; }
+.pointage span:last-child { opacity: 1; } .pointage.devant span:first-child { opacity: 1; } .pointage.devant span:last-child { opacity: .75; }
+.jeu.en-duel [data-a=outils], .jeu.en-duel .outils { display: none; }
+.note-defis { margin-bottom: 18px; color: var(--texte-doux); } .courrier.defi small { display: block; }

@@ -348,14 +348,32 @@ function ecranAventure() {
       <div class="duel"><b>${esc(profil.avatar)}<small>${attirail()}</small></b><span>⚔️</span><b>🐉</b></div>
       ${fiche}
       <div class="rang"><button class="simple" data-a="accueil">Retour</button>
-      ${h.actif ? '<button class="simple" data-a="basculer">Quitter l’aventure</button><button class="principal" data-a="boutique">🛒 Boutique</button>'
+      ${h.actif ? `<button class="simple" data-a="basculer">Quitter l’aventure</button>${profil.petit ? '' : '<button class="simple" data-a="defis">👻 Défis</button>'}<button class="principal" data-a="boutique">🛒 Boutique</button>`
     : '<button class="principal" data-a="basculer">Partir à l’aventure</button>'}</div>
     </div></main>`, {
     ...navigation,
     boutique: () => ecranBoutique(),
+    defis: () => ecranDefis(),
     basculer: () => { aventure.activer(profil, !h.actif); stock.sauver(); if (h.actif) ecranAccueil(); else ecranAventure(); },
   });
   remplirPaliers();
+}
+
+/** Défis en différé : affronter le meilleur combat d'un autre joueur de la famille, son fantôme. */
+async function ecranDefis() {
+  const pour = profil;
+  const importes = await stock.morceauxImportes().catch(() => []);
+  if (profil !== pour || !pour) return;
+  const trouver = (id) => MORCEAUX[id] ?? importes.find((m) => m.id === id);
+  const liste = aventure.defis(profil, autres()).map((d) => ({ ...d, m: trouver(d.id) })).filter((d) => d.m);
+  const carte = (d, i) => `<article class="courrier defi ${d.battu ? '' : 'neuf'}"><b>${esc(d.de.avatar)}</b>
+    <p><strong>${esc(d.de.nom)}</strong> a fait ${d.score} dégâts sur « ${esc(d.m.titre)} »${d.trace.v === 100 ? '' : `, à ${d.trace.v} % de la vitesse`}
+      <small>${d.battu ? 'Fantôme battu. ' : ''}${d.mien ? `Ton meilleur combat : ${d.mien}.` : 'Tu n’as pas encore de combat sur ce morceau.'}</small></p>
+    <button class="${d.battu ? 'simple' : 'principal'}" data-a="defier" data-i="${i}">👻 ${d.battu ? 'Rejouer' : 'Défier'}</button></article>`;
+  ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="aventure" aria-label="Retour">${ICONES.retour}</button><h1>Défis</h1></header>
+    <p class="note-defis">Chaque vrai combat gagné sur un morceau laisse un fantôme. Les autres joueurs de la famille peuvent l’affronter plus tard, même quand tu n’es pas là : celui qui fait le plus de dégâts gagne.</p>
+    ${liste.length ? liste.map(carte).join('') : `<p class="fini">${autres().length ? 'Aucun fantôme pour l’instant. Gagne un combat dans Morceaux : le tien attendra les autres.' : 'Il faut au moins deux joueurs. Avec le code familial, les fantômes voyagent d’un appareil à l’autre.'}</p>`}
+    </main>`, { ...navigation, defier: (b) => { const d = liste[Number(b.dataset.i)]; jouerMorceau(d.m, d); } });
 }
 
 /** Dépenser son or : un objet acheté est mis tout de suite ; toucher un objet déjà acheté le met ou l'enlève. */
@@ -535,15 +553,17 @@ const optionsJeu = () => ({ profil, piano, son, reglages, essai });
  * En aventure, le morceau devient un monstre. suivant : le morceau qui cache le prochain monstre, s'il y en a un.
  * Le combat doux (à mon rythme) rapporte tout l'or aux 5 à 7 ans, la moitié aux autres.
  */
-function combat(id, niveau = 1, suivant = null) {
+function combat(id, niveau = 1, suivant = null, tracer = false) {
   if (!aventure.heros(profil).actif) return {};
   const { dessins, bonus, teintes } = aventure.attirail(profil);
   return { aventure: {
     attirail: dessins, bonus, teintes,
     monstre: aventure.monstreDe(id, niveau),
     suivant: suivant && aventure.monstreDe(suivant.id, suivant.niveau),
-    gagner: (gagnees, feroce) => {
+    gagner: (gagnees, feroce, trace) => {
       const butin = aventure.butin(profil, id, gagnees, feroce || profil.petit);
+      // Le meilleur combat sur un morceau devient un fantôme que la famille peut défier.
+      if (trace && tracer) aventure.garderTrace(profil, id, trace.s, trace.v);
       stock.sauver();
       return butin;
     },
@@ -679,13 +699,21 @@ const ouvert = (m) => { if (courrier.marquerOuverts(profil, [m.id])) stock.sauve
 /** Bouton « Envoyer » d'un morceau, s'il y a quelqu'un à qui l'envoyer. */
 const envoiDepuis = (m, revenir) => (autres().length && !m.horsPartage ? { surEnvoyer: () => ecranEnvoyer(aEnvoyer(m), revenir) } : {});
 
-function jouerMorceau(m) {
+/** defi : un combat d'un autre joueur à affronter (voir aventure.defis). */
+function jouerMorceau(m, defi = null) {
   ouvert(m);
   let lecteur = null;
   // En aventure : la musique n'attend pas (sauf pour les petits), et le monstre suivant attend après la victoire.
-  const suivant = REPERTOIRE[REPERTOIRE.indexOf(m) + 1 || -1] ?? null;
-  const enAventure = combat(m.id, m.niveau, suivant);
+  const suivant = defi ? null : REPERTOIRE[REPERTOIRE.indexOf(m) + 1 || -1] ?? null;
+  const enAventure = combat(m.id, m.niveau, suivant, true);
   if (enAventure.aventure) Object.assign(enAventure, { ...(profil.petit ? {} : { mode: 'tempo' }), ...(suivant ? { surSuite: () => jouerMorceau(suivant) } : {}) });
+  if (enAventure.aventure && defi) {
+    Object.assign(enAventure.aventure, {
+      fantome: { nom: defi.de.nom, avatar: defi.de.avatar, forces: aventure.lireTrace(defi.trace.s), score: defi.score, vitesse: defi.trace.v },
+      finDuel: (score) => { const r = aventure.duel(profil, defi.de.id, m.id, score, defi.score); stock.sauver(); return r; },
+    });
+    enAventure.surSuite = () => ecranDefis();
+  }
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurMorceau(racine, {
     ...optionsJeu(), ...enAventure, ...envoiDepuis(m, () => jouerMorceau(m)), morceau: m, vue: profil.petit ? 'chute' : 'portee',
@@ -694,7 +722,7 @@ function jouerMorceau(m) {
       courrier.noterEssai(profil, m.id, { reussi: bilan.etoiles > 0 });
       stock.noter(profil, 'morceaux', m.id, bilan.etoiles);
     },
-    surRetour: ecranMorceaux,
+    surRetour: defi ? () => ecranDefis() : ecranMorceaux,
   });
 }
 
