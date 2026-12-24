@@ -1,5 +1,5 @@
 // Morceaux moyens et avancés, pour ceux qui ont fait le tour des plus faciles. Tous du domaine public.
-// Les notes viennent d'éditions anciennes (recueil Ryan de 1883, partitions des compositeurs) ; les accords des airs à une voix sont de nous.
+// Les notes viennent d'éditions anciennes (recueil Ryan de 1883, partitions des compositeurs, transcriptions de Mutopia versées au domaine public) ; les accords des airs à une voix sont de nous.
 
 import { ecrire } from './partition-texte.js';
 
@@ -8,6 +8,22 @@ import { ecrire } from './partition-texte.js';
  * et les 5 à 7 ans gardent un boss à leur portée.
  */
 export const DEFIS = [
+  /* ---------- Comptines ---------- */
+  ecrire({ id: 'vous-dirai', titre: 'Ah ! vous dirai-je, maman (variation)', auteur: 'Mozart', groupe: 'comptines', niveau: 3, icone: '✨', histoire: 'Vers 1781. Le thème d’abord, puis la première des douze variations de Mozart.',
+    tempo: 80, mesure: [2, 4],
+    D: `C5 C5 | G5 G5 | A5 A5 | G5 G5 | F5 F5 | E5 E5 | D5 D5:.75 E5:.25 | C5:2 | D5:.25 C5:.25 B4:.25 C5:.25 B4:.25 C5:.25 B4:.25 C5:.25 | A5:.25 G5:.25
+      F#5:.25 G5:.25 F#5:.25 G5:.25 F#5:.25 G5:.25 | G#5:.25 A5:.25 C6:.25 B5:.25 D6:.25 C6:.25 B5:.25 A5:.25 | A5:.25 G5:.25 E6:.25 D6:.25 C6:.25 B5:.25
+      A5:.25 G5:.25 | G5:.25 F5:.25 D6:.25 C6:.25 B5:.25 A5:.25 G5:.25 F5:.25 | F5:.25 E5:.25 C6:.25 B5:.25 A5:.25 G5:.25 F5:.25 E5:.25 | D5:.5 A5:.5 G5:.5
+      B4:.5 | C5 R | A5:.25 G5:.25 F#5:.25 G5:.25 F#5:.25 G5:.25 A5:.25 G5:.25 | G5:.25 F5:.25 E5:.25 F5:.25 E5:.25 F5:.25 G5:.25 F5:.25 | F5:.25 E5:.25
+      Eb5:.25 E5:.25 Eb5:.25 E5:.25 F5:.25 E5:.25 | E5:.25 D5:.25 C#5:.25 D5:.25 C#5:.25 D5:.25 E5:.25 D5:.25 | A5:.25 G5:.25 F#5:.25 G5:.25 E6:.25 C6:.25
+      A5:.25 G5:.25 | G5:.25 F5:.25 E5:.25 F5:.25 D6:.25 B5:.25 G5:.25 F5:.25 | F5:.25 E5:.25 Eb5:.25 E5:.25 C6:.25 G5:.25 F5:.25 E5:.25 | G5:.75 E5:.25 D5
+      | D5:.25 C5:.25 B4:.25 C5:.25 B4:.25 C5:.25 B4:.25 C5:.25 | A5:.25 G5:.25 F#5:.25 G5:.25 F#5:.25 G5:.25 F#5:.25 G5:.25 | G#5:.25 A5:.25 C6:.25 B5:.25
+      D6:.25 C6:.25 B5:.25 A5:.25 | A5:.25 G5:.25 E6:.25 D6:.25 C6:.25 B5:.25 A5:.25 G5:.25 | G5:.25 F5:.25 D6:.25 C6:.25 B5:.25 A5:.25 G5:.25 F5:.25 |
+      F5:.25 E5:.25 C6:.25 B5:.25 A5:.25 G5:.25 F5:.25 E5:.25 | D5:.5 A5:.5 G5:.5 B4:.5 | C5:2`,
+    G: `C3 C4 | E4 C4 | F4 C4 | E4 C4 | D4 B3 | C4 A3 | F3 G3 | C3:2 | C3 C4 | E4 C4 | F4 C4 | C4+E4 R:.75 C#4:.25 | D4 R:.75 B3:.25 | C4 R:.75 A3:.25 | F3 G3
+      | C4:.25 G3:.25 E3:.25 G3:.25 C3 | E4 G3 | D4 G3 | C4 G3 | F4 G3 | G3+E4:2 | G3+D4:2 | C4:1.75 C4:.25 | G3+E4:.75 C4:.25 G3+B3 | C3 C4 | E4 C4 | F4 C4
+      | C4+E4 R:.75 C#4:.25 | D4 R:.75 B3:.25 | C4 R:.75 A3:.25 | F3 G3 | C3:2` }),
+
   /* ---------- Folklore d'ici ---------- */
   ecrire({ id: 'money-musk', titre: 'Money Musk', auteur: 'Daniel Dow', groupe: 'ici', niveau: 3, icone: '🪈', histoire: '1776. Un reel venu d’Écosse, que les violoneux d’ici ont adopté.',
     tempo: 76, quintes: 3, mesure: [2, 4], levee: 0.25, rythme: true,
@@ -40,7 +56,26 @@ export const DEFIS = [
     })(),
     accords: 'D A7:2 D:2 A7 D D A7:2 D:2 G:2 A7:2 A7:2 D:2 D A7:2 D:2 A7 D D A7:2 D:2 G:2 A7:2 A7:2 D:2 D C D A7:2 D:2 D C D A7:2 D:2' }),
 
-  /* ---------- Ancienne France : chansons que Bach a mises en harmonie, à deux mains ---------- */
+  /* ---------- Ancienne France, à deux mains ---------- */
+  ecrire({ id: 'tambourin', titre: 'Tambourin', auteur: 'Rameau', groupe: 'ancienne', niveau: 3, icone: '🥁', histoire: '1724. Une danse de Provence : la main gauche imite le tambour, la droite la flûte.',
+    tempo: 152, quintes: 1, mesure: [2, 2], levee: 2,
+    D: `E4:.5 F#4:.5 G4:.5 F#4:.5 | E4 B4 B4 A4 | G4 F#4 E4:.5 F#4:.5 G4:.5 A4:.5 | B4 E5 Eb5 E5 | F#5:2 E4:.5 F#4:.5 G4:.5 F#4:.5 | E4 B4 B4 A4 | G4 F#4
+      E4:.5 F#4:.5 G4:.5 A4:.5 | B4 E5 Eb5:.5 E5:.5 F#5:.5 Eb5:.5 | E5:2 E5:.5 F#5:.5 G5:.5 F#5:.5 | E5 B4 C5 B4 | C5 B4 E5:.5 F#5:.5 G5:.5 F#5:.5 | E5 B4
+      C5 B4 | C5 B4 G5 E5 | C5 B4 G5 E5 | C5 B4 G5 E5 | C5 B4 A4 B4 | G4 F#4 E4:.5 F#4:.5 G4:.5 F#4:.5 | E4 B4 B4 A4 | G4 F#4 E4:.5 F#4:.5 G4:.5 A4:.5 | B4
+      E5 Eb5 E5 | F#5:2 E4:.5 F#4:.5 G4:.5 F#4:.5 | E4 B4 B4 A4 | G4 F#4 E4:.5 F#4:.5 G4:.5 A4:.5 | B4 E5 Eb5:.5 E5:.5 F#5:.5 Eb5:.5 | E5:2`,
+    G: `R:2 | E2+B2+E3:2 Eb3:2 | E2+B2+E3:2 R:2 | E2+B2+E3:2 F#3 E3 | E2+B2+Eb3:2 R:2 | E2+B2+E3:2 Eb3:2 | E2+B2+E3:2 R:2 | E2+B2+E3:2 F#3:2 | E2+B2+E3:2 R:2
+      | E2+B2+E3:2 Eb3:2 | E2+B2+E3:2 R:2 | E2+B2+E3:2 Eb3:2 | E2+B2+E3:2 R:2 | E2+B2+E3:2 R:2 | E2+B2+E3:2 R:2 | E2+B2+E3:2 Eb3:2 | E2+B2+E3 Eb3 R:2 |
+      E2+B2+E3:2 Eb3:2 | E2+B2+E3:2 R:2 | E2+B2+E3:2 F#3 E3 | E2+B2+Eb3:2 R:2 | E2+B2+E3:2 Eb3:2 | E2+B2+E3:2 R:2 | E2+B2+E3:2 F#3:2 | E2+B2+E3:2` }),
+  ecrire({ id: 'vieille-chanson', titre: 'Vieille chanson française', auteur: 'Tchaïkovski', groupe: 'ancienne', niveau: 2, icone: '🕯️', histoire: '1878. Un vieil air de France, dans l’album que Tchaïkovski a écrit pour les enfants.',
+    tempo: 72, quintes: -2, mesure: [2, 4], levee: 1.5,
+    D: `G4:.5 A4:.5 Bb4:.5 | C5:.5 D5:1.5 | D5:.5 C5:.5 D5:.5 Eb5:.5 | C5:.5 D5:1.5 | D5:.5 C5:.5 D5:.5 Eb5:.5 | C5:.5 D5:.5 Eb5:.25 D5:.25 C5:.5 | Bb4:.5
+      A4:1.75 G4:.25 G4:1.5 | D4:.5 G4:.5 A4:.5 Bb4:.5 | C5:.5 D5:1.5 | D5:.5 C5:.5 D5:.5 Eb5:.5 | C5:.5 D5:1.5 | D5:.5 C5:.5 D5:.5 Eb5:.5 | C5:.5 D5:.5
+      Eb5:.25 D5:.25 C5:.5 | Bb4:.5 A4:1.75 G4:.25 G4:2 G4 G4:.5 | A4:.5 Bb4:1.5 | Bb4:.5 C5 C5 A4:1.5 | A4:.5 D5:1.5 | D5:.5 Eb5:.5 F5:.25 Eb5:.25 D5:.5 |
+      C5:.5 Bb4 A4:.5 | G4:.5 F#4+A4:1.5 | D4:.5 G4:.5 A4:.5 Bb4:.5 | C5:.5 D5:1.5 | D5:.5 C5:.5 D5:.5 Eb5:.5 | C5:.5 D5:1.5 | D5:.5 C5:.5 D5:.5 Eb5:.5 |
+      C5:.5 D5:.5 Eb5:.25 D5:.25 C5:.5 | Bb4:.5 Eb4+A4 D4:.75 G4:.25 Bb3+G4:1.5`,
+    G: `G3+Bb3:.5 C4:.5 D4:.5 | C4:.5 Bb3 G3 Eb4 C4 Bb3 G3 Eb4 C4 Bb3 G3 F#3+C4 D3 G3+Bb3 G2 G3+Bb3:.5 C4:.5 D4:.5 | C4:.5 Bb3 G3 Eb4 C4 Bb3 G3 Eb4 C4 Bb3 G3
+      F#3+C4 D3 G3+Bb3:2 C3:.5 G3:.5 C4:.5 | Eb4:.5 G2:.5 G3:.5 C4:.5 | Eb4:.5 C3:.5 G3:.5 C4:.5 | Eb4:.5 D3:.5 A3:.5 C4:.5 | F#4:.5 G3+Bb3:.5 D4:.5 G4:.5 |
+      R:.5 C4+Eb4+G4:2 D4+G4 R:0.5 | R:.5 D4 D3 G3+Bb3:.5 C4:.5 D4:.5 | C4:.5 Bb3 G3 Eb4 C4 Bb3 G3 Eb4 C4 Bb3 G3 C3+G3 D3+F#3 G2+D3:1.5` }),
   ecrire({ id: 'suffit', titre: 'Il me suffit de tous mes maux', auteur: 'Sermisy, harmonie de Bach', groupe: 'ancienne', niveau: 3, icone: '💔', histoire: '1529. Une chanson d’amour de la cour de François Ier, devenue un chant d’église.',
     tempo: 66, quintes: 2, levee: 1,
     D: `D4+F#4:.5 G4:.5 | D4+A4 D4+B4 D4+A4 D4+D5 | F#4+D5 A4+C#5 A4+D5 G#4+D5 | A4+C#5 G4+B4 B4+E5 B4+D5:.5 C#5:.5 | B4+C#5:2 F#4+B4 F#4+B4 |
@@ -90,6 +125,84 @@ export const DEFIS = [
     accords: 'R:.5 G:6 D7:6 G:6 Am:1.5 D7:1.5 G:3 G:6 D7:6 C:1.5 G:1.5 C:1.5 G:1.5 D7:3 G:2.5' }),
 
   /* ---------- Classiques ---------- */
+  ecrire({ id: 'roi-montagne', titre: 'Dans l’antre du roi de la montagne', auteur: 'Grieg', groupe: 'classiques', niveau: 2, icone: '👹', histoire: '1875. Peer Gynt se faufile chez les trolls, sur la pointe des pieds.',
+    tempo: 126, quintes: 2,
+    // Deux octaves plus haut que l'original, et l'accord final est de nous : la suite de Grieg accélère jusqu'à l'injouable.
+    D: `B3:.5 C#4:.5 D4:.5 E4:.5 F#4:.5 D4:.5 F#4:.5 R:.5 | F4:.5 C#4:.5 F4:.5 R:.5 E4:.5 C4:.5 E4:.5 R:.5 | B3:.5 C#4:.5 D4:.5 E4:.5 F#4:.5 D4:.5 F#4:.5
+      B4:.5 | A4:.5 F#4:.5 D4:.5 F#4:.5 A4:2 | B4:.5 C#5:.5 D5:.5 E5:.5 F#5:.5 D5:.5 F#5:.5 R:.5 | F5:.5 C#5:.5 F5:.5 R:.5 E5:.5 C5:.5 E5:.5 R:.5 | B4:.5
+      C#5:.5 D5:.5 E5:.5 F#5:.5 D5:.5 F#5:.5 B5:.5 | A5:.5 F#5:.5 D5:.5 F#5:.5 A4+A5:2 | F#4:.5 G#4:.5 Bb4:.5 B4:.5 C#5:.5 Bb4:.5 C#5:.5 R:.5 | D5:.5 Bb4:.5
+      D5:.5 R:.5 C#5:.5 Bb4:.5 C#5:.5 R:.5 | F#4:.5 G#4:.5 Bb4:.5 B4:.5 C#5:.5 Bb4:.5 C#5:.5 R:.5 | D5:.5 Bb4:.5 D5:.5 R:.5 C#5:2 | F#5:.5 G#5:.5 Bb5:.5
+      B5:.5 C#6:.5 Bb5:.5 C#6:.5 R:.5 | D6:.5 Bb5:.5 D6:.5 R:.5 C#6:.5 Bb5:.5 C#6:.5 R:.5 | F#5:.5 G#5:.5 Bb5:.5 B5:.5 C#6:.5 Bb5:.5 C#6:.5 R:.5 | D6:.5
+      Bb5:.5 D6:.5 R:.5 C#5+C#6:2 | B3:.5 C#4:.5 D4:.5 E4:.5 F#4:.5 D4:.5 F#4:.5 R:.5 | F4:.5 C#4:.5 F4:.5 R:.5 E4:.5 C4:.5 E4:.5 R:.5 | B3:.5 C#4:.5 D4:.5
+      E4:.5 F#4:.5 D4:.5 F#4:.5 B4:.5 | A4:.5 F#4:.5 D4:.5 F#4:.5 A4:2 | B4:.5 C#5:.5 D5:.5 E5:.5 F#5:.5 D5:.5 F#5:.5 R:.5 | F5:.5 C#5:.5 F5:.5 R:.5 E5:.5
+      C5:.5 E5:.5 R:.5 | B4:.5 C#5:.5 D5:.5 E5:.5 F#5:.5 D5:.5 F#5:.5 B5:.5 | A5:.5 F#5:.5 D5:.5 F#5:.5 A4+A5:2 | B4+D5+F#5 R:3`,
+    G: `B2:.5 R:.5 F#3:.5 R:.5 B2:.5 R:.5 F#3:.5 R:.5 | B2:.5 R:.5 F#3:.5 R:.5 B2:.5 R:.5 F#3:.5 R:.5 | B2:.5 R:.5 F#3:.5 R:.5 B2:.5 R:.5 F#3:.5 R:.5 | D3:.5
+      R:.5 A3:.5 R:.5 D3:.5 R:.5 A3:.5 R:.5 | B2:.5 R:.5 F#3:.5 R:.5 B2:.5 R:.5 F#3:.5 R:.5 | B2:.5 R:.5 F#3:.5 R:.5 B2:.5 R:.5 F#3:.5 R:.5 | B2:.5 R:.5
+      F#3:.5 R:.5 B2:.5 R:.5 F#3:.5 R:.5 | D3:.5 R:.5 A3:.5 R:.5 D3:.5 R:.5 A3:.5 R:.5 | F#3 C#4 F#3 C#4 | D3 Bb3 F#3 C#4 | F#3 C#4 F#3 C#4 | D3 Bb3 F#3 C#4
+      | F#3 C#4 F#3 C#4 | D3 Bb3 F#3 C#4 | F#3 C#4 F#3 C#4 | D3 Bb3 F#3 C#4 | B2:.5 R:.5 F#3:.5 R:.5 B2:.5 R:.5 F#3:.5 R:.5 | B2:.5 R:.5 F#3:.5 R:.5 B2:.5
+      R:.5 F#3:.5 R:.5 | B2:.5 R:.5 F#3:.5 R:.5 B2:.5 R:.5 F#3:.5 R:.5 | D3:.5 R:.5 A3:.5 R:.5 D3:.5 R:.5 A3:.5 R:.5 | B2:.5 R:.5 F#3:.5 R:.5 B2:.5 R:.5
+      F#3:.5 R:.5 | B2:.5 R:.5 F#3:.5 R:.5 B2:.5 R:.5 F#3:.5 R:.5 | B2:.5 R:.5 B3:.5 R:.5 A3:.5 R:.5 G3:.5 R:.5 | F#3:.5 R:.5 E3:.5 R:.5 C#3:.5 R:.5 B2:.5
+      R:.5 | B2+F#3 R:3` }),
+  ecrire({ id: 'clair-lune', titre: 'Sonate au clair de lune (début)', auteur: 'Beethoven', groupe: 'classiques', niveau: 3, icone: '🌙', histoire: '1801. Garde la note du haut enfoncée : la mélodie flotte au-dessus des vagues.',
+    tempo: 78, quintes: 4, mesure: [12, 8],
+    D: `G#3:.5 C#4:.5 E4:.5 G#3:.5 C#4:.5 E4:.5 G#3:.5 C#4:.5 E4:.5 G#3:.5 C#4:.5 E4:.5 | G#3:.5 C#4:.5 E4:.5 G#3:.5 C#4:.5 E4:.5 G#3:.5 C#4:.5 E4:.5 G#3:.5
+      C#4:.5 E4:.5 | A3:.5 C#4:.5 E4:.5 A3:.5 C#4:.5 E4:.5 A3:.5 D4:.5 F#4:.5 A3:.5 D4:.5 F#4:.5 | G#3:.5 B#3:.5 F#4:.5 G#3:.5 C#4:.5 E4:.5 G#3:.5 C#4:.5
+      D#4:.5 F#3:.5 B#3:.5 D#4:.5 | E3:.5 G#3:.5 C#4:.5 G#3:.5 C#4:.5 E4:.5 G#3:.5 C#4:.5 E4:.5 G#3:.5 C#4:.5 E4:.5 | G#3:.5 D#4:.5 F#4:.5 G#3:.5 D#4:.5
+      F#4:.5 G#3:.5 D#4:.5 F#4:.5 G#3:.5 D#4:.5 F#4:.5 | G#3:.5 C#4:.5 E4:.5 G#3:.5 C#4:.5 E4:.5 A3:.5 C#4:.5 F#4:.5 A3:.5 C#4:.5 F#4:.5 | G#3:.5 B3:.5
+      E4:.5 G#3:.5 B3:.5 E4:.5 A3:.5 B3:.5 D#4:.5 A3:.5 B3:.5 D#4:.5 | G#3:.5 B3:.5 R:.5 G#3:.5 B3:.5 E4:.5 G#3:.5 B3:.5 E4:.5 G#3:.5 B3:.5 E4:.5`,
+    // La mélodie, tenue par le petit doigt.
+    D2: `R:6 | R:6 | R:6 | R:6 | R:4.5 G#4 G#4:.5 | G#4:4.5 G#4 G#4:.5 | G#4:3 A4:3 | G#4:3 F#4:1.5 B4:1.5 | E4:1.5 R:4.5`,
+    G: `C#3:6 | B2:6 | A2:3 F#2:3 | G#2:3 G#2:3 | C#3:6 | C3:6 | C#3:3 F#2:3 | B2:3 B2:3 | E2+E3:6` }),
+  ecrire({ id: 'arabesque', titre: 'L’Arabesque', auteur: 'Burgmüller', groupe: 'classiques', niveau: 3, icone: '🌀', histoire: '1851. Une étude écrite pour les jeunes pianistes : ça file, puis ça rebondit.',
+    tempo: 112, mesure: [2, 4],
+    // Le dernier trait est une octave plus bas que l'original, qui dépasse le haut du clavier de l'application.
+    D: `R:2 | R:2 | A4:.25 B4:.25 C5:.25 B4:.25 A4:.5 R:.5 | A4:.25 B4:.25 C5:.25 D5:.25 E5:.5 R:.5 | D5:.25 E5:.25 F5:.25 G5:.25 A5:.5 R:.5 | A5:.25 B5:.25
+      C6:.25 D6:.25 E6:.5 R:0.5 | R:.5 E5:.5 E5:.5 F5:.5 | D5:.5 R:.5 D5:1.5 G5:.5 D5:.5 E5:.5 | C5:.5 R:.5 E5 | A4:.25 B4:.25 C5:.25 B4:.25 A4:.5 R:.5 |
+      A4:.25 B4:.25 C5:.25 D5:.25 E5:.5 R:.5 | D5:.25 E5:.25 F5:.25 G5:.25 A5:.5 R:.5 | A5:.25 B5:.25 C6:.25 D6:.25 E6:.5 R:0.5 | R:.5 E5:.5 E5:.5 F5:.5 |
+      D5:.5 R:.5 D5:1.5 G5:.5 D5:.5 E5:.5 | C5 C6:.5 R:.5 | E5:1.5 B4:.5 | C5:1.5 A4:.5 | E5:1.5 B4:.5 | C5:1.5 A4:.5 | A5:1.5 E5:.5 | F5:1.5 E5:.5 | D5:.5
+      C5:.5 B4:.5 A4:.5 | G#4 E5 | A4:.25 B4:.25 C5:.25 B4:.25 A4:.5 R:.5 | A4:.25 B4:.25 C5:.25 D5:.25 E5:.5 R:.5 | D5:.25 E5:.25 F5:.25 G5:.25 A5:.5 R:.5
+      | A5:.25 B5:.25 C6:.25 D6:.25 E6:.5 R:0.5 | R:.5 B4:.5 B4:.5 C5:.5 | A4 E5:1.5 B4:.5 B4:.5 C5:.5 | A4:.25 B4:.25 C5:.25 B4:.25 A4:.5 R:.5 | D5:.25
+      E5:.25 F5:.25 G5:.25 A5:.5 R:.5 | A5:.25 B5:.25 C6:.25 B5:.25 A5:.5 R:.5 | D5:.25 E5:.25 F5:.25 G5:.25 A5:.5 R:.5 | E4:.25 D4:.25 C4:.25 B3:.25 A3:.5
+      R:.5 | C5+A5:2`,
+    G: `A3+C4+E4 A3+C4+E4 | A3+C4+E4 A3+C4+E4 | A3+C4+E4 A3+C4+E4 | A3+C4+E4 A3+C4+E4 | A3+D4+F4 A3+D4+F4 | A3+C4+E4 A3+C4+E4 | G3+C4+E4 G3+C4+E4 | G3+B3+F4
+      G3+B3+F4 | G3+B3+F4 G3+B3+F4 | C4+E4:.5 R:.5 E4 | A3+C4+E4 A3+C4+E4 | A3+C4+E4 A3+C4+E4 | A3+D4+F4 A3+D4+F4 | A3+C4+E4 A3+C4+E4 | G3+C4+E4 G3+C4+E4 |
+      G3+B3+F4 G3+B3+F4 | G3+B3+F4 G3+B3+F4 | C4+E4:1.5 R:.5 | G#3:.25 A3:.25 B3:.25 A3:.25 G#3:.5 R:.5 | A3:.25 B3:.25 C4:.25 D4:.25 E4:.5 R:.5 | G#3:.25
+      A3:.25 B3:.25 A3:.25 G#3:.5 R:.5 | A3:.25 B3:.25 C4:.25 D4:.25 E4:.5 R:.5 | C#4:.25 D4:.25 E4:.25 D4:.25 C#4:.5 R:.5 | D4:.25 E4:.25 F4:.25 G4:.25
+      A4:.5 G4:.5 | F4:.5 E4:.5 D4:.5 Eb4:.5 | E4:.5 D4:.5 C4:.5 B3:.5 | A3+C4+E4 A3+C4+E4 | A3+C4+E4 A3+C4+E4 | A3+D4+F4 A3+D4+F4 | A3+C4+E4 A3+C4+E4 |
+      A3+D4+E4 A3+D4+E4 | A3+C4+E4 A3+C4+E4 | A3+D4+E4 A3+D4+E4 | A3+C4+E4 A3+C4+E4 | A3+D4+F4 A3+D4+F4 | A3+C4+E4 A3+C4+E4 | A3+D4+F4 A3+D4+F4 | E3:.25
+      D3:.25 C3:.25 B2:.25 A2:.5 R:.5 | A3+E4:2` }),
+  ecrire({ id: 'sonatine-clementi', titre: 'Sonatine en do (premier mouvement)', auteur: 'Clementi', groupe: 'classiques', niveau: 3, icone: '🎹', histoire: '1797. La sonatine que presque tous les élèves de piano ont jouée un jour.',
+    tempo: 126,
+    D: `C5 E5:.5 C5:.5 G4 G4 | C5 E5:.5 C5:.5 G4 G5 | F5:.5 E5:.5 D5:.5 C5:.5 B4:.5 C5:.5 B4:.5 C5:.5 | D5:.5 C5:.5 B4:.5 A4:.5 G4 R | C5 E5:.5 C5:.5 G4 G4 |
+      E5 G5:.5 E5:.5 C5 E5:.5 C5:.5 | D5:.5 B4:.5 C5:.5 A4:.5 B4:.5 G4:.5 A4:.5 F#4:.5 | G4:.5 A4:.5 B4:.5 C5:.5 D5:.5 E5:.5 F#5:.5 G5:.5 | A4 A5 A5 A5 |
+      B4:.5 C5:.5 D5:.5 E5:.5 F#5:.5 G5:.5 A5:.5 B5:.5 | C5 C6 C6 C6 | D5:.5 G5:.5 B5:.5 D6:.5 C6:.5 B5:.5 A5:.5 G5:.5 | F#5:.5 E5:.5 G5:.5 F#5:.5 A5:.5
+      G5:.5 F#5:.5 E5:.5 | E5:.5 D5:.5 C5:.5 B4:.5 D5:.5 C5:.5 B4:.5 A4:.5 | G4:2 R:2 | B4 D5:.5 B4:.5 G4 G4 | C5 Eb5:.5 C5:.5 G4 G5 | F5 D5 Eb5 C5 | B4:.5
+      C5:.5 D5:.5 B4:.5 G4 G4 | G5:.5 G4:.5 G5:.5 G4:.5 G5:.5 G4:.5 G5:.5 G4:.5 | G5:.5 G4:.5 G5:.5 G4:.5 G5:.5 G4:.5 G5:.5 G4:.5 | D5:.5 Eb5:.5 F5:.5 D5:.5
+      F5:.5 Eb5:.5 D5:.5 C5:.5 | B4+G5 R:3 | C4 E4:.5 C4:.5 G3 G3 | C4 E4:.5 C4:.5 G3 G4 | F4:.5 E4:.5 D4:.5 C4:.5 B3:.5 C4:.5 B3:.5 C4:.5 | D4:.5 C4:.5
+      B3:.5 A3:.5 G3 R | C4 G3:.5 C4:.5 E4 E4 | E4 C4:.5 E4:.5 G4 C5 | E4+G4 D4+F4 C4+E4 B3+D4 | C4:.5 D4:.5 E4:.5 F4:.5 G4:.5 A4:.5 B4:.5 C5:.5 | D4 D5 D5
+      D5 | E4:.5 F4:.5 G4:.5 A4:.5 B4:.5 C5:.5 D5:.5 E5:.5 | F4 F5 F5 F5 | G4:.5 C5:.5 E5:.5 G5:.5 F5:.5 E5:.5 D5:.5 C5:.5 | A5:.5 G5:.5 F5:.5 E5:.5 D5:.5
+      C5:.5 B4:.5 A4:.5 | G4:.5 A4:.5 F4:.5 G4:.5 E4:.5 F4:.5 D4:.5 E4:.5 | C4 R:3`,
+    G: `C3 R:3 | C3 R:3 | C3 R C3 R | G2 R G3:.5 F3:.5 E3:.5 D3:.5 | C3 R:3 | C4 R:2 F#3 | G3 C3 D3 D2 | G2 R:3 | F#3:.5 D4:.5 A3:.5 D4:.5 F#3:.5 D4:.5 A3:.5
+      D4:.5 | G3 R:3 | A3:.5 D4:.5 C4:.5 D4:.5 A3:.5 D4:.5 C4:.5 D4:.5 | B3 R:3 | C4 R C3 R | D3 R D2 R | G2:.5 B2:.5 D3:.5 G3:.5 G2 R | F4:4 | Eb4:4 | B3:2
+      C4:2 | G3:2 R:2 | F4 G3 D4 G3 | Eb4 G3 C4 G3 | B3 R C4 R | G3 G2 G3:.5 F3:.5 E3:.5 D3:.5 | C3 R:3 | C3 R:3 | C3 R C3 R | G2 R G2:.5 F2:.5 E2:.5 D2:.5
+      | C2 R:3 | C3 R:3 | G3 R G2 R | C3 R:3 | B2:.5 G3:.5 D3:.5 G3:.5 B2:.5 G3:.5 D3:.5 G3:.5 | C3 R:3 | D3:.5 G3:.5 F3:.5 G3:.5 D3:.5 G3:.5 F3:.5 G3:.5 |
+      E3 R:3 | F3 R F3 R | G3 R G2 R | C2:.5 E2:.5 G2:.5 C3:.5 C2 R` }),
+  ecrire({ id: 'marche-turque', titre: 'Marche turque (début)', auteur: 'Mozart', groupe: 'classiques', niveau: 3, icone: '🥁', histoire: 'Vers 1783. À Vienne, tout le monde raffolait des fanfares turques. Celle-ci va vite.',
+    tempo: 104, mesure: [2, 4], levee: 1,
+    D: `B4:.25 A4:.25 G#4:.25 A4:.25 | C5:.5 R:.5 D5:.25 C5:.25 B4:.25 C5:.25 | E5:.5 R:.5 F5:.25 E5:.25 Eb5:.25 E5:.25 | B5:.25 A5:.25 G#5:.25 A5:.25 B5:.25
+      A5:.25 G#5:.25 A5:.25 | C6 A5:.5 C6:.5 | B5:.5 F#5+A5:.5 E5+G5:.5 F#5+A5:.5 | B5:.5 F#5+A5:.5 E5+G5:.5 F#5+A5:.5 | B5:.5 F#5+A5:.5 E5+G5:.5 Eb5+F#5:.5
+      | E5 C5+E5:.5 D5+F5:.5 | E5+G5:.5 E5+G5:.5 A5:.25 G5:.25 F5:.25 E5:.25 | B4+D5:.5 G4:.5 C5+E5:.5 D5+F5:.5 | E5+G5:.5 E5+G5:.5 A5:.25 G5:.25 F5:.25
+      E5:.25 | B4+D5 A4+C5:.5 B4+D5:.5 | C5+E5:.5 C5+E5:.5 F5:.25 E5:.25 D5:.25 C5:.25 | G#4+B4:.5 E4:.5 A4+C5:.5 B4+D5:.5 | C5+E5:.5 C5+E5:.5 F5:.25 E5:.25
+      D5:.25 C5:.25 | G#4+B4 B4:.25 A4:.25 G#4:.25 A4:.25 | C5:.5 R:.5 D5:.25 C5:.25 B4:.25 C5:.25 | E5:.5 R:.5 F5:.25 E5:.25 Eb5:.25 E5:.25 | B5:.25 A5:.25
+      G#5:.25 A5:.25 B5:.25 A5:.25 G#5:.25 A5:.25 | C6:.5 R:.5 A5:.5 B5:.5 | C6:.5 B5:.5 A5:.5 G#5:.5 | A5:.5 E5:.5 F5:.5 D5:.5 | C5 B4:.75 A4:.25 | A4:.5
+      R:.5 A4+A5:.5 B4+B5:.5 | C#5+C#6 A4+A5:.5 B4+B5:.5 | C#5+C#6:.5 B4+B5:.5 A4+A5:.5 G#4+G#5:.5 | F#4+F#5:.5 G#4+G#5:.5 A4+A5:.5 B4+B5:.5 | G#4+G#5:.5
+      E4+E5:.5 A4+A5:.5 B4+B5:.5 | C#5+C#6 A4+A5:.5 B4+B5:.5 | C#5+C#6:.5 B4+B5:.5 A4+A5:.5 G#4+G#5:.5 | F#4+F#5:.5 B4+B5:.5 G#4+G#5:.5 E4+E5:.5 | A4+A5 R`,
+    G: `R | A3:.5 C4+E4:.5 C4+E4:.5 C4+E4:.5 | A3:.5 C4+E4:.5 C4+E4:.5 C4+E4:.5 | A3:.5 C4+E4:.5 A3:.5 C4+E4:.5 | A3:.5 C4+E4:.5 C4+E4:.5 C4+E4:.5 | E3:.5
+      B3+E4:.5 B3+E4:.5 B3+E4:.5 | E3:.5 B3+E4:.5 B3+E4:.5 B3+E4:.5 | E3:.5 B3+E4:.5 B2:.5 B3:.5 | E3 R | C3:.5 C4:.5 E3:.5 E4:.5 | G3 R | C3:.5 C4:.5 E3:.5
+      E4:.5 | G3 R | A2:.5 A3:.5 C3:.5 C4:.5 | E3 R | A2:.5 A3:.5 C3:.5 C4:.5 | E3 R | A3:.5 C4+E4:.5 C4+E4:.5 C4+E4:.5 | A3:.5 C4+E4:.5 C4+E4:.5 C4+E4:.5 |
+      A3:.5 C4+E4:.5 A3:.5 C4+E4:.5 | F3:.5 A3+Eb4:.5 A3+Eb4:.5 A3+Eb4:.5 | E3:.5 A3+E4:.5 D3:.5 F3+B3:.5 | C3:.5 E3+A3:.5 D3:.5 F3+B3:.5 | E3+A3:.5
+      E3+A3:.5 E3+G#3:.5 E3+G#3:.5 | A2+A3 R | A3:.5 A3:.5 A3:.5 A3:.5 | A3:.5 A3:.5 A3:.5 A3:.5 | D3:.5 D3:.5 Eb3:.5 Eb3:.5 | E3:.5 E3:.5 E3:.5 E3:.5 |
+      A3:.5 A3:.5 A3:.5 A3:.5 | A3:.5 A3:.5 A3:.5 A3:.5 | D3:.5 D3:.5 E3:.5 E3:.5 | A2 R` }),
   ecrire({ id: 'lascia', titre: 'Lascia ch’io pianga', auteur: 'Haendel', groupe: 'classiques', niveau: 2, icone: '😢', histoire: '1711. Dans l’opéra Rinaldo, une princesse prisonnière pleure sa liberté.',
     tempo: 66, quintes: 2, mesure: [3, 4],
     // Le petit triolet de la mesure 5 est écrit en croche et deux doubles.
@@ -130,6 +243,28 @@ export const DEFIS = [
       Eb3+Ab3+C4:.5 Eb3+Ab3+C4:.5 Eb3+Ab3+C4:.5 Eb3+Ab3+C4:.5 | Fb3+Ab3+Cb4:.5 Fb3+Ab3+Cb4:.5 Eb3+Ab3+C4:.5 Eb3+Ab3+C4:.5 | Eb3+G3+C4:.5 Eb3+G3+Db4:.5 Ab3+C4:.5 R:.5` }),
 
   /* ---------- Noël ---------- */
+  ecrire({ id: 'soldats-bois', titre: 'Marche des soldats de bois', auteur: 'Tchaïkovski', groupe: 'noel', niveau: 2, icone: '🪖', histoire: '1878. Des soldats de bois défilent, raides comme sous le sapin.',
+    tempo: 104, quintes: 2, mesure: [2, 4],
+    D: `A4+D5:.5 R:.5 D5:.5 R:.5 | B4:.75 Bb4:.25 B4:.5 R:.25 C#5:.25 | A4+D5:.5 R:.5 D5:.5 R:.5 | B4:.75 Bb4:.25 B4:.5 R:.25 C#5:.25 | A4+D5:.5 R:.5
+      C#5+E5:.5 R:.5 | F#5:.5 R:.5 D5+F#5:.5 R:.5 | E5+G5:.5 R:.25 D5+F#5:.25 C#5+E5:.5 R:.25 B4+D5:.25 | C#5+E5:.5 R:1.5 | A4+D5:.5 R:.5 D5:.5 R:.5 |
+      B4:.75 Bb4:.25 B4:.5 R:.25 C#5:.25 | A4+D5:.5 R:.5 D5:.5 R:.5 | B4:.75 Bb4:.25 B4:.5 R:.25 C#5:.25 | A4+D5:.5 R:.5 C#5+E5:.5 R:.5 | F#5:.5 R:.5
+      D5+F#5:.5 R:.5 | C#5+E5:.5 R:.25 B4+D5:.25 A4+C#5:.5 R:.25 G#4+B4:.25 | A4:.5 R:1.5 | E4+A4:.5 R:.5 A4:.5 R:.5 | Bb4:.75 A4:.25 Bb4:.5 R:.25 G#4:.25 |
+      A4:.5 R:.5 A4:.5 R:.5 | Bb4:.75 A4:.25 Bb4:.5 R:.25 G#4:.25 | A4:.5 R:.5 B4:.5 R:.5 | G#4+C#5:.5 R:.5 A4+C#5:.5 R:.5 | B4+D5:.5 R:.25 C#5:.25 B4:.5
+      R:.25 A4:.25 | G#4:.5 R:1.5 | E4+A4:.5 R:.5 A4:.5 R:.5 | Bb4:.75 A4:.25 Bb4:.5 R:.25 G#4:.25 | A4:.5 R:.5 A4:.5 R:.5 | Bb4:.75 A4:.25 Bb4:.5 R:.25
+      G#4:.25 | A4:.5 R:.5 B4:.5 R:.5 | G#4+C#5:.5 R:.5 A4+C#5:.5 R:.5 | B4+D5:.5 R:.25 C#5:.25 B4:.5 R:.25 C#5:.25 | A4:.5 R:1.5 | A4+D5:.5 R:.5 D5:.5 R:.5
+      | B4:.75 Bb4:.25 B4:.5 R:.25 C#5:.25 | A4+D5:.5 R:.5 D5:.5 R:.5 | B4:.75 Bb4:.25 B4:.5 R:.25 C#5:.25 | A4+D5:.5 R:.5 C#5+E5:.5 R:.5 | F#5:.5 R:.5
+      D5+F#5:.5 R:.5 | E5+G5:.5 R:.25 D5+F#5:.25 C#5+E5:.5 R:.25 B4+D5:.25 | C#5+E5:.5 R:1.5 | A4+D5:.5 R:.5 D5:.5 R:.5 | B4:.75 Bb4:.25 B4:.5 R:.25 C#5:.25
+      | D5:.5 R:.5 D5:.5 R:.5 | B4:.75 Bb4:.25 B4:.5 R:.25 C#5:.25 | A4+D5:.5 R:.5 C#5+E5:.5 R:.5 | F#5:.5 R:.5 D5+F#5:.5 R:.5 | E5:.5 R:.25 Eb5:.25 E5:.5
+      R:.25 F#5:.25 | D5:.5 R:1.5`,
+    G: `D4+F#4:.5 R:1.5 | D4+G4:.75 F#4:.25 G4:.5 R:.25 E4:.25 | D4+F#4:.5 R:1.5 | D4+G4:.75 F#4:.25 G4:.5 R:.25 E4:.25 | D4+F#4:.5 R:.5 A4:.5 R:.5 | D5:.5
+      R:1.5 | D4+A4:.5 R:1.5 | A4:.5 A4:.25 A4:.25 A4:.5 A4:.5 | D4+F#4:.5 R:1.5 | D4+G4:.75 F#4:.25 G4:.5 R:.25 E4:.25 | D4+F#4:.5 R:1.5 | D4+G4:.75
+      F#4:.25 G4:.5 R:.25 E4:.25 | D4+F#4:.5 R:.5 A4:.5 R:.5 | D5:.5 R:.5 D4:.5 R:.5 | E4:2 | A3:.5 A3:.25 A3:.25 A3:.5 A3:.5 | A3+C#4:.5 R:1.5 | A3+D4+F4:2
+      | A3+C#4+E4:.5 R:1.5 | A3+D4+F4:2 | A3+C#4+E4:.5 R:.5 E4+G#4:.5 R:.5 | C#4+F4:.5 R:.5 F#4:.5 R:.5 | B3+F#4:.5 R:1.5 | E4:.5 R:.25 D4:.25 C#4:.5 R:.25
+      B3:.25 | A3+C#4:.5 R:1.5 | A3+D4+F4:2 | A3+C#4+E4:.5 R:1.5 | A3+D4+F4:2 | A3+C#4+E4:.5 R:.5 E4+G#4:.5 R:.5 | C#4+F4:.5 R:.5 F#4:.5 R:.5 | B3+F#4:.5
+      R:.5 E4+G#4:.5 R:.5 | A3:.5 R:.25 A3:.25 B3:.5 R:.25 C#4:.25 | D4+F#4:.5 R:1.5 | D4+G4:.75 F#4:.25 G4:.5 R:.25 E4:.25 | D4+F#4:.5 R:1.5 | D4+G4:.75
+      F#4:.25 G4:.5 R:.25 E4:.25 | D4+F#4:.5 R:.5 A4:.5 R:.5 | D5:.5 R:1.5 | D4+A4:.5 R:1.5 | A4:.5 A4:.25 A4:.25 A4:.5 A4:.5 | D4+F#4:.5 R:1.5 | D4+G4:.75
+      F#4:.25 G4:.5 R:.25 E4:.25 | D4+F#4:.5 R:1.5 | D4+G4:.75 F#4:.25 G4:.5 R:.25 E4:.25 | D4+F#4:.5 R:.5 A4:.5 R:.5 | D5:.5 R:.5 B4:.5 R:.5 | G4+B4:.5
+      R:.5 A4+C#5:.5 R:.5 | D4:.5 R:1.5` }),
   ecrire({ id: 'dulci', titre: 'In dulci jubilo', auteur: 'Air ancien, harmonie de Bach', groupe: 'noel', niveau: 3, icone: '🌟', histoire: 'Un chant de Noël du Moyen Âge : on raconte que des anges l’ont dansé.',
     tempo: 120, quintes: -1, mesure: [3, 4], levee: 1,
     D: `C4+F4 | D4+F4:2 D4+F4 | E4+A4:2 E4+Bb4 | F4+C5:2 D5 | F4+C5:3 | F4:2 D4+F4 | C4+A4:2 D4+Bb4 | C4+C5:2 G4+D5 | E4+C5:3 | F4+C5:2 F4+D5 | E4+C5:2 G4+Bb4 |

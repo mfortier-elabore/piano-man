@@ -28,11 +28,12 @@ export function etendue(notes, min = 12) {
 }
 
 export class Scene {
-  constructor(canvas, morceau, { vue = 'chute', noms = 'solfege', mains = 'DG', grandes = false, zone = null, teintes = null, monstre = null } = {}) {
+  constructor(canvas, morceau, { vue = 'chute', noms = 'solfege', mains = 'DG', grandes = false, zone = null, teintes = null, monstre = null, points = [], temps = null, mini = true } = {}) {
     // monstre : dessin du monstre d'aventure, montré en grand et en pâle derrière les notes.
     this.geant = monstre ? new Geant(monstre, grandes) : null;
     this.couleurs = { ...COULEURS, ...teintes }; // teintes : couleurs des notes achetées en aventure
-    Object.assign(this, { canvas, morceau, vue, noms, mains, grandes });
+    // temps : combien de temps on voit venir ; mini : le petit clavier complet, en haut.
+    Object.assign(this, { canvas, morceau, vue, noms, mains, grandes, points, visibles: temps ?? (grandes ? 4 : 6), mini }); // points : notes (0 à 11) marquées d'un point vert sur le clavier
     this.c = canvas.getContext('2d');
     // Petit clavier : l'écran montre exactement ses touches.
     this.zone = zone ? { ...zone, blanches: compterBlanches(zone.bas, zone.haut) } : etendue(morceau.notes.filter((n) => n.main !== 'A'), grandes ? 9 : 14);
@@ -109,17 +110,17 @@ export class Scene {
     const aider = aJouer || this.vue === 'chute' || (this.attenteDepuis && maintenant - this.attenteDepuis > 3000);
     if (this.vue === 'chute') { this.geant?.dessiner(this.c, this.placeMonstre(), maintenant, 0.24); this.chute(moteur, maintenant); } else this.partition(moteur, maintenant);
     this.clavier(moteur, aider ? attendues : [], maintenant);
-    this.apercu();
+    if (this.mini) this.apercu();
     if (this.ruban) this.dessinerRuban(maintenant);
     this.effets(maintenant);
   }
 
-  yHaut() { return 44; }
+  yHaut() { return this.mini ? 44 : 0; }
 
   chute(moteur, maintenant) {
     const { c, L, yClavier, morceau } = this;
     const haut = this.yHaut();
-    const visibles = this.grandes ? 4 : 6;
+    const { visibles } = this;
     // Au tempo, la note se joue sur la ligne et reste visible tant qu'elle peut encore compter, même en retard.
     const retard = moteur.mode === 'tempo' ? Math.min(0.9, Math.max(0.3, (moteur.apresMs * morceau.tempos[0].bpm * moteur.vitesse) / 60000)) : 0;
     const ppb = (yClavier - haut) / (visibles + retard);
@@ -152,7 +153,7 @@ export class Scene {
       const h = Math.max(bas - sommet - 4, 10);
       const r = n.main === 'D' ? Math.min(l, h) * 0.3 : 5; // droite arrondie, gauche carrée
       c.globalAlpha = !active ? 0.28 : n.etat === 'manquee' ? 0.35 : 1;
-      c.fillStyle = n.etat === 'jouee' ? COULEURS.juste : this.couleurs[n.main];
+      c.fillStyle = n.etat === 'jouee' ? COULEURS.juste : n.etat === 'ratee' ? COULEURS.feutre : this.couleurs[n.main];
       c.beginPath(); c.roundRect(x, sommet + 2, l, h, r); c.fill();
       if (estNoire(n.midi)) { c.strokeStyle = COULEURS.encre; c.lineWidth = 3; c.stroke(); }
       if (active) {
@@ -396,6 +397,10 @@ export class Scene {
         c.globalAlpha = 1;
       }
       const centre = x + l / 2;
+      if (this.points.includes(m % 12)) {
+        c.fillStyle = t.noire ? COULEURS.juste : '#1f8a4c';
+        c.beginPath(); c.arc(centre, yClavier + h * (t.noire ? 0.82 : 0.72), Math.min(7, l * 0.2), 0, 7); c.fill();
+      }
       if (attendue?.doigt) this.doigt(centre, yClavier + h - Math.min(l * 0.36, 26) - 8, attendue.doigt, Math.min(l * 0.36, 26));
       else if (!t.noire && this.noms !== 'aucun' && (this.vue === 'chute' || m % 12 === 0)) {
         c.fillStyle = m === 60 ? COULEURS.feutre : '#6d7f79';
