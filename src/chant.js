@@ -1,6 +1,8 @@
 // Écran de chant : les paroles défilent, l'appareil accompagne et suit la hauteur de la voix.
 // Le son du micro est analysé ici même. Il n’est ni envoyé, ni enregistré, sauf si la personne coche « Enregistrer mon essai » (voir essai.js).
 
+import { Arene, Geant } from './arene.js';
+import { Combat, PARFAIT_MS } from './aventure.js';
 import { transposer } from './chansons.js';
 import { COULEURS } from './scene.js';
 import { ICONES, etoiles } from './dessins.js';
@@ -15,6 +17,7 @@ const PAS = 1000 / 60; // ms entre deux mesures du micro
 const TAMPON = 250; // ms de son encore disponible pour rattraper une image lente
 const SANS_FIL = /bluetooth|airpods|buds|hands-?free|mains libres/i;
 const REFERENCE = 1700; // ms : la note de départ
+const JUGEMENT = 120; // ms à laisser après une note, retard compris, avant de la juger en combat
 const TRAINE = 700; // ms d'écoute après la dernière note
 const REPRISES = 2; // en apprenant : essais de plus sur une phrase, puis on avance quand même
 const COURTE = 260; // ms : une note plus brève ne compte pas, la consonne la couvre
@@ -138,6 +141,28 @@ export function pointer(trames, notes, ignorees = new Set(), { retard = null, se
   return notes.map((n, i) => ({ juste: r.justes[i], compte: n.duree >= COURTE && !ignorees.has(n), duree: n.duree, raison: r.justes[i] ? null : detail[i].raison }));
 }
 
+const RECUL_VOIX = 0.35; // la voix est moins précise que le piano : le monstre avance moins à chaque erreur
+const TRES_JUSTE = 0.2; // demi-ton : sous cet écart, la note chantée est un coup critique
+
+/** Combat chanté. Sans écouteurs, le micro entend aussi la musique et peut se tromper : on ne peut alors pas perdre. */
+export function combatChante(total, { petit, ecouteurs, bonus = 0 }) {
+  const c = new Combat(total, !petit && !!ecouteurs, bonus);
+  c.recul = 1 / Math.max(5, Math.ceil(c.total * RECUL_VOIX));
+  return c;
+}
+
+/**
+ * Juge la note i dès qu'elle est finie : 'critique', 'juste', 'faux', ou null si on ne peut rien en dire.
+ * Une voix absente, couverte ou brouillée n'est jamais une faute, ni une note trop brève pour être bien entendue.
+ */
+export function jugerNote(trames, notes, i, ignorees, { retard, seuil }) {
+  const p = pointer(trames, notes.slice(Math.max(0, i - 3), i + 1), ignorees, { retard, seuil }).at(-1);
+  if (!p.compte) return null;
+  if (!p.juste) return p.raison === 'faux' ? 'faux' : null;
+  const tenue = hauteurTenue(trames, notes[i], retard, seuil);
+  return tenue !== null && Math.abs(ecart(tenue, notes[i].midi)) < TRES_JUSTE ? 'critique' : 'juste';
+}
+
 /** Bilan indulgent : terminer en chantant vaut une étoile. etoiles vaut null si la voix n'a pas pu être suivie. */
 export function bilan(points) {
   const comptent = points.filter((p) => p.compte);
@@ -154,7 +179,10 @@ export function bilan(points) {
 
 /* ---------- Écran ---------- */
 
-/** options : chanson, profil, piano, son, reglages, garderReglages(), garderVoix(midi), surFin(etoiles), surRetour() */
+/**
+ * options : chanson, profil, piano, son, reglages, garderReglages(), garderVoix(midi), surFin(etoiles), surRetour(),
+ *   surSuite() facultatif : la chanson du monstre suivant, aventure facultatif : voir LecteurMorceau
+ */
 export class LecteurChant {
   constructor(racine, options) {
     Object.assign(this, options);
@@ -182,10 +210,12 @@ export class LecteurChant {
           <button class="rond" data-a="avancer" aria-label="Phrase suivante">${ICONES.avancer}</button></span>
         <button class="rond" data-a="reprendre" aria-label="Recommencer" disabled>${ICONES.reprendre}</button>
       </header>
+      ${Arene.html(this.aventure, this.profil)}
       <div class="scene"><canvas role="img" aria-label="Mélodie et tracé de la voix"></canvas><div class="decompte" hidden></div><div class="voile" hidden></div></div>
       <div class="paroles"><p class="ligne-chant"></p><p class="ligne-suivante"></p></div>
     </main>`;
     this.$ = (s) => this.racine.querySelector(s);
+    if (this.aventure) this.arene = new Arene(this.racine, this.aventure);
     this.canvas = this.$('canvas');
     this.c = this.canvas.getContext('2d');
     this.voile = this.$('.voile');
@@ -248,12 +278,14 @@ export class LecteurChant {
   cacher() { this.voile.hidden = true; this.voile.innerHTML = ''; }
 
   accueil(message = '') {
+    this.engager(false);
     const connue = Number.isFinite(this.voix);
     this.montrer(`<div class="accueil-chant">
       ${message ? `<p class="avis-chant" role="alert">${esc(message)}</p>` : ''}
       ${connue ? `<div class="rang"><button class="gros second" data-a="ecouter" aria-label="Écouter la chanson">${ICONES.haut}</button>
         <button class="gros" data-a="chanter" aria-label="Chanter">${ICONES.micro}</button></div>
         <p>Écoute la chanson, ou chante-la.</p>
+        ${this.annonceCombat()}
         ${this.chanson.histoire ? `<p class="discret-chant histoire">${esc(this.chanson.histoire)}</p>` : ''}
         <button class="principal" data-a="apprendre">Apprendre phrase par phrase</button>`
     : `<button class="gros" data-a="hauteur" aria-label="Trouver ma voix">${ICONES.micro}</button>
@@ -284,6 +316,8 @@ export class LecteurChant {
       case 'retour': return this.surRetour();
       case 'hauteur': return this.trouverHauteur();
       case 'chanter': return this.demarrer(true);
+      case 'ralentir': this.lent = true; return this.demarrer(true);
+      case 'suite': return this.surSuite();
       case 'apprendre': return this.apprendre();
       case 'ecouter': return this.demarrer(false);
       case 'pause': return this.jeu?.pause === undefined ? this.pauser() : this.aller(this.jeu.ligne);
@@ -363,6 +397,7 @@ export class LecteurChant {
   async apprendre() {
     if (!await this.ouvrirMicro()) return;
     this.preparer();
+    this.engager(false);
     this.cacher();
     this.lancer(false, { ligne: 0, essai: 0, texte: 'Écoute…' });
   }
@@ -371,8 +406,74 @@ export class LecteurChant {
     if (chante && !await this.ouvrirMicro()) return;
     if (!chante) this.fermerMicro();
     this.preparer();
+    this.engager(chante);
     this.cacher();
     this.lancer(chante);
+  }
+
+  /* ---------- Aventure : la chanson est un monstre ---------- */
+
+  annonceCombat() {
+    if (!this.aventure) return '';
+    const { dessin, nom } = this.aventure.monstre;
+    const regle = this.profil.petit || this.reglages.ecouteurs ? 'Chaque note juste le frappe.' : 'Combat doux. Avec des écouteurs, il riposte et laisse tout son or.';
+    return `<p class="annonce-combat"><b>${esc(dessin)}</b> ${esc(nom)} t’attend ! ${regle}</p>`;
+  }
+
+  /** On se bat seulement en chantant la chanson complète. Le même combat continue après une pause. */
+  engager(oui) {
+    if (!this.arene) return;
+    const comptent = this.notes.filter((n) => n.duree >= COURTE && !this.ignorees.has(n)).length;
+    this.combat = oui ? combatChante(comptent, { petit: this.profil.petit, ecouteurs: this.reglages.ecouteurs, bonus: this.aventure.bonus }) : null;
+    this.geant = oui ? new Geant(this.aventure.monstre.dessin, this.profil.petit) : null;
+    this.suiteCritiques = 0;
+    this.arene.preparer(this.combat);
+  }
+
+  /** Juge les notes dès qu'elles sont finies, retard de la voix compris. Renvoie true si le monstre a gagné. */
+  combattre(t) {
+    const j = this.jeu;
+    const retard = j.retard ?? this.retard;
+    const connu = j.retard !== null || Number.isFinite(this.reglages.retards?.[this.reglages.ecouteurs ? 'ecouteurs' : 'haut']);
+    for (; j.jugees < this.notes.length; j.jugees++) {
+      const n = this.notes[j.jugees];
+      if (t < n.debut + n.duree + retard + JUGEMENT) return false;
+      const recentes = j.trames.filter((x) => x.t > t - 8000);
+      const verdict = jugerNote(recentes, this.notes, j.jugees, this.ignorees, { retard, seuil: seuilDe(j.trames) });
+      // Tant que le retard de l'appareil n'est pas mesuré, la première phrase ne peut pas compter contre la personne.
+      if (verdict && (verdict !== 'faux' || connu || j.jugees >= this.lignes[0].length)) this.frapper(verdict, n);
+      if (this.combat.perdu) { this.perdre(); return true; }
+    }
+    return false;
+  }
+
+  frapper(verdict, n) {
+    const { combat, arene, geant } = this;
+    const maintenant = performance.now();
+    if (verdict === 'faux') {
+      const recus = combat.erreur();
+      this.suiteCritiques = 0;
+      arene.animer(combat.feroce ? 'riposte' : 'esquive', combat.feroce ? 'Fausse note' : '');
+      if (combat.feroce) geant.reagir('riposte', maintenant);
+      if (recus) arene.degats(recus, 'heros');
+    } else {
+      // Un écart de temps au-delà de la perfection : la note est juste, sans être un coup critique.
+      const { mot, special, degats } = combat.coup(verdict === 'critique' ? 0 : PARFAIT_MS + 1);
+      const fort = special || mot === 'critique';
+      arene.animer(fort ? 'special' : 'touche', !combat.feroce ? '' : special ? 'Coup spécial !' : fort ? 'COUP CRITIQUE !' : 'Juste !');
+      arene.degats(degats, 'monstre', fort);
+      if (fort) { this.suiteCritiques += 1; geant.critique(this.xIci, this.yDe(n.midi), maintenant, special ? 'COUP SPÉCIAL !' : 'COUP CRITIQUE !', this.suiteCritiques); } else { this.suiteCritiques = 0; geant.reagir('touche', maintenant); }
+    }
+    arene.montrerVie();
+  }
+
+  /** Le héros n'a plus de vie : rien n'est noté, on recommence. */
+  perdre() {
+    this.arreter();
+    this.montrer(`<div class="resultat">${this.arene.perdre()}
+      ${this.lent ? '' : '<button class="ligne" data-a="ralentir"><b>🐢</b> Plus lentement</button>'}
+      <button class="ligne" data-a="apprendre">${ICONES.micro} Apprendre phrase par phrase</button>
+      <div class="rang"><button class="gros" data-a="chanter" aria-label="Recommencer le combat">${ICONES.reprendre}</button></div></div>`);
   }
 
   /* Pause et choix d'un endroit : on repart toujours au début d'une phrase, avec sa note de départ et un décompte. */
@@ -460,7 +561,7 @@ export class LecteurChant {
     // En apprenant, on vient d'entendre la phrase : pas de note de départ, et un décompte plus court.
     const compte = lecon ? (chante ? 2 * this.pulsation : 700) : this.compte * this.pulsation;
     const reference = chante && !lecon;
-    this.jeu = { chante, lecon, depart, de, fin, reference, zero: performance.now() + (reference ? REFERENCE : 0) + compte + 100 - de, compte, evenements: entendus, k: 0, trames: [], sonnent: new Map(), retard: null, ligne: depart, pointees: depart };
+    this.jeu = { chante, lecon, depart, de, fin, reference, zero: performance.now() + (reference ? REFERENCE : 0) + compte + 100 - de, compte, evenements: entendus, k: 0, trames: [], sonnent: new Map(), retard: null, ligne: depart, pointees: depart, jugees: this.lignes.slice(0, depart).flat().length };
     this.$('.deplacer').hidden = false;
     this.$('[data-a=pause]').innerHTML = ICONES.pause;
     this.$('[data-a=pause]').setAttribute('aria-label', 'Pause');
@@ -511,6 +612,7 @@ export class LecteurChant {
     if (!j.lecon && i >= 0 && i !== j.ligne) { j.ligne = i; this.montrerParoles(i); }
     this.suivreSyllabe(t);
     if (j.chante && !j.lecon) while (j.pointees < this.lignes.length && t > this.finLigne(j.pointees) + this.attente) this.pointerLigne(j.pointees++);
+    if (this.combat && j.chante && this.combattre(t)) return;
     if (t > j.fin + (j.chante ? Math.max(TRAINE, this.attente) : j.lecon ? 150 : TRAINE)) { if (j.lecon) this.suivreLecon(); else this.terminer(); }
   }
 
@@ -567,13 +669,16 @@ export class LecteurChant {
     const r = bilan(this.notes.map((n) => this.points.get(n) ?? { juste: false, compte: n.duree >= COURTE, duree: n.duree, raison: 'sautee' }));
     const avant = this.precedent;
     this.precedent = r.justes;
+    this.geant?.reagir(r.etoiles ? 'vaincu' : 'fuite', performance.now());
+    const butin = this.combat ? this.arene.finir(r.etoiles) : ''; // avant de noter les étoiles
     if (r.etoiles) { this.surFin?.(r.etoiles); this.son.bravo(); }
     const message = { sautee: 'Chante-la au complet pour les gagner.', silence: 'Je n’ai presque pas entendu ta voix. Approche-toi du micro et recommence.',
       couverte: this.reglages.ecouteurs ? 'Le micro entend mal ta voix. Approche-toi, ou cherche un coin plus calme.' : 'La musique couvre ta voix. Des écouteurs aideraient, ou approche-toi du micro.' }[r.raison];
     this.montrer(`<div class="resultat">
       ${r.etoiles ? `${etoiles(r.etoiles)}${this.profil.petit ? '' : `<p>${r.justes} note${r.justes > 1 ? 's' : ''} juste${r.justes > 1 ? 's' : ''} sur ${r.total}${r.justes > avant ? `, ${avant} la dernière fois` : ''}</p>`}` : `<p class="avis-chant">Belle chanson ! Pas d’étoiles cette fois :<br>${message}</p>`}
+      ${butin}
       <div class="rang"><button class="gros second" data-a="reprendre" aria-label="Rechanter">${ICONES.reprendre}</button>
-      <button class="gros" data-a="retour" aria-label="Continuer">${ICONES.jouer}</button></div>
+      <button class="gros" data-a="${butin && r.etoiles && this.surSuite ? 'suite' : 'retour'}" aria-label="Continuer">${ICONES.jouer}</button></div>
       ${r.part < 0.75 ? `<div class="rang"><button class="principal" data-a="apprendre">Apprendre phrase par phrase</button>
         ${['silence', 'sautee'].includes(r.raison) ? '' : '<button class="simple" data-a="hauteur">Trop haut ou trop bas ?</button>'}</div>` : ''}
       ${this.essai ? '<div class="rang"><button class="simple" data-a="garder">Garder l’enregistrement</button></div>' : ''}</div>`);
@@ -619,22 +724,28 @@ export class LecteurChant {
     this.dessiner(this.jeu ? this.jeu.pause ?? maintenant - this.jeu.zero : this.points.size ? this.duree : 0);
   }
 
+  get xIci() { return this.L * 0.28; }
+  yDe(midi) { return this.H - 12 - (midi - this.bas) * (this.H - 24) / (this.haut - this.bas); }
+
   dessiner(t) {
     const { c, L, H } = this;
     c.fillStyle = COULEURS.fond;
     c.fillRect(0, 0, L, H);
     const parMs = Math.max(70, L / 12) / 1000 * (1.4 / Math.max(0.7, this.ms / 700));
-    const xIci = L * 0.28;
+    const { xIci } = this;
+    const maintenant = performance.now();
+    const place = { x: L * 0.74, y: H * 0.52, taille: Math.min(H * 0.78, L * 0.34) };
+    this.geant?.dessiner(c, place, maintenant, 0.2);
     const x = (ms) => xIci + (ms - t) * parMs;
     const pas = (H - 24) / (this.haut - this.bas);
-    const y = (midi) => H - 12 - (midi - this.bas) * pas;
+    const y = (midi) => this.yDe(midi);
     const h = Math.min(40, Math.max(18, pas * 1.5));
     for (const n of this.notes) {
       const x1 = x(n.debut);
       const x2 = x(n.debut + n.duree);
       if (x2 < 0 || x1 > L) continue;
       const p = this.points.get(n);
-      c.fillStyle = p?.juste ? COULEURS.juste : p ? '#5f857c' : COULEURS.D;
+      c.fillStyle = p?.juste ? COULEURS.juste : p ? '#5f857c' : this.aventure?.teintes?.D ?? COULEURS.D;
       c.beginPath();
       c.roundRect(x1 + 2, y(n.midi) - h / 2, Math.max(6, x2 - x1 - 4), h, h / 2.5);
       c.fill();
@@ -671,6 +782,7 @@ export class LecteurChant {
       }
       avant = p;
     }
+    this.geant?.dessinerCoups(c, place, L, maintenant);
   }
 
   fermer() {

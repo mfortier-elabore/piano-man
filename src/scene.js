@@ -1,5 +1,6 @@
 // Dessin de la musique sur canvas : notes qui tombent ou portée, avec le clavier au bas.
 
+import { Geant } from './arene.js';
 import { armure, estNoire, nomNote } from './musique.js';
 import { disposer } from './disposition.js';
 
@@ -29,8 +30,7 @@ export function etendue(notes, min = 12) {
 export class Scene {
   constructor(canvas, morceau, { vue = 'chute', noms = 'solfege', mains = 'DG', grandes = false, zone = null, teintes = null, monstre = null } = {}) {
     // monstre : dessin du monstre d'aventure, montré en grand et en pâle derrière les notes.
-    this.bete = monstre ? { dessin: monstre, geste: null, fin: null } : null;
-    this.critiques = [];
+    this.geant = monstre ? new Geant(monstre, grandes) : null;
     this.couleurs = { ...COULEURS, ...teintes }; // teintes : couleurs des notes achetées en aventure
     Object.assign(this, { canvas, morceau, vue, noms, mains, grandes });
     this.c = canvas.getContext('2d');
@@ -87,124 +87,12 @@ export class Scene {
     return { x: this.L * 0.74, y: haut + place * 0.52, taille: Math.min(place * 0.78, this.L * 0.34) };
   }
 
-  /** Le monstre encaisse ('touche', 'critique'), riposte ('riposte'), tombe ('vaincu') ou se sauve ('fuite'). */
-  reagir(geste, maintenant) {
-    if (!this.bete) return;
-    if (geste === 'vaincu' || geste === 'fuite') { this.bete.fin = { geste, debut: maintenant }; return; }
-    // Jamais plus de trois éclairs par seconde : un coup critique trop rapproché devient un coup ordinaire.
-    const eclair = geste === 'critique' && maintenant - (this.bete.eclair ?? -1e9) >= 350;
-    if (eclair) this.bete.eclair = maintenant;
-    this.bete.geste = { geste: geste === 'critique' && !eclair ? 'touche' : geste, debut: maintenant };
-  }
+  reagir(geste, maintenant) { this.geant?.reagir(geste, maintenant); }
 
-  monstre(maintenant, pale) {
-    const { c, bete } = this;
-    if (!bete) return;
-    const { x, y, taille } = this.placeMonstre();
-    let [dx, dy, echelle, alpha, tourne, lueur] = [0, 0, 1, pale, 0, 0];
-    const g = bete.geste;
-    const duree = { touche: 200, critique: 420, riposte: 380 }[g?.geste];
-    if (g && maintenant - g.debut < duree && !this.calme) {
-      const p = Math.max(0, (maintenant - g.debut) / duree);
-      const retour = 1 - p;
-      if (g.geste === 'touche') dx = Math.sin(p * Math.PI * 4) * 7 * retour;
-      else if (g.geste === 'critique') { dx = 34 * retour + Math.sin(p * Math.PI * 6) * 9 * retour; echelle = 1 - 0.1 * retour; alpha = pale + 0.3 * retour; lueur = retour; }
-      else { dx = -60 * Math.sin(p * Math.PI); dy = 26 * Math.sin(p * Math.PI); echelle = 1 + 0.22 * Math.sin(p * Math.PI); alpha = pale + 0.25 * Math.sin(p * Math.PI); }
-    }
-    if (bete.fin) {
-      const p = Math.min(1, Math.max(0, (maintenant - bete.fin.debut) / 900));
-      if (p >= 1) return;
-      alpha *= 1 - p;
-      if (!this.calme && bete.fin.geste === 'vaincu') { tourne = p * 1.6; echelle *= 1 - 0.5 * p; dy += p * 60; }
-      if (!this.calme && bete.fin.geste === 'fuite') dx += p * this.L * 0.3;
-    }
-    c.save();
-    c.translate(x + dx, y + dy);
-    if (lueur > 0) {
-      const halo = c.createRadialGradient(0, 0, taille * 0.1, 0, 0, taille * 0.75);
-      halo.addColorStop(0, `rgba(255,205,90,${0.42 * lueur})`);
-      halo.addColorStop(1, 'rgba(255,205,90,0)');
-      c.fillStyle = halo;
-      c.fillRect(-taille, -taille, taille * 2, taille * 2);
-    }
-    c.rotate(tourne);
-    c.scale(echelle, echelle);
-    c.globalAlpha = alpha;
-    c.font = `${taille}px sans-serif`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillStyle = '#000';
-    c.fillText(bete.dessin, 0, 0);
-    c.restore();
-  }
-
-  /** Coup critique : éclats autour de la touche jouée, le mot juste au-dessus, puis un trait de lumière file vers le monstre. force : 1 à 5, quand les coups critiques se suivent. */
+  /** L'effet part de la touche jouée. */
   critique(midi, maintenant, mot, force = 1) {
     const t = this.touches.get(midi);
-    const x = t ? t.x + t.l / 2 : this.L / 2;
-    if (this.calme) { this.critiques.push({ x, debut: maintenant, mot, force: 1, fixe: true }); return; }
-    this.critiques.push({ x, debut: maintenant, mot, force: Math.min(5, Math.max(1, force)), arrive: false });
-    if (this.critiques.length > 6) this.critiques.shift();
-  }
-
-  coupsCritiques(maintenant) {
-    const { c, yClavier, L } = this;
-    const DUREE = 750;
-    const VOL = 240; // temps que met le trait de lumière à rejoindre le monstre
-    this.critiques = this.critiques.filter((k) => maintenant - k.debut < DUREE);
-    for (const k of this.critiques) {
-      const age = Math.max(0, maintenant - k.debut); // le coup peut être daté d'un instant après le début de l'image
-      const p = age / DUREE;
-      const y = yClavier - 4;
-      if (!k.fixe) {
-        // Éclats dorés autour de la touche.
-        const rayons = 6 + k.force * 2;
-        const e = Math.min(1, age / 320);
-        c.strokeStyle = '#ffd05a';
-        c.lineCap = 'round';
-        c.lineWidth = 5 * (1 - e) + 1;
-        c.globalAlpha = 1 - e;
-        c.beginPath();
-        for (let i = 0; i < rayons; i++) {
-          const a = Math.PI + ((i + 0.5) / rayons) * Math.PI;
-          const [r1, r2] = [18 + e * 30, 34 + e * (60 + k.force * 14)];
-          c.moveTo(k.x + Math.cos(a) * r1, y + Math.sin(a) * r1);
-          c.lineTo(k.x + Math.cos(a) * r2, y + Math.sin(a) * r2);
-        }
-        c.stroke();
-        c.beginPath(); c.arc(k.x, y, 12 + e * (50 + k.force * 8), Math.PI, 0); c.stroke();
-        // Trait de lumière vers le monstre.
-        if (this.bete && age < VOL) {
-          const m = this.placeMonstre();
-          const v = age / VOL;
-          const [px, py] = [k.x + (m.x - k.x) * v, y + (m.y - y) * v - Math.sin(v * Math.PI) * 40];
-          const q = Math.max(0, v - 0.18);
-          const [qx, qy] = [k.x + (m.x - k.x) * q, y + (m.y - y) * q - Math.sin(q * Math.PI) * 40];
-          c.globalAlpha = 0.9;
-          c.lineWidth = 7;
-          c.beginPath(); c.moveTo(qx, qy); c.lineTo(px, py); c.stroke();
-          c.fillStyle = '#fff3c4';
-          c.beginPath(); c.arc(px, py, 7, 0, Math.PI * 2); c.fill();
-        } else if (this.bete && !k.arrive) { k.arrive = true; this.reagir('critique', maintenant); }
-      }
-      // Le mot, juste au-dessus de la ligne de jeu : il grossit d'un coup, puis s'efface.
-      const pop = k.fixe ? 1 : age < 120 ? 0.6 + (age / 120) * 0.65 : 1.25 - Math.min(1, (age - 120) / 160) * 0.25;
-      const corps = (this.grandes ? 30 : 26) + k.force * 2;
-      c.globalAlpha = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4;
-      c.font = `800 ${corps * pop}px 'Baloo 2', sans-serif`;
-      c.textAlign = 'center';
-      c.textBaseline = 'alphabetic';
-      const demi = c.measureText(k.mot).width / 2;
-      const tx = Math.min(L - demi - 10, Math.max(demi + 10, k.x));
-      const ty = yClavier - 30 - (k.fixe ? 0 : p * 22);
-      c.lineJoin = 'round';
-      c.lineWidth = 5;
-      c.strokeStyle = COULEURS.encre;
-      c.strokeText(k.mot, tx, ty);
-      c.fillStyle = '#ffd05a';
-      c.fillText(k.mot, tx, ty);
-      c.globalAlpha = 1;
-    }
+    this.geant?.critique(t ? t.x + t.l / 2 : this.L / 2, this.yClavier - 4, maintenant, mot, force);
   }
 
   /** Flèche de la touche jouée vers la touche attendue. */
@@ -219,7 +107,7 @@ export class Scene {
     if (moteur.enAttente) this.attenteDepuis ??= maintenant; else this.attenteDepuis = null;
     // Sur la portée, on laisse lire : la touche ne s'éclaire qu'après trois secondes d'hésitation.
     const aider = aJouer || this.vue === 'chute' || (this.attenteDepuis && maintenant - this.attenteDepuis > 3000);
-    if (this.vue === 'chute') { this.monstre(maintenant, 0.24); this.chute(moteur, maintenant); } else this.partition(moteur, maintenant);
+    if (this.vue === 'chute') { this.geant?.dessiner(this.c, this.placeMonstre(), maintenant, 0.24); this.chute(moteur, maintenant); } else this.partition(moteur, maintenant);
     this.clavier(moteur, aider ? attendues : [], maintenant);
     this.apercu();
     this.effets(maintenant);
@@ -327,7 +215,7 @@ export class Scene {
     c.fillRect(0, haut, L, place);
     c.fillStyle = 'rgba(255,185,56,.32)';
     c.beginPath(); c.roundRect(x0 - sp * 0.9, haut + 8, sp * 3, place - 16, sp); c.fill();
-    this.monstre(maintenant, 0.15);
+    this.geant?.dessiner(c, this.placeMonstre(), maintenant, 0.15);
     c.textAlign = 'left';
     c.textBaseline = 'alphabetic';
 
@@ -544,7 +432,7 @@ export class Scene {
 
   effets(maintenant) {
     const { c, yClavier } = this;
-    this.coupsCritiques(maintenant);
+    this.geant?.dessinerCoups(c, this.placeMonstre(), this.L, maintenant);
     this.eclats = this.eclats.filter((e) => maintenant - e.debut < 450);
     for (const e of this.eclats) {
       const p = (maintenant - e.debut) / 450;

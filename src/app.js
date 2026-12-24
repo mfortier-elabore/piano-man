@@ -859,9 +859,12 @@ function ecranParoles(m) {
 
 function ouvrirChanson(chanson) {
   let lecteur = null;
+  const suivante = CHANSONS[CHANSONS.indexOf(chanson) + 1 || -1] ?? null;
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurChant(racine, {
     chanson, profil, piano, son, reglages,
+    ...combat(cleChant(chanson.id), chanson.niveau, suivante && { id: cleChant(suivante.id), niveau: suivante.niveau }),
+    ...(suivante ? { surSuite: () => ouvrirChanson(suivante) } : {}),
     garderReglages: () => stock.sauver(),
     garderVoix: (midi) => { profil.voix = midi; profil.modif = Date.now(); stock.sauver(); },
     surFin: (n) => { courrier.noterEssai(profil, cleChant(chanson.id), { reussi: n > 0 }); stock.noter(profil, 'morceaux', cleChant(chanson.id), n); },

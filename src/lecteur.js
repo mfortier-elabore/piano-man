@@ -4,6 +4,7 @@ import { Moteur } from './moteur.js';
 import { Scene } from './scene.js';
 import { ICONES, cable, etoiles } from './dessins.js';
 import { VOIES } from './midi.js';
+import { Arene } from './arene.js';
 import { Combat } from './aventure.js';
 
 const MODES = [['ecoute', 'oreille', 'Écouter'], ['attente', 'main', 'À mon rythme'], ['tempo', 'metronome', 'Au tempo']];
@@ -64,12 +65,12 @@ export class LecteurMorceau {
         <div class="mesures" hidden aria-label="Choisir les mesures à répéter"></div>
       </section>
       <p class="avis" role="status" hidden></p>
-      ${this.aventure ? `<div class="arene" hidden><b class="heros">${esc(this.profil.avatar)}<small>${esc((this.aventure.attirail ?? []).join(''))}</small></b>
-        <em class="mot"></em><div class="vie" role="img"><i></i></div><span>${esc(this.aventure.monstre.nom)}</span><b class="monstre">${esc(this.aventure.monstre.dessin)}</b></div>
-        <p class="pointage" hidden><span><b>${esc(this.profil.avatar)}</b> <i data-moi>0</i></span><span>👻 <b>${esc(this.aventure.fantome?.avatar ?? '')}</b> ${esc(this.aventure.fantome?.nom ?? '')} <i data-lui>0</i></span></p>` : ''}
+      ${Arene.html(this.aventure, this.profil)}
+      ${this.aventure ? `<p class="pointage" hidden><span><b>${esc(this.profil.avatar)}</b> <i data-moi>0</i></span><span>👻 <b>${esc(this.aventure.fantome?.avatar ?? '')}</b> ${esc(this.aventure.fantome?.nom ?? '')} <i data-lui>0</i></span></p>` : ''}
       <div class="scene"><canvas></canvas><div class="decompte" hidden></div><div class="voile" hidden></div></div>
     </main>`;
     this.$ = (s) => this.racine.querySelector(s);
+    if (this.aventure) this.arene = new Arene(this.racine, this.aventure);
     this.canvas = this.$('canvas');
     this.voile = this.$('.voile');
     const signal = this.ecouteurs.signal;
@@ -186,13 +187,7 @@ export class LecteurMorceau {
     this.suiteCritiques = 0;
     if (!this.aventure) return;
     this.combat = this.mode === 'ecoute' || this.boucle ? null : new Combat(this.moteur.eleve.length, this.mode === 'tempo' && !this.profil.petit, this.aventure.bonus ?? 0);
-    const arene = this.$('.arene');
-    arene.hidden = !this.combat;
-    arene.className = `arene ${this.combat?.feroce ? 'feroce' : ''}`;
-    this.$('.mot').textContent = '';
-    arene.querySelectorAll('.degats').forEach((u) => u.remove());
-    this.calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.montrerVie();
+    this.arene.preparer(this.combat);
     this.preparerDuel();
   }
 
@@ -235,45 +230,6 @@ export class LecteurMorceau {
       : `<p class="prochain">👻 Le fantôme de ${esc(nom)} garde l’avantage : ${score} contre ${this.combat.score}.</p>`;
   }
 
-  /** Combat doux : la vie du monstre. Combat féroce : la ligne part du centre et penche vers celui qui perd. */
-  montrerVie() {
-    const { vie = 1, equilibre = 0, feroce = false } = this.combat ?? {};
-    const barre = this.$('.vie i');
-    if (!feroce) {
-      Object.assign(barre.style, { left: '', width: `${vie * 100}%` });
-      this.$('.vie').setAttribute('aria-label', `Vie du monstre : ${Math.round(vie * 100)} %`);
-      return;
-    }
-    Object.assign(barre.style, { left: `${50 + Math.min(0, equilibre) * 50}%`, width: `${Math.abs(equilibre) * 50}%` });
-    barre.classList.toggle('recule', equilibre < 0);
-    this.$('.vie').setAttribute('aria-label', equilibre < 0 ? `Le monstre a l’avantage : ${Math.round(-equilibre * 100)} %` : `Tu as l’avantage : ${Math.round(equilibre * 100)} %`);
-  }
-
-  /** Relance une petite animation de l'arène : touche, special, esquive ou riposte. */
-  animer(geste, mot = '') {
-    const arene = this.$('.arene');
-    arene.classList.remove('touche', 'special', 'esquive', 'riposte', 'rate');
-    void arene.offsetWidth;
-    arene.classList.add(geste);
-    const serie = this.combat.serie >= 3 ? ` ×${this.combat.serie}` : '';
-    this.$('.mot').textContent = mot ? `${mot}${serie}` : '';
-    this.$('.mot').dataset.genre = geste;
-  }
-
-  /** Fait monter un chiffre de dégâts au-dessus du monstre, ou du héros quand le monstre riposte. */
-  degats(nombre, cible, fort = false) {
-    if (this.calme) return;
-    const arene = this.$('.arene');
-    const u = document.createElement('u');
-    u.className = `degats ${cible} ${fort ? 'fort' : ''}`;
-    u.textContent = `-${nombre}`;
-    // Les chiffres ne tombent pas tous au même endroit.
-    u.style.marginInline = `${Math.round(Math.random() * 36 - 18)}px`;
-    u.addEventListener('animationend', () => u.remove());
-    arene.append(u);
-    while (arene.querySelectorAll('.degats').length > 8) arene.querySelector('.degats').remove();
-  }
-
   /** Combat féroce : la durée compte aussi. La touche se relève, on juge la tenue de la note. */
   lacher(midi) {
     const tenue = this.tenues?.get(midi);
@@ -281,10 +237,10 @@ export class LecteurMorceau {
     this.tenues.delete(midi);
     if (!this.combat?.feroce || this.fini || !this.moteur.enCours) return;
     const { mot, degats } = this.combat.relache(performance.now() - tenue.debut, tenue.dureeMs, tenue.parfaite, tenue.note);
-    this.animer(mot === 'critique' ? 'special' : degats ? 'touche' : 'rate', MOTS[mot]);
+    this.arene.animer(mot === 'critique' ? 'special' : degats ? 'touche' : 'rate', MOTS[mot]);
     if (mot === 'critique') this.eclater(midi, MOTS.critique); else this.suiteCritiques = 0;
-    if (degats) this.degats(degats, 'monstre', mot === 'critique');
-    this.montrerVie();
+    if (degats) this.arene.degats(degats, 'monstre', mot === 'critique');
+    this.arene.montrerVie();
   }
 
   /** Ce que le moteur vient de juger : bonne note, fausse note ou note manquée. */
@@ -294,19 +250,19 @@ export class LecteurMorceau {
     if (e.type === 'jouee') {
       const dureeMs = this.moteur.enMs(e.note.duree);
       const { mot, special, degats, tenir } = this.combat.coup(e.ecartMs, dureeMs, e.note);
-      this.animer(special || mot === 'critique' ? 'special' : 'touche', !feroce ? '' : special ? 'Coup spécial !' : MOTS[mot]);
-      this.degats(degats, 'monstre', special || mot === 'critique');
+      this.arene.animer(special || mot === 'critique' ? 'special' : 'touche', !feroce ? '' : special ? 'Coup spécial !' : MOTS[mot]);
+      this.arene.degats(degats, 'monstre', special || mot === 'critique');
       if (special || mot === 'critique') this.eclater(e.note.midi, special ? 'COUP SPÉCIAL !' : MOTS.critique);
       else { this.scene.reagir('touche', performance.now()); if (!tenir) this.suiteCritiques = 0; }
       if (tenir) this.tenues.set(e.note.midi, { debut: performance.now(), dureeMs, parfaite: mot === 'parfait', note: e.note });
     } else {
       const recus = this.combat.erreur();
-      this.animer(feroce ? 'riposte' : 'esquive', !feroce ? '' : e.type === 'manquee' ? 'Manqué' : 'Fausse note');
+      this.arene.animer(feroce ? 'riposte' : 'esquive', !feroce ? '' : e.type === 'manquee' ? 'Manqué' : 'Fausse note');
       this.suiteCritiques = 0;
       if (feroce) this.scene.reagir('riposte', performance.now());
-      if (recus) this.degats(recus, 'heros');
+      if (recus) this.arene.degats(recus, 'heros');
     }
-    this.montrerVie();
+    this.arene.montrerVie();
     // On quitte la boucle du moteur avant d'arrêter la musique.
     if (this.combat.perdu) queueMicrotask(() => this.perdre());
   }
@@ -319,10 +275,7 @@ export class LecteurMorceau {
     this.moteur.pause();
     this.piano.toutCouper();
     this.son.toutCouper();
-    this.$('.arene').classList.add('defaite');
-    this.$('.mot').textContent = '';
-    const { dessin, nom } = this.aventure.monstre;
-    this.montrerVoile(`<div class="resultat"><p class="butin">${esc(dessin)} ${esc(nom)} a gagné cette fois…</p>
+    this.montrerVoile(`<div class="resultat">${this.arene.perdre()}
       <button class="ligne" data-a="ralentir"><b>🐢</b> Plus lentement</button>
       <button class="ligne" data-a="doux"><b>🛡️</b> Combat doux : la musique t’attend</button>
       <div class="rang"><button class="gros" data-a="reprendre" aria-label="Recommencer le combat">${ICONES.reprendre}<small>${touchDo}</small></button></div></div>`);
@@ -332,20 +285,8 @@ export class LecteurMorceau {
   /** Fin du morceau : le monstre tombe et laisse son or, ou se sauve s'il n'y a aucune étoile. */
   finirCombat(bilan) {
     if (!this.combat) return '';
-    const arene = this.$('.arene');
-    arene.classList.remove('touche', 'special', 'esquive', 'riposte');
-    this.$('.mot').textContent = '';
-    if (!bilan.etoiles) { arene.classList.add('fuite'); this.scene.reagir('fuite', performance.now()); return '<p class="butin">Le monstre s’est sauvé…</p>'; }
-    this.scene.reagir('vaincu', performance.now());
-    this.combat.achever();
-    this.montrerVie();
-    arene.classList.add('vaincu');
-    const { or, monte } = this.aventure.gagner(bilan.etoiles, this.combat.feroce, this.traceDuCombat());
-    const { suivant } = this.aventure;
-    const duel = this.finirDuel();
-    return `<p class="butin">${esc(this.aventure.monstre.dessin)} battu !${or ? ` <b>💰 +${or}</b>` : ''}${this.combat.meilleure >= 8 ? ` <span>Série de ${this.combat.meilleure}</span>` : ''}</p>
-      ${monte ? `<p class="promotion">${esc(monte.dessin)} Te voilà ${esc(monte.nom)} !</p>` : ''}
-      ${duel}${suivant ? `<p class="prochain">Prochain monstre : ${esc(suivant.dessin)} ${esc(suivant.nom)}</p>` : ''}`;
+    this.scene.reagir(bilan.etoiles ? 'vaincu' : 'fuite', performance.now());
+    return this.arene.finir(bilan.etoiles, { trace: bilan.etoiles ? this.traceDuCombat() : null, duel: () => this.finirDuel() });
   }
 
   montrerDepart() {

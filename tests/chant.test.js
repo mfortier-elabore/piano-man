@@ -4,7 +4,7 @@ import { CHANSONS, chansonMaison, melodieChantable, transposer } from '../src/ch
 import { composerLecon } from '../src/lecon-maison.js';
 import { couperParoles, lireParoles } from '../src/paroles.js';
 import { allonger, changerSilence, couperEnDeux, effacer, mettreEnRythme, notesDeVoix, placerOctave, rendreFacile } from '../src/transcrire.js';
-import { bilan, doublees, ecarter, pointer } from '../src/chant.js';
+import { bilan, combatChante, doublees, ecarter, jugerNote, pointer } from '../src/chant.js';
 import { DUREE, accompagnement, melodie } from '../chant/phrase.js';
 import { ecart, entendue, estimer, expliquer, mesurerRetard, noter, noterLibre } from '../src/voix.js';
 
@@ -336,4 +336,29 @@ test('silence : ajouté avant une note, la suite se décale ; enlevé sans jamai
   assert.deepEqual(debuts(changerSilence(air, 0, 1)), [1, 2, 3], 'au début aussi');
   assert.deepEqual(debuts(changerSilence(air, 2, -1)), [0, 1, 2]);
   assert.deepEqual(debuts(air), [0, 1, 2]);
+});
+
+test('combat chanté : bien chanter gagne, chanter faux perd, une voix absente n’est jamais une faute', () => {
+  const air = [60, 62, 64, 65, 67, 65, 64, 62, 60, 64, 67, 60].map((midi, i) => ({ midi, debut: i * 600, duree: 600 }));
+  const verdicts = (chante) => {
+    const t = trames(chanter(chante.map((n) => ({ ...n, debut: n.debut + 150, duree: 540 })), 7800));
+    return air.map((_, i) => jugerNote(t, air, i, undefined, { retard: 150, seuil: -60 }));
+  };
+  const jouer = (liste, options) => {
+    const c = combatChante(air.length, options);
+    for (const v of liste) { if (v === 'faux') c.erreur(); else if (v) c.coup(v === 'critique' ? 0 : 100); }
+    return c;
+  };
+  const feroce = { petit: false, ecouteurs: true };
+  const bien = verdicts(air);
+  assert.ok(bien.every((v) => v === 'critique'), bien.join());
+  assert.ok(jouer(bien, feroce).equilibre > 0.8);
+  const faux = verdicts(air.map((n, i) => ({ ...n, midi: n.midi + (i % 2 ? 3 : -4) })));
+  assert.ok(faux.filter((v) => v === 'faux').length >= 10, faux.join());
+  assert.equal(jouer(faux, feroce).perdu, true);
+  assert.equal(jouer(faux, { petit: true, ecouteurs: true }).perdu, false, 'un petit ne perd pas');
+  assert.equal(jouer(faux, { petit: false, ecouteurs: false }).perdu, false, 'sans écouteurs, on ne perd pas');
+  const muet = verdicts([]);
+  assert.ok(muet.every((v) => v === null), muet.join());
+  assert.equal(jouer(muet, feroce).equilibre, 0);
 });

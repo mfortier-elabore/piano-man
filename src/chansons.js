@@ -122,7 +122,7 @@ const PAROLES = {
 };
 
 const melodieDe = (notes) => (notes.some((n) => n.main === 'D') ? 'D' : 'G');
-const base = (m) => ({ id: m.id, titre: m.titre, histoire: m.histoire, icone: iconeMorceau(m), bpm: m.tempos[0].bpm, longueur: m.longueur, mesures: m.mesures });
+const base = (m) => ({ id: m.id, titre: m.titre, histoire: m.histoire, icone: iconeMorceau(m), niveau: m.niveau, bpm: m.tempos[0].bpm, longueur: m.longueur, mesures: m.mesures });
 const poser = (s, { midi, debut, duree }) => ({ ...s, midi, debut, duree });
 
 function chanson(id, groupe, langue) {
