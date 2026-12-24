@@ -4,13 +4,16 @@ import { Seance } from './seance.js';
 import { BOSS, CombatImpro, TEMPO_MAX } from './boss-impro.js';
 import { ecrireSymbole } from './grilles.js';
 import { Arene } from './arene.js';
-import { imageDe } from './aventure.js';
+import { attirail, heros, imageDe, imageObjet, objet } from './aventure.js';
 import { VOIES } from './midi.js';
-import { nomNote } from './musique.js';
 import { ICONES, cable } from './dessins.js';
-import { dessinTouches, jouerAuDoigt } from './touches.js';
+import { Scene } from './scene.js';
+import { jouerAuDoigt } from './touches.js';
 
-const [BAS, HAUT] = [48, 84];
+const ETENDUE = { bas: 48, haut: 84 }; // touches montrées avec un grand clavier
+const VISE = [60, 77]; // où tombent les motifs du boss, pour placer un petit clavier
+const RETARD_MS = 210; // une note reste sur la ligne tant qu'elle peut encore compter
+const CORAIL = '#ff9b7a'; // les notes du boss
 const VOIX_BOSS = 0; // la piste de Seance où le boss joue
 const CLAVECIN = 5; // rang dans INSTRUMENTS : on distingue le boss des cordes et du piano
 const JUGEMENTS = { fort: ['special', 'Coup fort !'], accord: ['touche', 'Touché !'], sure: ['touche', 'Bien'], faux: ['rate', 'Ça glisse…'], vite: ['rate', 'Trop vite : esquivé !'], varie: ['rate', 'Déjà vu : esquivé !'] };
@@ -23,7 +26,11 @@ export class EcranBoss {
     this.racine = racine;
     this.ecouteurs = new AbortController();
     this.oreille = !!this.reglages.combatOreille;
-    this.combat = new CombatImpro(this.grille, { signaler: (e) => this.reagir(e) });
+    // L'attirail de l'aventure suit le héros ici aussi ; son compagnon le défend contre le boss.
+    const porte = heros(this.profil).actif ? heros(this.profil).porte : {};
+    this.attirail = heros(this.profil).actif ? attirail(this.profil) : { dessins: [], teintes: null };
+    this.compagnon = objet(porte.compagnon);
+    this.combat = new CombatImpro(this.grille, { signaler: (e) => this.reagir(e), pouvoirs: this.compagnon?.pouvoir });
     this.seance = new Seance({
       grille: this.combat.grille, tempo: Math.min(TEMPO_MAX, this.grille.tempo), pistes: [{ notes: this.combat.partition, muette: false }],
       envoyer: (...a) => this.envoyer(...a), signaler: (e) => this.evenement(e),
@@ -31,7 +38,6 @@ export class EcranBoss {
     this.piano.choisirInstrument(VOIES.accompagnement, this.grille.instrument ?? this.reglages.instrument);
     this.piano.choisirInstrument(VOIES.piste(VOIX_BOSS), CLAVECIN);
     this.monter();
-    this.piano.viser([BAS, HAUT - 12]);
     this.surveillerPiano();
     this.image = requestAnimationFrame(() => this.trame());
   }
@@ -39,7 +45,8 @@ export class EcranBoss {
   /* ---------- Écran ---------- */
 
   monter() {
-    const aventure = { monstre: BOSS };
+    const aventure = { monstre: BOSS, attirail: this.attirail.dessins };
+    const { compagnon } = this;
     const image = imageDe(BOSS.dessin);
     this.racine.innerHTML = `<main class="jeu studio combat-impro">
       <header class="barre">
@@ -50,38 +57,92 @@ export class EcranBoss {
       </header>
       ${Arene.html(aventure, this.profil)}
       <section class="duel-impro">
-        <div class="boss" aria-hidden="true">${image ? `<img src="${image}" alt="">` : BOSS.dessin}</div>
+        <div class="camp" aria-hidden="true"><div class="boss">${image ? `<img src="${image}" alt="">` : BOSS.dessin}</div>
+          ${compagnon ? `<div class="compagnon">${imageObjet(compagnon) ? `<img src="${imageObjet(compagnon)}" alt="">` : compagnon.dessin}</div>` : ''}</div>
         <div class="tour-impro">
           <p class="annonce" role="status"></p>
-          <div class="cases"></div>
-          <div class="motif"><i class="curseur"></i></div>
           <p class="ensuite"></p>
           <div class="puissance" role="img" aria-label="Puissance de ton attaque"><i></i></div>
+          <div class="piste-impro"><canvas></canvas></div>
         </div>
         <div class="decompte" hidden></div><div class="voile" hidden></div>
       </section>
-      <div class="touches"></div>
     </main>`;
+    this.$el = this.racine.querySelector('.combat-impro');
+    this.$el.ecran = this; // pour les essais
     this.$ = (s) => this.racine.querySelector(s);
     this.arene = new Arene(this.racine, aventure);
     this.arene.preparer(this.combat);
-    this.observateur = new ResizeObserver(() => {
-      const { width, height } = this.$('.touches').getBoundingClientRect();
-      this.$('.touches').innerHTML = dessinTouches({ bas: BAS, haut: HAUT, forme: height / Math.max(1, width), noms: this.profil.notes, sures: this.grille.sures });
-      this.touches = new Map([...this.racine.querySelectorAll('[data-m]')].map((e) => [Number(e.dataset.m), e]));
-      this.eclairage = null;
-    });
-    this.touches = new Map();
-    this.observateur.observe(this.$('.touches'));
+    this.poserScene();
+    this.observateur = new ResizeObserver(() => this.scene.taille());
+    this.observateur.observe(this.$('canvas'));
     const { signal } = this.ecouteurs;
-    this.$('.combat-impro').addEventListener('click', (e) => this.clic(e.target.closest('button')), { signal });
+    this.$el.addEventListener('click', (e) => this.clic(e.target.closest('button')), { signal });
     this.piano.addEventListener('note', (e) => this.note(e.detail), { signal });
     this.piano.addEventListener('etat', () => this.surveillerPiano(), { signal });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.suspendre(); else this.garderAllume(); }, { signal });
     window.addEventListener('pagehide', () => this.suspendre(), { signal });
-    if (this.essai) jouerAuDoigt(this.$('.touches'), { son: this.son, note: (n) => this.note(n), signal });
+    if (this.essai) {
+      const trouver = (e) => { const r = this.$('canvas').getBoundingClientRect(); return this.scene.toucheA(e.clientX - r.left, e.clientY - r.top); };
+      jouerAuDoigt(this.$('canvas'), { son: this.son, note: (n) => this.note(n), signal, trouver });
+    }
     this.garderAllume();
     this.inviter();
+  }
+
+  /** Les notes tombent comme dans un morceau : la scène lit la grille du combat et ce que moteur() lui donne. */
+  poserScene() {
+    const { combat } = this;
+    const { grille } = combat;
+    const mesures = grille.cases.map((_, i) => ({ debut: i * grille.temps, duree: grille.temps, num: grille.temps, den: 4, numero: i + 1 }));
+    const symboles = combat.segments.map((s) => ({ temps: s.debut, symbole: ecrireSymbole(s.accord.symbole) }));
+    const morceau = { notes: [], mesures, symboles, quintes: grille.quintes, longueur: grille.longueur, tempos: [{ temps: 0, bpm: this.seance.bpm }] };
+    this.scene = new Scene(this.$('canvas'), morceau, {
+      noms: this.profil.notes, zone: this.piano.viser(VISE) ?? ETENDUE, teintes: { ...this.attirail.teintes, G: CORAIL }, temps: 5, mini: false,
+    });
+  }
+
+  /** Ce que la scène dessine : les notes à venir et celles que le combat a jugées. D : le héros, G : le boss. */
+  moteur(pos) {
+    const { combat, oreille } = this;
+    const { boss, parade, impro, essai } = combat.echange;
+    const { phase } = combat;
+    const fini = combat.gagne !== null;
+    const notes = [];
+    const poser = (place, main, l, etat) => l.forEach((n, i) => notes.push({ midi: n.midi, debut: place.debut + n.t, duree: n.duree ?? 0.5, main, etat: etat(n, i) }));
+    if (!fini) {
+      if (!oreille) poser(boss, 'G', combat.motif, () => 'attente');
+      // À l'oreille, seule la première note est montrée ; les autres apparaissent une fois trouvées.
+      poser(parade, 'D', combat.attendues.filter((n, i) => !oreille || !i || n.faite), (n) => (n.faite ? 'jouee' : pos > parade.debut + n.t + 0.35 ? 'manquee' : 'attente'));
+      // Les notes de l'impro partent vers le boss : on les voit revenir pour son essai.
+      const defi = phase === 'essai' ? combat.defi : combat.apercuDefi();
+      poser(essai, 'G', defi, (n) => (!n.faite ? 'attente' : n.reussie ? 'jouee' : 'ratee'));
+    }
+    const actives = new Map();
+    const sonne = (place, l) => l.forEach((n) => { if (pos >= place.debut + n.t && pos < place.debut + n.t + n.duree) actives.set(n.midi, { midi: n.midi, main: 'G' }); });
+    if (!fini && phase === 'boss' && !oreille) sonne(boss, combat.motif);
+    if (!fini && phase === 'essai') sonne(essai, combat.defi.filter((n) => n.reussie));
+    return {
+      pos, notes, actives, mode: 'tempo', apresMs: RETARD_MS, vitesse: 1, enAttente: false,
+      deLEtudiant: () => true, attendues: () => (fini ? [] : this.aJouer(pos)),
+    };
+  }
+
+  /** Touches éclairées : la prochaine note du motif à parer, ou les notes de l'accord pendant l'impro. */
+  aJouer(pos) {
+    const { combat } = this;
+    const { phase } = combat;
+    if (phase === 'souffle') return [{ midi: combat.motif[0].midi, main: 'D' }];
+    if (phase === 'parade') {
+      const k = combat.attendues.findIndex((n) => !n.faite && pos < combat.echange.parade.debut + n.t + 0.35);
+      return k < 0 || (this.oreille && k > 0) ? [] : [{ midi: combat.attendues[k].midi, main: 'D' }];
+    }
+    if (phase !== 'impro') return [];
+    const { debut, fin } = combat.echange.impro;
+    const t = Math.max(debut, Math.min(pos, fin - 1e-3));
+    const { accord } = combat.segments.find((s) => t < s.fin);
+    const classes = accord.intervalles.map((i) => (accord.racine + i) % 12);
+    return [...this.scene.touches.keys()].filter((m) => classes.includes(m % 12)).map((midi) => ({ midi, main: 'D' }));
   }
 
   /** Avant de partir, ou en pause : comment on joue, et le choix de parer à l'oreille. */
@@ -90,7 +151,7 @@ export class EcranBoss {
     const reprise = this.combat.index > 0;
     this.montrerVoile(`<div class="depart">
       <p>${reprise ? 'Joue une note pour reprendre.' : 'Joue une note pour commencer.'}</p>
-      <ol><li><b>Écoute</b> le motif du boss.</li><li><b>Pare</b> : après « 3, 2, 1 », rejoue-le sur les mêmes accords.</li><li><b>Attaque</b> : improvise ! Les notes de l’accord <i class="accord"></i> frappent fort, les <i class="sure"></i> sonnent toujours bien, et reprendre un motif donne un combo. Trop vite ou toujours pareil, le boss esquive !</li></ol>
+      <ol><li><b>Écoute</b> le motif du boss.</li><li><b>Pare</b> : après « 3, 2, 1 », rejoue-le sur les mêmes accords.</li><li><b>Attaque</b> : improvise ! Les notes de l’accord <i class="accord"></i> frappent fort, les <i class="sure"></i> sonnent toujours bien.</li><li>Le boss <b>essaie</b> de rejouer ton impro : chaque note ratée lui fait mal${this.compagnon ? `, et ${this.compagnon.dessin} l’embête` : ''}.</li></ol>
       <div class="choix" role="group" aria-label="Comment parer">
         <button data-a="allumees" aria-pressed="${!oreille}">💡<span>Touches allumées</span></button><button data-a="oreille" aria-pressed="${oreille}">👂<span>À l’oreille</span></button></div>
       <small>${oreille ? 'Seule la première note du motif est montrée.' : 'Les touches du motif s’allument.'}</small></div>`);
@@ -110,88 +171,43 @@ export class EcranBoss {
     this.$('.mode-oreille').hidden = !this.oreille;
   }
 
-  nom(midi) { return this.profil.notes === 'aucun' ? '♪' : nomNote(midi, this.grille.quintes, this.profil.notes === 'lettres' ? 'lettres' : 'solfege'); }
-
-  /** Une partie de l'échange commence : son titre, ses accords et sa ligne de temps. */
+  /** Une partie de l'échange commence : son titre, et ce qui vient après. */
   montrerPhase({ phase, echange }) {
-    const place = echange[phase];
-    this.phase = phase;
-    this.$('.combat-impro').dataset.phase = phase;
+    this.$el.dataset.phase = phase;
+    this.annoncer({
+      boss: 'Le boss attaque : écoute !', souffle: 'Prépare-toi…', parade: this.oreille ? 'Pare à l’oreille !' : 'Pare ! Rejoue son motif',
+      impro: `Impro : ${mesures(echange.impro.mesures)} !`, essai: this.combat.riposte ? 'Trop facile pour lui…' : this.combat.defi.length ? 'Le boss essaie ton impro…' : 'Rien à rejouer…',
+    }[phase]);
+    this.$('.ensuite').textContent = { parade: `Ensuite, impro : ${mesures(echange.impro.mesures)}`, souffle: 'Place tes doigts' }[phase] ?? '';
+    this.scene.points = phase === 'impro' ? this.grille.sures : [];
+    this.montrerPuissance();
+  }
+
+  annoncer(texte) {
     const annonce = this.$('.annonce');
-    annonce.textContent = phase === 'boss' ? (this.combat.vole ? 'Il te vole ton motif !' : 'Le boss attaque : écoute !')
-      : phase === 'souffle' ? 'Prépare-toi…' : phase === 'parade' ? (this.oreille ? 'Pare à l’oreille !' : 'Pare ! Rejoue son motif') : `Impro : ${mesures(place.mesures)} !`;
+    annonce.textContent = texte;
     annonce.classList.remove('pop');
     void annonce.offsetWidth;
     annonce.classList.add('pop');
-    this.$('.ensuite').textContent = phase === 'parade' ? `Ensuite, impro : ${mesures(echange.impro.mesures)}` : phase === 'souffle' ? 'Place tes doigts' : '';
-    const debut = place.debut / this.combat.temps;
-    const cases = this.$('.cases');
-    cases.style.gridTemplateColumns = `repeat(${place.mesures}, 1fr)`;
-    cases.innerHTML = this.combat.grille.cases.slice(debut, debut + place.mesures)
-      .map((accords) => `<div class="case">${accords.map((x) => `<span><b>${ecrireSymbole(x.symbole)}</b></span>`).join('')}</div>`).join('');
-    // Pendant le souffle, le motif reste écrit tel qu'il sera à rejouer.
-    this.duree = phase === 'souffle' ? echange.parade.fin - echange.parade.debut : place.fin - place.debut;
-    this.$('.motif').querySelectorAll('b').forEach((b) => b.remove());
-    if (phase !== 'impro') this.combat.motif.forEach((n, i) => this.poserNote(n.t, this.oreille && i ? '?' : this.nom(n.midi)));
-    this.montrerPuissance();
-    this.eclairage = null;
-  }
-
-  poserNote(t, nom, genre = '') {
-    const b = document.createElement('b');
-    b.textContent = nom;
-    b.className = genre;
-    b.style.left = `${(t / this.duree) * 100}%`;
-    this.$('.motif').append(b);
-    return b;
   }
 
   montrerPuissance() { this.$('.puissance i').style.width = `${Math.min(1, this.combat.puissance / 1.5) * 100}%`; }
 
-  /** Curseur, accord en cours et touches éclairées. */
-  placer(t) {
-    const { combat, phase } = this;
-    if (!phase || combat.gagne !== null) return;
-    const place = combat.echange[phase];
-    if (phase === 'souffle') {
-      const texte = `Prépare-toi… ${Math.max(1, Math.ceil(place.fin - t - 1e-6))}`;
-      if (this.$('.annonce').textContent !== texte) { this.$('.annonce').textContent = texte; this.son.tic(false); }
-    }
-    this.$('.curseur').style.left = phase === 'souffle' ? '0%' : `${Math.max(0, Math.min(1, (t - place.debut) / this.duree)) * 100}%`;
-    const dedans = Math.max(place.debut, Math.min(t, place.fin - 1e-3));
-    const k = combat.segments.findIndex((s) => dedans < s.fin);
-    const premier = combat.segments.findIndex((s) => s.fin > place.debut + 1e-6);
-    let but = null;
-    let rang = -1;
-    if (phase === 'boss') {
-      rang = combat.motif.findIndex((n) => t >= place.debut + n.t && t < place.debut + n.t + n.duree);
-      if (rang >= 0) but = combat.motif[rang].midi;
-    } else if (phase === 'souffle') {
-      rang = 0;
-      but = combat.motif[0].midi;
-    } else if (phase === 'parade') {
-      rang = combat.attendues.findIndex((n) => !n.faite && t < place.debut + n.t + 0.35);
-      if (rang >= 0) but = combat.attendues[rang].midi;
-    }
-    const cle = `${phase} ${k} ${rang}`;
-    if (cle === this.eclairage) return;
-    this.eclairage = cle;
-    if (this.oreille && rang > 0) but = null;
-    this.racine.querySelectorAll('.cases span').forEach((e, i) => e.classList.toggle('ici', i + premier === k));
-    if (phase !== 'impro') this.racine.querySelectorAll('.motif b').forEach((b, i) => b.classList.toggle('ici', i === rang));
-    const { accord } = combat.segments[k];
-    const cibles = phase === 'impro' ? accord.intervalles.map((i) => (accord.racine + i) % 12) : [];
-    for (const [m, e] of this.touches) {
-      e.classList.toggle('cible', cibles.includes(m % 12));
-      e.classList.toggle('but', m === but);
-    }
+  /** Le décompte du souffle, un battement à la fois. */
+  compter(t) {
+    const { combat } = this;
+    if (combat.phase !== 'souffle' || combat.gagne !== null) return;
+    const texte = `Prépare-toi… ${Math.max(1, Math.ceil(combat.place.fin - t - 1e-6))}`;
+    if (this.$('.annonce').textContent !== texte) { this.$('.annonce').textContent = texte; this.son.tic(false); }
   }
 
   /* ---------- Combat ---------- */
 
-  secouer(classe) {
-    const b = this.$('.boss');
-    b.classList.remove('frappe', 'encaisse');
+  /** Relance une animation sur le boss ou le compagnon. */
+  secouer(classe, qui = '.boss') {
+    const b = this.$(qui);
+    if (!b) return;
+    b.classList.remove('frappe', 'encaisse', 'joue', 'bondit');
     void b.offsetWidth;
     b.classList.add(classe);
   }
@@ -200,36 +216,28 @@ export class EcranBoss {
     const { arene } = this;
     switch (e.type) {
       case 'phase': this.montrerPhase(e); break;
-      case 'juste': {
-        const b = this.racine.querySelectorAll('.motif b')[e.rang];
-        b.classList.add('juste');
-        b.textContent = this.nom(this.combat.motif[e.rang].midi);
-        arene.animer('esquive', 'Oui !');
-        break;
-      }
+      case 'juste': arene.animer('esquive', 'Oui !'); break;
       case 'faux': arene.animer('rate', 'Raté…'); break;
-      case 'note': {
-        const n = this.combat.jouees.at(-1);
-        this.poserNote(n.t, this.nom(n.midi), e.esquive ? 'esquivee' : n.genre ?? 'fausse');
-        arene.animer(...JUGEMENTS[e.esquive ?? n.genre ?? 'faux']);
+      case 'note':
+        arene.animer(...JUGEMENTS[e.esquive ?? e.genre ?? 'faux']);
         this.montrerPuissance();
         break;
-      }
-      case 'combo': arene.animer('special', `Combo ! Motif repris`); break;
-      case 'parade': {
-        const recus = Math.round((1 - e.part) * 30);
+      case 'combo': arene.animer('special', 'Combo ! Motif repris'); break;
+      case 'parade':
         if (e.parfaite) arene.animer('garde', 'Parade parfaite !');
-        else { arene.animer('riposte', e.part > 0 ? 'Coup en partie paré' : 'Aïe !'); arene.degats(recus, 'heros', e.part < 0.5); this.secouer('frappe'); }
+        else { arene.animer('riposte', e.part > 0 ? 'Coup en partie paré' : 'Aïe !'); arene.degats(Math.round((1 - e.part) * 30), 'heros', e.part < 0.5); this.secouer('frappe'); }
         arene.montrerVie();
         break;
-      }
-      case 'coup': {
-        const force = Math.round(e.valeur * 100);
-        if (e.riposte) { arene.animer('riposte', 'Il esquive et riposte !'); arene.degats(12, 'heros'); this.secouer('frappe'); }
-        else if (force) { arene.animer('special', force >= 100 ? 'Attaque géante !' : 'Attaque !'); arene.degats(force, '', force >= 60); this.secouer('encaisse'); } else arene.animer('rate', 'Dans le vide…');
+      case 'defi': if (e.valeur >= 1) arene.animer('special', 'Défi géant !'); else if (e.notes) arene.animer('touche', 'Défi lancé !'); break;
+      case 'essai':
+        if (e.reussie) { arene.animer('esquive', 'Il l’a eue…'); this.secouer('joue'); break; }
+        arene.animer('special', e.bond ? `${this.compagnon?.dessin ?? ''} le fait rater !` : 'Il se trompe !');
+        arene.degats(Math.max(1, Math.round(this.combat.degats * 100)), '', e.bond);
+        this.secouer('encaisse');
+        if (e.bond) this.secouer('bondit', '.compagnon');
         arene.montrerVie();
         break;
-      }
+      case 'riposte': arene.animer('riposte', 'Il riposte !'); arene.degats(12, 'heros'); this.secouer('frappe'); arene.montrerVie(); break;
       case 'fin': this.conclure(e.gagne); break;
       default:
     }
@@ -239,10 +247,10 @@ export class EcranBoss {
   conclure(gagne) {
     this.$('.annonce').textContent = gagne ? 'Le boss tombe !' : 'Le boss garde l’avantage…';
     this.$('.ensuite').textContent = '';
-    this.$('.combat-impro').dataset.phase = 'fin';
+    this.$el.dataset.phase = 'fin';
+    this.scene.points = [];
     this.arene.el.classList.add(gagne ? 'vaincu' : 'defaite');
     this.$('.boss').classList.toggle('tombe', gagne);
-    for (const e of this.touches.values()) e.classList.remove('cible', 'but');
     this.seance.allerA(this.combat.finale, performance.now());
     this.seance.finir = 0;
     this.afficher();
@@ -297,10 +305,13 @@ export class EcranBoss {
   }
 
   note({ on, midi, quand }) {
-    this.touches.get(midi)?.classList.toggle('jouee', on);
-    if (!on) return;
+    if (!on) { this.scene.relacher(midi); return; }
     if (this.invite) { this.partir(); return; }
+    const avant = this.combat.attendues.filter((n) => n.faite).length + this.combat.jouees.filter((n) => n.genre).length;
     if (this.seance.enCours) this.combat.note(midi, this.seance.position(quand ?? performance.now()));
+    const juste = this.combat.attendues.filter((n) => n.faite).length + this.combat.jouees.filter((n) => n.genre).length > avant;
+    this.scene.enfoncer(midi, juste ? 'juste' : 'libre');
+    if (juste) this.scene.feter(midi, performance.now());
   }
 
   envoyer(on, midi, velocite, voie, ms) {
@@ -328,7 +339,7 @@ export class EcranBoss {
       this.afficher();
     } else if (this.debranche) {
       this.debranche = false;
-      this.piano.viser([BAS, HAUT - 12]);
+      this.poserScene();
       if (this.combat.gagne === null) this.inviter();
     }
   }
@@ -340,12 +351,15 @@ export class EcranBoss {
 
   trame() {
     this.image = requestAnimationFrame(() => this.trame());
-    if (!this.seance.enCours) return;
     const maintenant = performance.now();
-    // Le combat d'abord : le motif qu'il prépare part avec la musique.
-    this.combat.avancer(this.seance.position(maintenant));
-    this.seance.avancer(maintenant);
-    if (this.seance.enCours) this.placer(this.seance.position(maintenant));
+    if (this.seance.enCours) {
+      // Le combat d'abord : le motif qu'il prépare part avec la musique.
+      this.combat.avancer(this.seance.position(maintenant));
+      this.seance.avancer(maintenant);
+    }
+    const pos = this.seance.enCours ? this.seance.position(maintenant) : this.combat.debut - this.combat.temps;
+    if (this.seance.enCours) this.compter(pos);
+    this.scene.dessiner(this.moteur(pos), maintenant);
   }
 
   fermer() {
