@@ -1,0 +1,215 @@
+// L'arène du mode aventure, partagée par l'écran de jeu et l'écran de chant : le bandeau du héros et du monstre,
+// et le grand monstre pâle derrière les notes. Les règles du combat sont dans aventure.js.
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const ENCRE = '#15302c';
+const GESTES = ['touche', 'special', 'esquive', 'riposte', 'rate'];
+
+/** Bandeau : le héros, la ligne de vie et le monstre. aventure : voir LecteurMorceau. */
+export class Arene {
+  static html(aventure, profil) {
+    return aventure ? `<div class="arene" hidden><b class="heros">${esc(profil.avatar)}<small>${esc((aventure.attirail ?? []).join(''))}</small></b>
+        <em class="mot"></em><div class="vie" role="img"><i></i></div><span>${esc(aventure.monstre.nom)}</span><b class="monstre">${esc(aventure.monstre.dessin)}</b></div>` : '';
+  }
+
+  constructor(racine, aventure) {
+    this.el = racine.querySelector('.arene');
+    this.aventure = aventure;
+    this.combat = null;
+  }
+
+  $(s) { return this.el.querySelector(s); }
+
+  /** Remet le bandeau à neuf pour ce combat ; le cache si combat est null. */
+  preparer(combat) {
+    this.combat = combat;
+    this.el.hidden = !combat;
+    this.el.className = `arene ${combat?.feroce ? 'feroce' : ''}`;
+    this.$('.mot').textContent = '';
+    this.el.querySelectorAll('.degats').forEach((u) => u.remove());
+    this.calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.montrerVie();
+  }
+
+  /** Combat doux : la vie du monstre. Combat féroce : la ligne part du centre et penche vers celui qui perd. */
+  montrerVie() {
+    const { vie = 1, equilibre = 0, feroce = false } = this.combat ?? {};
+    const barre = this.$('.vie i');
+    if (!feroce) {
+      Object.assign(barre.style, { left: '', width: `${vie * 100}%` });
+      this.$('.vie').setAttribute('aria-label', `Vie du monstre : ${Math.round(vie * 100)} %`);
+      return;
+    }
+    Object.assign(barre.style, { left: `${50 + Math.min(0, equilibre) * 50}%`, width: `${Math.abs(equilibre) * 50}%` });
+    barre.classList.toggle('recule', equilibre < 0);
+    this.$('.vie').setAttribute('aria-label', equilibre < 0 ? `Le monstre a l’avantage : ${Math.round(-equilibre * 100)} %` : `Tu as l’avantage : ${Math.round(equilibre * 100)} %`);
+  }
+
+  /** Relance une petite animation : touche, special, esquive, riposte ou rate. */
+  animer(geste, mot = '') {
+    this.el.classList.remove(...GESTES);
+    void this.el.offsetWidth;
+    this.el.classList.add(geste);
+    const serie = this.combat.serie >= 3 ? ` ×${this.combat.serie}` : '';
+    this.$('.mot').textContent = mot ? `${mot}${serie}` : '';
+    this.$('.mot').dataset.genre = geste;
+  }
+
+  /** Fait monter un chiffre de dégâts au-dessus du monstre, ou du héros quand le monstre riposte. */
+  degats(nombre, cible, fort = false) {
+    if (this.calme) return;
+    const u = document.createElement('u');
+    u.className = `degats ${cible} ${fort ? 'fort' : ''}`;
+    u.textContent = `-${nombre}`;
+    // Les chiffres ne tombent pas tous au même endroit.
+    u.style.marginInline = `${Math.round(Math.random() * 36 - 18)}px`;
+    u.addEventListener('animationend', () => u.remove());
+    this.el.append(u);
+    while (this.el.querySelectorAll('.degats').length > 8) this.$('.degats').remove();
+  }
+
+  /** Le héros n'a plus de vie. Renvoie la phrase à montrer. */
+  perdre() {
+    this.el.classList.add('defaite');
+    this.$('.mot').textContent = '';
+    const { dessin, nom } = this.aventure.monstre;
+    return `<p class="butin">${esc(dessin)} ${esc(nom)} a gagné cette fois…</p>`;
+  }
+
+  /** Fin du morceau : le monstre tombe et laisse son or, ou se sauve s'il n'y a aucune étoile. Renvoie ce qu'il faut montrer. */
+  finir(etoiles) {
+    this.el.classList.remove(...GESTES);
+    this.$('.mot').textContent = '';
+    if (!etoiles) { this.el.classList.add('fuite'); return '<p class="butin">Le monstre s’est sauvé…</p>'; }
+    this.combat.achever();
+    this.montrerVie();
+    this.el.classList.add('vaincu');
+    const { monstre, suivant, gagner } = this.aventure;
+    const { or, monte } = gagner(etoiles, this.combat.feroce);
+    return `<p class="butin">${esc(monstre.dessin)} battu !${or ? ` <b>💰 +${or}</b>` : ''}${this.combat.meilleure >= 8 ? ` <span>Série de ${this.combat.meilleure}</span>` : ''}</p>
+      ${monte ? `<p class="promotion">${esc(monte.dessin)} Te voilà ${esc(monte.nom)} !</p>` : ''}
+      ${suivant ? `<p class="prochain">Prochain monstre : ${esc(suivant.dessin)} ${esc(suivant.nom)}</p>` : ''}`;
+  }
+}
+
+/** Le grand monstre pâle, dessiné sur la toile derrière les notes, et l'éclat des coups critiques. */
+export class Geant {
+  constructor(dessin, grand = false) {
+    Object.assign(this, { dessin, grand, geste: null, fin: null, critiques: [] });
+    this.calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  /** Le monstre encaisse ('touche', 'critique'), riposte ('riposte'), tombe ('vaincu') ou se sauve ('fuite'). */
+  reagir(geste, maintenant) {
+    if (geste === 'vaincu' || geste === 'fuite') { this.fin = { geste, debut: maintenant }; return; }
+    // Jamais plus de trois éclairs par seconde : un coup critique trop rapproché devient un coup ordinaire.
+    const eclair = geste === 'critique' && maintenant - (this.eclair ?? -1e9) >= 350;
+    if (eclair) this.eclair = maintenant;
+    this.geste = { geste: geste === 'critique' && !eclair ? 'touche' : geste, debut: maintenant };
+  }
+
+  /** place : { x, y, taille }, le centre et la taille. pale : de 0 à 1, pour laisser lire les notes par-dessus. */
+  dessiner(c, { x, y, taille }, maintenant, pale) {
+    let [dx, dy, echelle, alpha, tourne, lueur] = [0, 0, 1, pale, 0, 0];
+    const g = this.geste;
+    const duree = { touche: 200, critique: 420, riposte: 380 }[g?.geste];
+    if (g && maintenant - g.debut < duree && !this.calme) {
+      const p = (maintenant - g.debut) / duree;
+      const retour = 1 - p;
+      if (g.geste === 'touche') dx = Math.sin(p * Math.PI * 4) * 7 * retour;
+      else if (g.geste === 'critique') { dx = 34 * retour + Math.sin(p * Math.PI * 6) * 9 * retour; echelle = 1 - 0.1 * retour; alpha = pale + 0.3 * retour; lueur = retour; }
+      else { dx = -60 * Math.sin(p * Math.PI); dy = 26 * Math.sin(p * Math.PI); echelle = 1 + 0.22 * Math.sin(p * Math.PI); alpha = pale + 0.25 * Math.sin(p * Math.PI); }
+    }
+    if (this.fin) {
+      const p = Math.min(1, (maintenant - this.fin.debut) / 900);
+      if (p >= 1) return;
+      alpha *= 1 - p;
+      if (!this.calme && this.fin.geste === 'vaincu') { tourne = p * 1.6; echelle *= 1 - 0.5 * p; dy += p * 60; }
+      if (!this.calme && this.fin.geste === 'fuite') dx += p * taille * 0.9;
+    }
+    c.save();
+    c.translate(x + dx, y + dy);
+    if (lueur > 0) {
+      const halo = c.createRadialGradient(0, 0, taille * 0.1, 0, 0, taille * 0.75);
+      halo.addColorStop(0, `rgba(255,205,90,${0.42 * lueur})`);
+      halo.addColorStop(1, 'rgba(255,205,90,0)');
+      c.fillStyle = halo;
+      c.fillRect(-taille, -taille, taille * 2, taille * 2);
+    }
+    c.rotate(tourne);
+    c.scale(echelle, echelle);
+    c.globalAlpha = alpha;
+    c.font = `${taille}px sans-serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = '#000';
+    c.fillText(this.dessin, 0, 0);
+    c.restore();
+  }
+
+  /** Coup critique : éclats autour de la note, le mot juste au-dessus, puis un trait de lumière file vers le monstre. force : 1 à 5, quand les coups critiques se suivent. */
+  critique(x, y, maintenant, mot, force = 1) {
+    if (this.calme) { this.critiques.push({ x, y, debut: maintenant, mot, force: 1, fixe: true }); return; }
+    this.critiques.push({ x, y, debut: maintenant, mot, force: Math.min(5, Math.max(1, force)), arrive: false });
+    if (this.critiques.length > 6) this.critiques.shift();
+  }
+
+  /** À dessiner par-dessus les notes. m : place du monstre. L : largeur de l'écran. */
+  dessinerCoups(c, m, L, maintenant) {
+    const DUREE = 750;
+    const VOL = 240; // temps que met le trait de lumière à rejoindre le monstre
+    this.critiques = this.critiques.filter((k) => maintenant - k.debut < DUREE);
+    for (const k of this.critiques) {
+      const age = maintenant - k.debut;
+      const p = age / DUREE;
+      const { y } = k;
+      if (!k.fixe) {
+        // Éclats dorés autour de la note.
+        const rayons = 6 + k.force * 2;
+        const e = Math.min(1, age / 320);
+        c.strokeStyle = '#ffd05a';
+        c.lineCap = 'round';
+        c.lineWidth = 5 * (1 - e) + 1;
+        c.globalAlpha = 1 - e;
+        c.beginPath();
+        for (let i = 0; i < rayons; i++) {
+          const a = Math.PI + ((i + 0.5) / rayons) * Math.PI;
+          const [r1, r2] = [18 + e * 30, 34 + e * (60 + k.force * 14)];
+          c.moveTo(k.x + Math.cos(a) * r1, y + Math.sin(a) * r1);
+          c.lineTo(k.x + Math.cos(a) * r2, y + Math.sin(a) * r2);
+        }
+        c.stroke();
+        c.beginPath(); c.arc(k.x, y, 12 + e * (50 + k.force * 8), Math.PI, 0); c.stroke();
+        // Trait de lumière vers le monstre.
+        if (age < VOL) {
+          const v = age / VOL;
+          const [px, py] = [k.x + (m.x - k.x) * v, y + (m.y - y) * v - Math.sin(v * Math.PI) * 40];
+          const q = Math.max(0, v - 0.18);
+          const [qx, qy] = [k.x + (m.x - k.x) * q, y + (m.y - y) * q - Math.sin(q * Math.PI) * 40];
+          c.globalAlpha = 0.9;
+          c.lineWidth = 7;
+          c.beginPath(); c.moveTo(qx, qy); c.lineTo(px, py); c.stroke();
+          c.fillStyle = '#fff3c4';
+          c.beginPath(); c.arc(px, py, 7, 0, Math.PI * 2); c.fill();
+        } else if (!k.arrive) { k.arrive = true; this.reagir('critique', maintenant); }
+      }
+      // Le mot, juste au-dessus de la ligne de jeu : il grossit d'un coup, puis s'efface.
+      const pop = k.fixe ? 1 : age < 120 ? 0.6 + (age / 120) * 0.65 : 1.25 - Math.min(1, (age - 120) / 160) * 0.25;
+      const corps = (this.grand ? 30 : 26) + k.force * 2;
+      c.globalAlpha = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4;
+      c.font = `800 ${corps * pop}px 'Baloo 2', sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'alphabetic';
+      const demi = c.measureText(k.mot).width / 2;
+      const tx = Math.min(L - demi - 10, Math.max(demi + 10, k.x));
+      const ty = Math.max(corps + 6, y - 26) - (k.fixe ? 0 : p * 22);
+      c.lineJoin = 'round';
+      c.lineWidth = 5;
+      c.strokeStyle = ENCRE;
+      c.strokeText(k.mot, tx, ty);
+      c.fillStyle = '#ffd05a';
+      c.fillText(k.mot, tx, ty);
+      c.globalAlpha = 1;
+    }
+  }
+}
