@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GRILLES, segments } from '../src/grilles.js';
-import { CombatImpro, ECHANGES, GRILLES_COMBAT, derouler, inventerMotif, puissance, retenir } from '../src/boss-impro.js';
+import { CombatImpro, ECHANGES, GRILLES_COMBAT, derouler, esquives, inventerMotif, puissance, retenir } from '../src/boss-impro.js';
 import { Seance } from '../src/seance.js';
 
 const grille = (id) => GRILLES.find((g) => g.id === id);
@@ -25,7 +25,8 @@ test('combat d’impro : un motif rejoué l’est toujours sur les mêmes accord
     d.echanges.forEach((e, i) => {
       assert.deepEqual(symboles(d, e.parade), symboles(d, e.boss), `${id}, parade ${i}`);
       if (e.vol) assert.deepEqual(symboles(d, e.boss), symboles(d, d.echanges[i - 1].impro).slice(0, e.boss.mesures), `${id}, vol ${i}`);
-      assert.equal(e.parade.debut, e.boss.fin);
+      assert.equal(e.souffle.debut, e.boss.fin);
+      assert.equal(e.parade.debut, e.boss.fin + 4, 'une mesure pour se préparer');
       assert.equal(e.impro.debut, e.parade.fin);
       assert.equal(d.echanges[i + 1]?.boss.debut ?? d.finale, e.impro.fin);
     });
@@ -94,19 +95,19 @@ test('combat d’impro : la parade accepte une autre octave et un petit écart, 
 });
 
 test('combat d’impro : genre des notes selon l’accord en cours', () => {
-  const c = new CombatImpro(grille('conquete')); // premier accord : la mineur, puis encore lui, puis fa
+  const c = new CombatImpro(grille('conquete')); // la mineur pour le motif, le souffle et la parade, puis fa
   assert.equal(c.genre(69, 0), 'fort');
   assert.equal(c.genre(69, 1), 'accord');
   assert.equal(c.genre(62, 0), 'sure');
   assert.equal(c.genre(61, 0), null);
-  assert.equal(c.genre(65, 7), null, 'fa n’est pas dans la mineur');
-  assert.equal(c.genre(65, 7.8), 'accord', 'fa juste avant l’accord de fa');
+  assert.equal(c.genre(65, 11), null, 'fa n’est pas dans la mineur');
+  assert.equal(c.genre(65, 11.7), 'accord', 'fa juste avant l’accord de fa');
 });
 
 test('combat d’impro : plus de notes n’aide pas, un motif repris oui', () => {
   const n = (t, genre, midi = 60) => ({ t, genre, midi });
   const calme = [0, 1, 2].map((t) => n(t, 'accord'));
-  const pluie = Array.from({ length: 12 }, (_, i) => n(i / 4, 'accord'));
+  const pluie = [0, 0.5, 1, 1.5, 2, 2.5].map((t, i) => n(t, 'accord', [60, 64, 67, 64, 72, 67][i]));
   assert.equal(puissance(pluie, 1, 4).valeur, puissance(calme, 1, 4).valeur);
   assert.ok(puissance([...calme, n(1.2, null)], 1, 4).valeur < puissance(calme, 1, 4).valeur);
   assert.equal(puissance([], 2, 4).valeur, 0);
@@ -116,6 +117,32 @@ test('combat d’impro : plus de notes n’aide pas, un motif repris oui', () =>
   assert.equal(repris.combos, 1);
   assert.equal(autre.combos, 0);
   assert.ok(repris.valeur > autre.valeur);
+});
+
+test('combat d’impro : marteler do ré mi fait esquiver le boss, qui riposte', () => {
+  const marteler = (notes, pas) => (c, t) => {
+    parer(c, t);
+    if (c.phase === 'impro' && t % pas === 0) c.note(notes[((t / pas) % notes.length + notes.length) % notes.length], t);
+  };
+  for (const id of GRILLES_COMBAT) for (const [notes, pas] of [[[60, 62], 0.125], [[60, 62], 0.25], [[60, 62, 64], 0.25], [[60, 62], 0.5], [[60, 62, 64], 0.5]]) {
+    const coups = [];
+    const c = new CombatImpro(grille(id), { signaler: (e) => e.type === 'coup' && coups.push(e) });
+    jouer(c, marteler(notes, pas));
+    assert.equal(c.gagne, false, `${id} ${notes} ${pas} : ${c.equilibre}`);
+    assert.ok(coups.some((e) => e.riposte), `${id} ${notes} ${pas}`);
+  }
+});
+
+test('combat d’impro : un trait rapide, un accord et un motif joué deux fois ne sont pas esquivés', () => {
+  const liste = (...l) => l.map(([t, midi]) => ({ t, midi, genre: 'accord' }));
+  const aucun = (l) => assert.ok(esquives(l).every((e) => !e), esquives(l).join(' '));
+  aucun(liste([0, 60], [1, 62], [1.25, 64], [1.5, 65], [1.75, 67], [2, 69]));
+  aucun(liste([0, 60], [0.01, 64], [0.02, 67], [1, 60], [1.02, 64], [1.03, 67], [2, 62], [2.01, 65], [2.02, 69]));
+  aucun(liste([0, 60], [1, 64], [2, 62], [4, 60], [5, 64], [6, 62]));
+  aucun(liste([0, 67], [0.5, 67], [1, 67], [1.5, 67], [2, 64]));
+  const phrase = liste([0, 60], [1, 64], [2, 62], [3, 67], [4, 65], [5, 69]);
+  assert.equal(esquives(phrase, [',0,4,2,7,5,9,']).at(-1), 'varie', 'phrase d’une attaque passée');
+  assert.equal(esquives(liste(...Array.from({ length: 12 }, (_, i) => [i / 4, 60 + (i * 7) % 11]))).at(-1), 'vite');
 });
 
 test('combat d’impro : le boss vole le motif du héros et le rejoue', () => {

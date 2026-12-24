@@ -13,7 +13,7 @@ import { dessinTouches, jouerAuDoigt } from './touches.js';
 const [BAS, HAUT] = [48, 84];
 const VOIX_BOSS = 0; // la piste de Seance où le boss joue
 const CLAVECIN = 5; // rang dans INSTRUMENTS : on distingue le boss des cordes et du piano
-const JUGEMENTS = { fort: ['special', 'Coup fort !'], accord: ['touche', 'Touché !'], sure: ['touche', 'Bien'], faux: ['rate', 'Ça glisse…'] };
+const JUGEMENTS = { fort: ['special', 'Coup fort !'], accord: ['touche', 'Touché !'], sure: ['touche', 'Bien'], faux: ['rate', 'Ça glisse…'], vite: ['rate', 'Trop vite : esquivé !'], varie: ['rate', 'Déjà vu : esquivé !'] };
 const mesures = (n) => `${n} mesure${n > 1 ? 's' : ''}`;
 
 /** options : grille, profil, piano, son, reglages, essai, garderReglages(), surRetour(), surRejouer() */
@@ -90,7 +90,7 @@ export class EcranBoss {
     const reprise = this.combat.index > 0;
     this.montrerVoile(`<div class="depart">
       <p>${reprise ? 'Joue une note pour reprendre.' : 'Joue une note pour commencer.'}</p>
-      <ol><li><b>Écoute</b> le motif du boss.</li><li><b>Pare</b> : rejoue-le, sur les mêmes accords.</li><li><b>Attaque</b> : improvise ! Les notes de l’accord <i class="accord"></i> frappent fort, les <i class="sure"></i> sonnent toujours bien, et reprendre un motif donne un combo.</li></ol>
+      <ol><li><b>Écoute</b> le motif du boss.</li><li><b>Pare</b> : après « 3, 2, 1 », rejoue-le sur les mêmes accords.</li><li><b>Attaque</b> : improvise ! Les notes de l’accord <i class="accord"></i> frappent fort, les <i class="sure"></i> sonnent toujours bien, et reprendre un motif donne un combo. Trop vite ou toujours pareil, le boss esquive !</li></ol>
       <div class="choix" role="group" aria-label="Comment parer">
         <button data-a="allumees" aria-pressed="${!oreille}">💡<span>Touches allumées</span></button><button data-a="oreille" aria-pressed="${oreille}">👂<span>À l’oreille</span></button></div>
       <small>${oreille ? 'Seule la première note du motif est montrée.' : 'Les touches du motif s’allument.'}</small></div>`);
@@ -119,17 +119,18 @@ export class EcranBoss {
     this.$('.combat-impro').dataset.phase = phase;
     const annonce = this.$('.annonce');
     annonce.textContent = phase === 'boss' ? (this.combat.vole ? 'Il te vole ton motif !' : 'Le boss attaque : écoute !')
-      : phase === 'parade' ? (this.oreille ? 'Pare à l’oreille !' : 'Pare ! Rejoue son motif') : `Impro : ${mesures(place.mesures)} !`;
+      : phase === 'souffle' ? 'Prépare-toi…' : phase === 'parade' ? (this.oreille ? 'Pare à l’oreille !' : 'Pare ! Rejoue son motif') : `Impro : ${mesures(place.mesures)} !`;
     annonce.classList.remove('pop');
     void annonce.offsetWidth;
     annonce.classList.add('pop');
-    this.$('.ensuite').textContent = phase === 'parade' ? `Ensuite, impro : ${mesures(echange.impro.mesures)}` : '';
+    this.$('.ensuite').textContent = phase === 'parade' ? `Ensuite, impro : ${mesures(echange.impro.mesures)}` : phase === 'souffle' ? 'Place tes doigts' : '';
     const debut = place.debut / this.combat.temps;
     const cases = this.$('.cases');
     cases.style.gridTemplateColumns = `repeat(${place.mesures}, 1fr)`;
     cases.innerHTML = this.combat.grille.cases.slice(debut, debut + place.mesures)
       .map((accords) => `<div class="case">${accords.map((x) => `<span><b>${ecrireSymbole(x.symbole)}</b></span>`).join('')}</div>`).join('');
-    this.duree = place.fin - place.debut;
+    // Pendant le souffle, le motif reste écrit tel qu'il sera à rejouer.
+    this.duree = phase === 'souffle' ? echange.parade.fin - echange.parade.debut : place.fin - place.debut;
     this.$('.motif').querySelectorAll('b').forEach((b) => b.remove());
     if (phase !== 'impro') this.combat.motif.forEach((n, i) => this.poserNote(n.t, this.oreille && i ? '?' : this.nom(n.midi)));
     this.montrerPuissance();
@@ -152,7 +153,11 @@ export class EcranBoss {
     const { combat, phase } = this;
     if (!phase || combat.gagne !== null) return;
     const place = combat.echange[phase];
-    this.$('.curseur').style.left = `${Math.max(0, Math.min(1, (t - place.debut) / this.duree)) * 100}%`;
+    if (phase === 'souffle') {
+      const texte = `Prépare-toi… ${Math.max(1, Math.ceil(place.fin - t - 1e-6))}`;
+      if (this.$('.annonce').textContent !== texte) { this.$('.annonce').textContent = texte; this.son.tic(false); }
+    }
+    this.$('.curseur').style.left = phase === 'souffle' ? '0%' : `${Math.max(0, Math.min(1, (t - place.debut) / this.duree)) * 100}%`;
     const dedans = Math.max(place.debut, Math.min(t, place.fin - 1e-3));
     const k = combat.segments.findIndex((s) => dedans < s.fin);
     const premier = combat.segments.findIndex((s) => s.fin > place.debut + 1e-6);
@@ -161,6 +166,9 @@ export class EcranBoss {
     if (phase === 'boss') {
       rang = combat.motif.findIndex((n) => t >= place.debut + n.t && t < place.debut + n.t + n.duree);
       if (rang >= 0) but = combat.motif[rang].midi;
+    } else if (phase === 'souffle') {
+      rang = 0;
+      but = combat.motif[0].midi;
     } else if (phase === 'parade') {
       rang = combat.attendues.findIndex((n) => !n.faite && t < place.debut + n.t + 0.35);
       if (rang >= 0) but = combat.attendues[rang].midi;
@@ -202,8 +210,8 @@ export class EcranBoss {
       case 'faux': arene.animer('rate', 'Raté…'); break;
       case 'note': {
         const n = this.combat.jouees.at(-1);
-        this.poserNote(n.t, this.nom(n.midi), n.genre ?? 'fausse');
-        arene.animer(...JUGEMENTS[n.genre ?? 'faux']);
+        this.poserNote(n.t, this.nom(n.midi), e.esquive ? 'esquivee' : n.genre ?? 'fausse');
+        arene.animer(...JUGEMENTS[e.esquive ?? n.genre ?? 'faux']);
         this.montrerPuissance();
         break;
       }
@@ -217,7 +225,8 @@ export class EcranBoss {
       }
       case 'coup': {
         const force = Math.round(e.valeur * 100);
-        if (force) { arene.animer('special', force >= 100 ? 'Attaque géante !' : 'Attaque !'); arene.degats(force, '', force >= 60); this.secouer('encaisse'); } else arene.animer('rate', 'Dans le vide…');
+        if (e.riposte) { arene.animer('riposte', 'Il esquive et riposte !'); arene.degats(12, 'heros'); this.secouer('frappe'); }
+        else if (force) { arene.animer('special', force >= 100 ? 'Attaque géante !' : 'Attaque !'); arene.degats(force, '', force >= 60); this.secouer('encaisse'); } else arene.animer('rate', 'Dans le vide…');
         arene.montrerVie();
         break;
       }

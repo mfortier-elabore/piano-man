@@ -899,6 +899,9 @@ essai('combat d’impro : parer, improviser, se faire voler son motif et gagner'
   await page.evaluate(joueurImpro);
   await page.waitForSelector('[data-phase=boss] .touches .but');
   await page.screenshot({ path: '/tmp/impro-boss.png' });
+  await page.waitForSelector('[data-phase=souffle] .annonce:text("3")');
+  await page.screenshot({ path: '/tmp/impro-souffle.png' });
+  await page.waitForSelector('[data-phase=souffle] .annonce:text("1")');
   await page.waitForSelector('[data-phase=parade] .motif .juste');
   await attendre(700);
   await page.screenshot({ path: '/tmp/impro-parade.png' });
@@ -949,6 +952,18 @@ essai('combat d’impro : à l’oreille, pause, câble débranché et défaite'
   await page.screenshot({ path: '/tmp/impro-defaite.png' });
   await page.click('[data-a=rejouer]');
   await page.waitForSelector('text=Joue une note pour commencer');
+});
+
+essai('combat d’impro : marteler do ré, le boss esquive et riposte', async (page) => {
+  await page.click('[data-a=improviser]');
+  await page.click('[data-a=combat-impro][data-id=conquete]');
+  await enfoncer(page, 60);
+  await page.waitForSelector('[data-phase=impro]', { timeout: 20000 });
+  await page.evaluate(() => { let i = 0; window.martele = setInterval(() => { const m = [60, 62][i++ % 2]; fauxPiano.enfoncer(m); fauxPiano.relacher(m); }, 100); });
+  await page.waitForSelector('.arene .mot:text("esquivé")');
+  await page.screenshot({ path: '/tmp/impro-spam.png' });
+  await page.waitForFunction(() => /riposte/.test(document.querySelector('.arene .mot').textContent), null, { timeout: 10000 });
+  await page.evaluate(() => clearInterval(window.martele));
 });
 
 essai('combat d’impro : pas offert aux petits', async (page) => {
