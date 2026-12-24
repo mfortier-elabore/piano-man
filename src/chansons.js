@@ -138,6 +138,10 @@ function chanson(id, groupe, langue) {
   return { ...base(m), groupe, langue, lignes: lignes.map((l) => l.map((s) => poser(s, voix[i++]))), accompagnement: m.notes.filter((n) => n.main !== main) };
 }
 
+/** Le tempo du piano laisse le temps de trouver les touches. Pour ces airs, il est trop lent pour la voix : part à prendre en chantant. */
+const ALLURES = { clair: 1.3, jacques: 1.3, maman: 1.2, joie: 1.2, 'joie-deux': 1.2, avignon: 1.2, sapin: 1.2, tabac: 1.15, mouton: 1.15, fontaine: 1.1, nuit: 1.1, auld: 1.1, 'divin-enfant': 1.1, 'pauvre-jacques': 1.1 };
+export const allure = (id) => ALLURES[id] ?? 1;
+
 export const GROUPES_CHANT = [['comptines', 'Comptines et chansons', 'vert'], ['ici', 'Chansons d’ici', 'bleu'], ['ancienne', 'Ancienne France', 'vert'], ['noel', 'Noël', 'corail'], ['ailleurs', 'Airs d’ailleurs', 'ambre']];
 const groupe = (cle, ids, langue) => ids.split(' ').map((id) => chanson(id, cle, langue));
 export const CHANSONS = [
