@@ -4,6 +4,7 @@ import { Moteur } from './moteur.js';
 import { Scene } from './scene.js';
 import { ICONES, cable, etoiles } from './dessins.js';
 import { VOIES } from './midi.js';
+import { Combat } from './aventure.js';
 
 const MODES = [['ecoute', 'oreille', 'Écouter'], ['attente', 'main', 'À mon rythme'], ['tempo', 'metronome', 'Au tempo']];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -11,7 +12,8 @@ const DO = 60;
 
 /**
  * options : morceau, mode, mains, vitesse, vue, titre, profil, piano, son, reglages, essai,
- *   guide (étape de leçon : { index, total }), surFin(bilan), surRetour(), surSuite(), surEnvoyer() facultatif
+ *   guide (étape de leçon : { index, total }), surFin(bilan), surRetour(), surSuite(), surEnvoyer() facultatif,
+ *   aventure facultatif : { monstre: { dessin, nom }, gagner(etoiles) → { or, monte } }
  */
 export class LecteurMorceau {
   constructor(racine, options) {
@@ -56,6 +58,8 @@ export class LecteurMorceau {
         <div class="mesures" hidden aria-label="Choisir les mesures à répéter"></div>
       </section>
       <p class="avis" role="status" hidden></p>
+      ${this.aventure ? `<div class="arene" hidden><b class="heros">${esc(this.profil.avatar)}</b>
+        <div class="vie" role="img"><i></i></div><span>${esc(this.aventure.monstre.nom)}</span><b class="monstre">${esc(this.aventure.monstre.dessin)}</b></div>` : ''}
       <div class="scene"><canvas></canvas><div class="decompte" hidden></div><div class="voile" hidden></div></div>
     </main>`;
     this.$ = (s) => this.racine.querySelector(s);
@@ -141,6 +145,7 @@ export class LecteurMorceau {
       vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit, zone: this.zone,
     });
     this.fini = false;
+    this.preparerCombat();
     this.cacherVoile();
     this.$('.decompte').hidden = true;
     // Au tempo, la première note de l'étudiant donne le départ : ses mains restent sur le piano.
@@ -148,6 +153,51 @@ export class LecteurMorceau {
     if (this.pret) this.montrerDepart(); else this.partir();
     this.afficherCommandes();
     this.surveillerPiano();
+  }
+
+  /* ---------- Aventure : le morceau est un monstre ---------- */
+
+  /** Pas de combat en écoutant ni en répétant un passage. */
+  preparerCombat() {
+    if (!this.aventure) return;
+    this.combat = this.mode === 'ecoute' || this.boucle ? null : new Combat(this.moteur.eleve.length);
+    const arene = this.$('.arene');
+    arene.hidden = !this.combat;
+    arene.className = 'arene';
+    this.montrerVie();
+  }
+
+  montrerVie() {
+    const vie = this.combat?.vie ?? 1;
+    this.$('.vie i').style.width = `${vie * 100}%`;
+    this.$('.vie').setAttribute('aria-label', `Vie du monstre : ${Math.round(vie * 100)} %`);
+  }
+
+  /** Relance une petite animation de l'arène : touche, special, esquive. */
+  animer(geste) {
+    const arene = this.$('.arene');
+    arene.classList.remove('touche', 'special', 'esquive');
+    void arene.offsetWidth;
+    arene.classList.add(geste);
+  }
+
+  frapper(resultat) {
+    if (!this.combat) return;
+    if (resultat === 'jouee') { this.animer(this.combat.coup() ? 'special' : 'touche'); this.montrerVie(); }
+    else if (resultat === 'fausse') { this.combat.esquive(); this.animer('esquive'); }
+  }
+
+  /** Fin du morceau : le monstre tombe et laisse son or, ou se sauve s'il n'y a aucune étoile. */
+  finirCombat(bilan) {
+    if (!this.combat) return '';
+    const arene = this.$('.arene');
+    arene.classList.remove('touche', 'special', 'esquive');
+    if (!bilan.etoiles) { arene.classList.add('fuite'); return '<p class="butin">Le monstre s’est sauvé…</p>'; }
+    this.combat.coups = this.combat.total;
+    this.montrerVie();
+    arene.classList.add('vaincu');
+    const { or, monte } = this.aventure.gagner(bilan.etoiles);
+    return `<p class="butin">${esc(this.aventure.monstre.dessin)} battu !${or ? ` <b>💰 +${or}</b>` : ''}</p>${monte ? `<p class="promotion">${esc(monte.dessin)} Te voilà ${esc(monte.nom)} !</p>` : ''}`;
   }
 
   montrerDepart() {
@@ -247,6 +297,7 @@ export class LecteurMorceau {
     const attendues = this.moteur.attendues();
     const r = this.moteur.noteJouee(midi, maintenant, maintenant - (quand ?? maintenant));
     this.scene.enfoncer(midi, r?.type === 'jouee' ? 'juste' : 'libre');
+    this.frapper(r?.type);
     if (r?.type === 'jouee') this.scene.feter(midi, maintenant);
     else if (r?.type === 'fausse' && this.mode === 'attente' && attendues.length) {
       const vers = attendues.reduce((a, b) => (Math.abs(b.midi - midi) < Math.abs(a.midi - midi) ? b : a)).midi;
@@ -272,6 +323,8 @@ export class LecteurMorceau {
   terminer(bilan) {
     if (this.ecouteurs.signal.aborted) return;
     this.fini = performance.now();
+    // Avant de noter les étoiles : le butin dépend de celles qu'on avait déjà.
+    const butin = this.mode === 'ecoute' ? '' : this.finirCombat(bilan);
     this.surFin?.(bilan, this.mode);
     if (this.mode === 'ecoute') {
       // Écouter pendant une étape à jouer ne la fait pas passer.
@@ -283,6 +336,7 @@ export class LecteurMorceau {
     this.son.bravo();
     this.montrerVoile(`<div class="resultat">
       ${bilan.etoiles ? etoiles(bilan.etoiles) : '<button class="ligne" data-a="ralentir"><b>🐢</b> Plus lentement</button>'}
+      ${butin}
       ${this.profil.petit ? '' : `<p>${Math.round(bilan.precision * 100)} % des notes ${this.mode === 'attente' ? 'justes du premier coup' : 'jouées à temps'}</p>`}
       ${!this.profil.petit && faibles ? `<button class="ligne" data-a="revoir">${ICONES.boucle} Revoir ${faibles.nom}</button>` : ''}
       <div class="rang"><button class="gros second" data-a="reprendre" aria-label="Rejouer">${ICONES.reprendre}</button>

@@ -102,6 +102,54 @@ essai('premier démarrage : profil, piano, première leçon complète sans touch
   assert.equal(await page.locator('[data-a=lecon]:not([disabled]).tuile').count(), 2);
 }, { profil: null });
 
+essai('aventure : le joueur l’active, le monstre perd sa vie, les étoiles rapportent de l’or une seule fois', async (page) => {
+  assert.equal(await page.locator('.bourse').count(), 0);
+  await ouvrir(page, 'clair');
+  assert.equal(await page.locator('.arene').count(), 0, 'pas de monstre sans le mode');
+  await page.click('[data-a=retour]');
+  await page.click('nav [data-a=accueil]');
+  await page.click('.carte-aventure');
+  await page.click('[data-a=basculer]');
+  assert.match(await page.textContent('.titre-heros'), /Apprenti/);
+  await page.click('[data-a=accueil]');
+  assert.equal(await page.textContent('.bourse'), '💰 0');
+  await ouvrir(page, 'clair');
+  assert.equal(await page.locator('.arene').isVisible(), true);
+  const vie = () => page.evaluate(() => parseFloat(document.querySelector('.vie i').style.width));
+  assert.equal(await vie(), 100);
+  await enfoncer(page, 61); // fausse note : le monstre esquive, sa vie ne bouge pas
+  await attendre(150);
+  assert.equal(await page.evaluate(() => document.querySelector('.arene').classList.contains('esquive')), true);
+  assert.equal(await vie(), 100);
+  await toutJouer(page, 'clair');
+  await page.waitForSelector('.resultat', { timeout: 30000 });
+  assert.equal(await vie(), 0);
+  assert.equal(await page.evaluate(() => document.querySelector('.arene').classList.contains('vaincu')), true);
+  const gagnees = await page.locator('.resultat .pleine').count();
+  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 10}`);
+  let p = (await etat(page)).profils[0];
+  assert.deepEqual([p.heros.or, p.heros.gagne, p.morceaux.clair], [gagnees * 10, gagnees * 10, gagnees]);
+  // Rejouer le même jour sans faire mieux ne rapporte rien.
+  await page.click('.resultat [data-a=reprendre]');
+  assert.equal(await vie(), 100);
+  await toutJouer(page, 'clair');
+  await page.waitForSelector('.resultat', { timeout: 30000 });
+  assert.equal(await page.locator('.butin b').count(), 0);
+  // En écoutant, pas de combat.
+  await page.click('.resultat [data-a=reprendre]');
+  await page.click('[data-mode=ecoute]');
+  assert.equal(await page.locator('.arene').isVisible(), false);
+  await page.click('[data-a=retour]');
+  await page.click('nav [data-a=accueil]');
+  assert.equal(await page.textContent('.carte-aventure strong'), `💰 ${gagnees * 10}`);
+  assert.equal(await page.evaluate(() => parseFloat(document.querySelector('.carte-aventure [data-part]').style.width)), gagnees * 10);
+  await page.click('.carte-aventure');
+  await page.click('[data-a=basculer]');
+  p = (await etat(page)).profils[0];
+  assert.deepEqual([p.heros.actif, p.heros.or], [false, gagnees * 10]);
+  assert.equal(await page.locator('.bourse').count(), 0);
+});
+
 essai('accompagnement : attend l’étudiant, sort sur le canal 11, s’éteint en quittant', async (page) => {
   await ouvrir(page, 'clair');
   await attendre(1500);
