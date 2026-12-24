@@ -177,7 +177,7 @@ export class PianoMidi extends EventTarget {
       if (d && d.canal !== (data[0] & 15) && quand - d.quand < 30) return;
       this.derniereNote.set(midi, { quand, canal: data[0] & 15 });
     }
-    this.dispatchEvent(new CustomEvent('note', { detail: { on, midi, brut, muet, velocite: data[2], quand } }));
+    this.dispatchEvent(new CustomEvent('note', { detail: { on, midi, brut, muet, velocite: data[2], quand, nom: entree?.name ?? '' } }));
   }
 
   message(voie, [statut, ...donnees], quand) {

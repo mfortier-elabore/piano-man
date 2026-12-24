@@ -42,6 +42,7 @@ La variable `CHROME` donne le chemin de Chrome s'il n'est pas à `/usr/bin/googl
 | `src/liaison.js`, `src/reseau.js` | Jeu à deux en direct : messages vérifiés, horloge commune, pointage coop ou bataille (sans écran) ; liaison WebRTC entre deux appareils. L'invitation voyage dans le profil par la synchronisation. Le seul service extérieur (STUN) est nommé dans `reseau.js`. |
 | `src/aventure.js` | Mode aventure, activé par chaque joueur : un monstre par morceau, combat féroce au tempo (moment et durée des notes, riposte, défaite) ou doux à son rythme, or selon les étoiles, rangs, boutique, défis en différé (le meilleur combat de chacun est gardé en trace et sert de fantôme aux autres joueurs). Sans écran. |
 | `src/arene.js` | Affichage du combat, partagé par l'écran de jeu et l'écran de chant : bandeau, grand monstre derrière les notes, coups critiques. En chantant, `src/chant.js` juge chaque note ; une voix absente ou mal captée n'est jamais une faute, et on ne peut perdre qu'avec des écouteurs. |
+| `src/toucher.js` | Le toucher, sans écran : force des notes ramenée aux repères de chaque clavier (réglés avec quelques notes douces et fortes), monstre endormi, ruban des notes liées. Les airs à jouer doucement sont dans `BERCEUSES`. |
 | `src/grilles.js` | Suites d'accords et styles d'accompagnement |
 | `src/lecons.js`, `src/repertoire.js`, `src/partition-texte.js` | Parcours, répertoire et petit langage pour écrire les morceaux |
 | `src/fichier-midi.js`, `src/musicxml.js` | Import |

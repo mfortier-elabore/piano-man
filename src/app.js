@@ -25,6 +25,7 @@ import { VERSION } from './version.js';
 import * as aventure from './aventure.js';
 import { DELAI_DEPART_MS, Partie } from './liaison.js';
 import { Lien } from './reseau.js';
+import { BERCEUSES, NOTES_REGLAGE, cleEndormi, regler } from './toucher.js';
 
 const { ICONES, etoiles } = dessins;
 const AVATARS = ['🦊', '🐸', '🐼', '🦄', '🐯', '🐙', '🦉', '🐢', '🦁', '🐧', '🐝', '🦖'];
@@ -334,12 +335,12 @@ function ecranAccueil() {
   const signal = ecran(`${entete('lecons')}<main class="page">
     <div data-courrier></div>
     ${carteAventure()}
-    ${choixInstrument()}
+    <div class="rang-jeu">${choixInstrument()}${profil.chante ? '' : '<button class="carte-aventure endormi" data-a="endormi"><b>😴</b><span>Chut ! Le monstre dort</span></button>'}</div>
     ${aChanter ? `<button class="continuer" data-a="a-chanter"><b>${esc(aChanter.icone)}</b><span><small>Chanter</small>${esc(aChanter.titre)}</span>${ICONES.micro}</button>`
     : suivante ? `<button class="continuer" data-a="lecon" data-i="${p}"><b>${suivante.icone}</b><span><small>${p === 0 ? 'Commencer' : 'Continuer'}</small>${suivante.titre}</span>${ICONES.jouer}</button>`
     : '<p class="fini">Tu as terminé tout le parcours ! Choisis un morceau, ou importe les tiens.</p>'}
     ${profil.chante ? '<p class="note-defis">Les morceaux, la carte et les défis se chantent. Les leçons ci-dessous se jouent au piano.</p>' : ''}
-    ${unites}</main>`, { ...navigation, ...actionsCourrier(() => remplirCourrier()), instrument: changerInstrument(ecranAccueil), 'a-chanter': () => jouerMorceau(MORCEAUX[aChanter.id]), lecon: (b) => lancer(Number(b.dataset.i)) });
+    ${unites}</main>`, { ...navigation, ...actionsCourrier(() => remplirCourrier()), instrument: changerInstrument(ecranAccueil), endormi: () => ecranEndormi(), 'a-chanter': () => jouerMorceau(MORCEAUX[aChanter.id]), lecon: (b) => lancer(Number(b.dataset.i)) });
   surveillerEntete(signal, 'lecons');
   remplirPaliers();
   remplirCourrier();
@@ -888,7 +889,11 @@ async function ecranCorbeille(retour) {
 
 /* ---------- Leçons ---------- */
 
-const optionsJeu = () => ({ profil, piano, son, reglages, essai });
+const optionsJeu = () => ({
+  profil, piano, son, reglages, essai,
+  surRuban: (id, liens) => { const r = aventure.orRuban(profil, id, liens); stock.sauver(); return r; },
+  surReglage: () => stock.sauver(),
+});
 
 /**
  * En aventure, le morceau devient un monstre. suivant : le morceau qui cache le prochain monstre, s'il y en a un.
@@ -1035,6 +1040,75 @@ function finLecon(i, etoilesGagnees) {
     <button class="simple" data-a="accueil">Retour aux leçons</button></main>`, {
     ...navigation, lecon: () => lancerLecon(p), dessert: () => jouerMorceau(dessert),
   });
+}
+
+/* ---------- Le toucher : le monstre endormi et le réglage du clavier ---------- */
+
+const claviersARegler = () => piano.claviers.filter((c) => !reglages.touchers[c.nom]);
+
+function ecranEndormi() {
+  ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="accueil" aria-label="Retour">${ICONES.retour}</button><h1>Chut ! Le monstre dort</h1></header>
+    <div class="dormeur accueil-dormeur" data-etat="dort">${dessins.monstreEndormi}<p>Joue tout doucement, comme pour endormir un bébé. Trop fort, il ouvre un œil…</p></div>
+    <section class="unite violet"><div class="tuiles">${BERCEUSES.map((id) => MORCEAUX[id]).map((m) => `<button class="tuile" data-a="bercer" data-id="${m.id}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span>${etoiles(profil.morceaux[cleEndormi(m.id)] ?? 0)}</button>`).join('')}</div></section>
+    ${piano.branche ? '<button class="simple" data-a="toucher">Régler la force du clavier</button>' : ''}</main>`, {
+    ...navigation,
+    toucher: () => ecranToucher(ecranEndormi),
+    // La première fois sur un clavier, on apprend ce que veulent dire doux et fort pour lui.
+    bercer: (b) => { const jouer = () => bercer(b.dataset.id); if (!essai && claviersARegler().length) ecranToucher(jouer); else jouer(); },
+  });
+}
+
+function bercer(id) {
+  const m = MORCEAUX[id];
+  const suivant = BERCEUSES[BERCEUSES.indexOf(id) + 1];
+  let lecteur = null;
+  ecran('', {}, () => lecteur?.fermer());
+  lecteur = new LecteurMorceau(racine, {
+    ...optionsJeu(), morceau: m, mode: 'attente', mains: 'D', vue: profil.petit ? 'chute' : 'portee',
+    // L'accompagnement reste discret : un enfant frappe plus fort quand il s'entend mal.
+    reglages: { ...reglages, volume: reglages.volume * 0.6 },
+    endormi: (gagnees) => {
+      const cle = cleEndormi(id);
+      const r = aventure.orEndormi(profil, profil.morceaux[cle] ?? 0, gagnees);
+      stock.noter(profil, 'morceaux', cle, gagnees);
+      return r;
+    },
+    surSuite: suivant ? () => bercer(suivant) : ecranEndormi,
+    surRetour: ecranEndormi,
+  });
+}
+
+/** Quelques notes douces, puis fortes : l'application apprend la force de ce clavier. Gardé sur cet appareil. */
+function ecranToucher(suite) {
+  const essais = new Map(); // clavier → { doux: [], fort: [] }
+  let temps = 'doux';
+  let nom = null;
+  const dessiner = (rate = false) => {
+    const faites = essais.get(nom)?.[temps].length ?? 0;
+    const signal = ecran(`<main class="page centre"><div class="fiche large">
+      <h1>${temps === 'doux' ? '🪶 Tout doux' : '🦶 Bien fort'}</h1>
+      ${rate ? '<p class="alerte" role="alert">Doux et fort se ressemblent. Essaie encore. Si rien ne change, vérifie le réglage du toucher sur le clavier.</p>' : ''}
+      <p>${temps === 'doux' ? 'Joue des notes le plus doucement possible, pour endormir un bébé.' : 'Maintenant, joue des notes fortes, pour réveiller un géant.'}</p>
+      <p class="points-toucher" role="img" aria-label="${faites} sur ${NOTES_REGLAGE}">${Array.from({ length: NOTES_REGLAGE }, (_, i) => `<i class="${i < faites ? 'fait' : ''}"></i>`).join('')}</p>
+      <div class="rang"><button class="simple" data-a="suite">Plus tard</button></div></div></main>`, { suite: () => suite() });
+    piano.addEventListener('note', ({ detail: d }) => {
+      if (!d.on || (nom !== null && d.nom !== nom)) return;
+      nom = d.nom;
+      if (!essais.has(nom)) essais.set(nom, { doux: [], fort: [] });
+      const e = essais.get(nom);
+      e[temps].push(d.velocite);
+      if (e[temps].length < NOTES_REGLAGE) { dessiner(); return; }
+      if (temps === 'doux') { temps = 'fort'; dessiner(); return; }
+      const reperes = regler(e.doux, e.fort);
+      temps = 'doux';
+      essais.clear();
+      if (!reperes) { dessiner(true); return; }
+      reglages.touchers = { ...reglages.touchers, [nom]: reperes };
+      stock.sauver();
+      suite();
+    }, { signal });
+  };
+  dessiner();
 }
 
 /* ---------- Morceaux et import ---------- */
@@ -1552,7 +1626,7 @@ function ecranReglages(message = '') {
       <label>Métronome en mode Au tempo <input type="checkbox" name="metronome" ${reglages.metronome ? 'checked' : ''}></label>
       <label>Accompagnement par la tablette plutôt que le piano <input type="checkbox" name="sonTablette" ${reglages.sonTablette ? 'checked' : ''}></label>
       <label>Canal MIDI de l’accompagnement <select name="canal">${Array.from({ length: 16 }, (_, i) => `<option ${reglages.canal === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
-      <div class="rang"><a class="simple" href="test-midi.html">Vérifier le piano</a><a class="simple" href="chant/">Vérifier le micro</a></div>
+      <div class="rang"><button class="simple" data-a="toucher">Régler la force du clavier</button><a class="simple" href="test-midi.html">Vérifier le piano</a><a class="simple" href="chant/">Vérifier le micro</a></div>
     </section>
     <section class="reglages"><h2>Tous les appareils de la famille</h2>
       ${synchro.active ? `<p data-synchro>${esc(etatSynchro())}</p>
@@ -1567,6 +1641,7 @@ function ecranReglages(message = '') {
     <p class="version">Version ${VERSION}</p></main>`, {
     ...navigation,
     famille: () => ecranFamille(ecranReglages),
+    toucher: () => ecranToucher(ecranReglages),
     synchroniser: () => synchro.echanger().catch(() => {}),
     code: (b) => { b.textContent = ecrireCode(synchro.code); },
     debrancher: (b) => { if (b.dataset.sur) { synchro.debrancher(); ecranReglages(); } else { b.dataset.sur = '1'; b.textContent = 'Débrancher ? Rien ne s’efface'; } },
