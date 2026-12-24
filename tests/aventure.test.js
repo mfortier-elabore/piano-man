@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Combat, MONSTRES, OR_DOUX, OR_PAR_ETOILE, OR_REJOUER, PARFAIT_MS, SERIE_SPECIALE, TENUE_MIN_MS, activer, butin, fusionnerHeros, heros, monstreDe, rang } from '../src/aventure.js';
+import { BOUTIQUE, Combat, GENRES, MONSTRES, OR_DOUX, OR_PAR_ETOILE, OR_REJOUER, PARFAIT_MS, SERIE_SPECIALE, TENUE_MIN_MS, acheter, activer, attirail, butin, fusionnerHeros, heros, monstreDe, objet, porter, rang } from '../src/aventure.js';
 import { fusionner, canonique } from '../src/synchro.js';
 
 const joueur = (h) => ({ id: 'a', nom: 'Léa', avatar: '🦊', lecons: {}, morceaux: {}, ...(h ? { heros: h } : {}) });
@@ -99,27 +99,68 @@ test('rang : monte avec l’or gagné, et le butin l’annonce', () => {
 });
 
 test('aventure reçue d’ailleurs : ce qui est étrange est corrigé', () => {
-  assert.deepEqual(heros(joueur({ actif: 'oui', or: -4, gagne: 'x', battus: { a: 1, b: 'z' }, modif: 3.7 })), { actif: false, or: 0, gagne: 0, battus: { a: 1 }, pleins: {}, demis: {}, modif: 3 });
-  assert.deepEqual(heros({}), { actif: false, or: 0, gagne: 0, battus: {}, pleins: {}, demis: {}, modif: 0 });
+  assert.deepEqual(heros(joueur({ actif: 'oui', or: -4, gagne: 'x', objets: ['dague', 'licorne'], porte: { arme: 'dague' }, battus: { a: 1, b: 'z' }, modif: 3.7 })), { actif: false, or: 0, gagne: 0, battus: { a: 1 }, pleins: {}, demis: {}, objets: [], porte: {}, modif: 3 });
+  assert.deepEqual(heros({}), { actif: false, or: 0, gagne: 0, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, modif: 0 });
 });
 
 test('deux appareils : l’or ne se perd pas, le dernier choix d’activer gagne, l’ordre ne compte pas', () => {
   const ici = joueur({ actif: true, or: 30, gagne: 50, battus: { a: 20261224 }, pleins: { a: 2 }, demis: { a: 3 }, modif: 10 });
   const ailleurs = joueur({ actif: false, or: 10, gagne: 10, battus: { a: 20261223, b: 20261222 }, pleins: { a: 3, b: 1 }, modif: 20 });
   const f = fusionnerHeros(ici, ailleurs).heros;
-  assert.deepEqual(f, { actif: false, or: 30, gagne: 50, battus: { a: 20261224, b: 20261222 }, pleins: { a: 3, b: 1 }, demis: { a: 3 }, modif: 20 });
+  assert.deepEqual(f, { actif: false, or: 50, gagne: 50, battus: { a: 20261224, b: 20261222 }, pleins: { a: 3, b: 1 }, demis: { a: 3 }, objets: [], porte: {}, modif: 20 });
   assert.deepEqual(fusionnerHeros(ailleurs, ici).heros, f);
   assert.deepEqual(fusionnerHeros(joueur(), joueur()), {});
-  assert.equal(fusionnerHeros(joueur(), ici).heros.or, 30);
+  assert.equal(fusionnerHeros(joueur(), ici).heros.or, 50);
   // Un réglage changé plus tard sur un appareil sans aventure n'efface pas l'or.
   const a = fusionner('profil', { ...ici, modif: 1 }, { ...joueur(), modif: 99, notes: 'lettres' });
-  assert.deepEqual([a.notes, a.heros.or], ['lettres', 30]);
+  assert.deepEqual([a.notes, a.heros.or], ['lettres', 50]);
   assert.equal(canonique(a), canonique(fusionner('profil', { ...joueur(), modif: 99, notes: 'lettres' }, { ...ici, modif: 1 })));
   assert.equal('heros' in fusionner('profil', joueur(), joueur()), false);
 });
 
 test('aventure venue du réseau : vérifiée avant d’être gardée', async () => {
   const { verifier } = await import('../src/synchro.js');
-  assert.deepEqual(verifier('profil', 'a', JSON.stringify(joueur({ actif: true, or: 'beaucoup', gagne: 12 }))).heros, { actif: true, or: 0, gagne: 12, battus: {}, pleins: {}, demis: {}, modif: 0 });
+  assert.deepEqual(verifier('profil', 'a', JSON.stringify(joueur({ actif: true, or: 'beaucoup', gagne: 12 }))).heros, { actif: true, or: 12, gagne: 12, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, modif: 0 });
   assert.equal('heros' in verifier('profil', 'a', JSON.stringify(joueur())), false);
+});
+
+test('boutique : chaque objet a un genre connu et un prix, sans doublon', () => {
+  assert.equal(new Set(BOUTIQUE.map((o) => o.id)).size, BOUTIQUE.length);
+  for (const o of BOUTIQUE) assert.ok(GENRES.some(([g]) => g === o.genre) && o.prix > 0 && o.dessin && o.nom, o.id);
+  for (const [g] of GENRES) assert.ok(BOUTIQUE.some((o) => o.genre === g), g);
+});
+
+test('boutique : acheter dépense l’or sans faire perdre de rang, l’objet est mis, on peut l’enlever et le remettre', () => {
+  const p = joueur({ actif: true, gagne: 120 });
+  assert.equal(heros(p).or, 120);
+  assert.equal(acheter(p, 'hache', MIDI), true);
+  assert.deepEqual([p.heros.or, p.heros.gagne, p.heros.objets, p.heros.porte], [40, 120, ['hache'], { arme: 'hache' }]);
+  assert.equal(rang(p.heros.gagne).nom, 'Aventurier');
+  assert.equal(acheter(p, 'hache'), false, 'déjà achetée');
+  assert.equal(acheter(p, 'arc'), false, 'pas assez d’or');
+  assert.equal(acheter(p, 'licorne'), false);
+  assert.equal(acheter(p, 'dague'), true);
+  assert.deepEqual([p.heros.or, p.heros.porte.arme], [10, 'dague']);
+  assert.deepEqual(attirail(p), { dessins: ['🗡️'], bonus: 1, teintes: null });
+  assert.equal(porter(p, 'hache'), true);
+  assert.equal(attirail(p).bonus, objet('hache').bonus);
+  assert.equal(porter(p, 'hache'), true);
+  assert.deepEqual(attirail(p), { dessins: [], bonus: 0, teintes: null });
+  assert.equal(porter(p, 'arc'), false, 'pas achetée');
+  assert.equal(new Combat(8, true, 3).coup(0, 0).degats, 20);
+  // Le butin suivant s'ajoute à l'or qui reste.
+  assert.equal(butin(p, 'x', 3, true, MIDI).or, 30);
+  assert.deepEqual([p.heros.or, p.heros.gagne], [40, 150]);
+});
+
+test('boutique entre deux appareils : les achats s’additionnent, l’or reste juste, rien de louche n’est gardé', () => {
+  const ici = joueur({ actif: true, gagne: 200, objets: ['hache'], porte: { arme: 'hache' }, modif: 10 });
+  const ailleurs = joueur({ actif: true, gagne: 150, objets: ['feu', 'souris'], porte: { notes: 'feu', compagnon: 'souris' }, modif: 20 });
+  const f = fusionnerHeros(ici, ailleurs).heros;
+  assert.deepEqual([f.gagne, f.or, f.objets, f.porte], [200, 10, ['feu', 'hache', 'souris'], { arme: 'hache', compagnon: 'souris', notes: 'feu' }]);
+  assert.deepEqual(fusionnerHeros(ailleurs, ici).heros, f);
+  assert.deepEqual(attirail({ heros: f }), { dessins: ['🪓', '🐭'], bonus: 3, teintes: objet('feu').teintes });
+  // Des objets que l'or gagné ne peut pas payer, ou portés sans être achetés : écartés.
+  const triche = heros(joueur({ gagne: 50, objets: ['couronne', 'bouclier', 'bouclier'], porte: { armure: 'couronne', arme: 'bouclier' } }));
+  assert.deepEqual([triche.objets, triche.or, triche.porte], [['bouclier'], 10, {}]);
 });

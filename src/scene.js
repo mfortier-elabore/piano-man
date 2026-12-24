@@ -27,7 +27,8 @@ export function etendue(notes, min = 12) {
 }
 
 export class Scene {
-  constructor(canvas, morceau, { vue = 'chute', noms = 'solfege', mains = 'DG', grandes = false, zone = null } = {}) {
+  constructor(canvas, morceau, { vue = 'chute', noms = 'solfege', mains = 'DG', grandes = false, zone = null, teintes = null } = {}) {
+    this.couleurs = { ...COULEURS, ...teintes }; // teintes : couleurs des notes achetées en aventure
     Object.assign(this, { canvas, morceau, vue, noms, mains, grandes });
     this.c = canvas.getContext('2d');
     // Petit clavier : l'écran montre exactement ses touches.
@@ -130,7 +131,7 @@ export class Scene {
       const h = Math.max(bas - sommet - 4, 10);
       const r = n.main === 'D' ? Math.min(l, h) * 0.3 : 5; // droite arrondie, gauche carrée
       c.globalAlpha = !active ? 0.28 : n.etat === 'manquee' ? 0.35 : 1;
-      c.fillStyle = n.etat === 'jouee' ? COULEURS.juste : COULEURS[n.main];
+      c.fillStyle = n.etat === 'jouee' ? COULEURS.juste : this.couleurs[n.main];
       c.beginPath(); c.roundRect(x, sommet + 2, l, h, r); c.fill();
       if (estNoire(n.midi)) { c.strokeStyle = COULEURS.encre; c.lineWidth = 3; c.stroke(); }
       if (active) {
@@ -362,9 +363,9 @@ export class Scene {
       c.beginPath(); c.roundRect(x, yClavier, l, h, [0, 0, 8, 8]); c.fill();
       let teinte = null;
       let alpha = 1;
-      if (attendue) { teinte = COULEURS[attendue.main]; alpha = pouls; }
+      if (attendue) { teinte = this.couleurs[attendue.main]; alpha = pouls; }
       else if (jouee === 'juste') teinte = COULEURS.juste;
-      else if (accompagne && accompagne.main !== 'A') { teinte = COULEURS[accompagne.main]; alpha = 0.55; }
+      else if (accompagne && accompagne.main !== 'A') { teinte = this.couleurs[accompagne.main]; alpha = 0.55; }
       else if (jouee) teinte = '#b9c4bf';
       if (teinte) {
         c.globalAlpha = alpha;

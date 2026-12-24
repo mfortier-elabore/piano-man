@@ -1,2 +1,2 @@
 // Numéro affiché dans les réglages. sw.js porte le même : un test le vérifie.
-export const VERSION = 29;
+export const VERSION = 30;
