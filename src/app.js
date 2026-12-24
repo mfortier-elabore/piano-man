@@ -644,7 +644,7 @@ function lancerDirect(departCommun) {
 }
 
 /** Le morceau où se cache le boss d'une région : le dernier de ses morceaux les plus difficiles. */
-const morceauDuBoss = (cle) => { const l = REPERTOIRE.filter((m) => m.groupe === cle && !(profil.petit && m.defi)); const haut = Math.max(...l.map((m) => m.niveau)); return l.findLast((m) => m.niveau === haut); };
+const morceauDuBoss = (cle) => { const l = REPERTOIRE.filter((m) => m.groupe === cle && !(m.defi && (profil.petit || cle === 'comptines'))); const haut = Math.max(...l.map((m) => m.niveau)); return l.findLast((m) => m.niveau === haut); };
 
 /** Les étapes d'une région, des morceaux les plus faciles aux plus difficiles. */
 const etapesDe = (cle) => REPERTOIRE.filter((m) => m.groupe === cle).sort((a, b) => a.niveau - b.niveau || ampleurDe(a) - ampleurDe(b));
