@@ -647,10 +647,13 @@ function lancerDirect(departCommun) {
 const morceauDuBoss = (cle) => { const l = REPERTOIRE.filter((m) => m.groupe === cle && !(m.defi && (profil.petit || cle === 'comptines'))); const haut = Math.max(...l.map((m) => m.niveau)); return l.findLast((m) => m.niveau === haut); };
 
 /** Les étapes d'une région, des morceaux les plus faciles aux plus difficiles. */
-const etapesDe = (cle) => REPERTOIRE.filter((m) => m.groupe === cle).sort((a, b) => a.niveau - b.niveau);
+const etapesDe = (cle) => REPERTOIRE.filter((m) => m.groupe === cle).sort((a, b) => a.niveau - b.niveau || ampleurDe(a) - ampleurDe(b));
 const regionsJouables = () => aventure.REGIONS.map((r) => ({ ...r, etat: aventure.etatRegion(profil, r.cle, etapesDe(r.cle).map((m) => m.id), etapesDe(r.cle).filter((m) => !m.defi).length), chef: aventure.bossDe(r.cle) })).filter((r) => r.etat.total);
 /** L'or qu'un vrai combat peut encore donner sur ce morceau, à la voix ou au piano. */
-const gainDe = (m) => aventure.gainPossible(profil, profil.chante ? aventure.cleChant(m.id) : m.id, m.niveau);
+const gainDe = (m) => aventure.gainPossible(profil, profil.chante ? aventure.cleChant(m.id) : m.id, m.niveau, ampleurDe(m));
+/** Un air joué ou chanté a la même ampleur, celle du morceau. */
+const ampleurDe = (m) => aventure.ampleurDe(MORCEAUX[m.id] ?? m);
+const dureeEcrite = (m) => { const s = Math.max(5, Math.round(aventure.dureeS(MORCEAUX[m.id] ?? m) / 5) * 5); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60}` : ''}`; };
 
 /** La carte du royaume : ses régions à libérer, et les missions en cours. */
 function ecranCarte() {
@@ -948,18 +951,23 @@ const optionsJeu = () => ({
  * En aventure, le morceau devient un monstre. suivant : le morceau qui cache le prochain monstre, s'il y en a un.
  * Le combat doux (à mon rythme) rapporte tout l'or aux 5 à 7 ans, la moitié aux autres.
  */
-function combat(id, niveau = 1, suivant = null, tracer = false, boss = null) {
+function combat(id, m, suivant = null, tracer = false, boss = null) {
   if (!aventure.heros(profil).actif) return {};
+  const { niveau = 1 } = m;
+  const ampleur = ampleurDe(m);
   const { dessins, bonus, teintes, pouvoirs, aides, element } = aventure.attirail(profil);
   const monstre = boss ? aventure.bossDe(boss) : aventure.monstreDe(id, niveau);
   // Des notes de l'élément que le monstre craint frappent plus fort.
   const touche = element === monstre.faiblesse;
   return { aventure: {
-    attirail: dessins, bonus, teintes, aides, rage: boss ? aventure.RAGE_BOSS : aventure.rageDe(niveau), monstre, element,
+    attirail: dessins, bonus, teintes, aides, rage: boss ? aventure.RAGE_BOSS : aventure.rageDe(niveau, ampleur), monstre, element,
     pouvoirs: touche ? { ...pouvoirs, faiblesse: aventure.FAIBLESSE } : pouvoirs,
     suivant: suivant && aventure.monstreDe(suivant.id, suivant.niveau),
+    // L'or du combat en cours, et ce que le héros possède : le tas et la fin montrent les vrais montants.
+    prevoir: (etoiles, feroce, vitesse) => aventure.prevoir(profil, id, etoiles, feroce || profil.petit, monstre, vitesse ?? (feroce ? aventure.PART_SIMPLE : 1), ampleur),
+    bourse: () => aventure.heros(profil).or,
     gagner: (gagnees, feroce, trace) => {
-      const butin = aventure.butin(profil, id, gagnees, feroce || profil.petit, Date.now(), monstre, trace ? trace.v / 100 : feroce ? aventure.PART_SIMPLE : 1);
+      const butin = aventure.butin(profil, id, gagnees, feroce || profil.petit, Date.now(), monstre, trace ? trace.v / 100 : feroce ? aventure.PART_SIMPLE : 1, ampleur);
       // Le meilleur combat sur un morceau devient un fantôme que la famille peut défier.
       if (trace && tracer) aventure.garderTrace(profil, id, trace.s, trace.v);
       stock.sauver();
@@ -996,7 +1004,7 @@ function lancerLecon(i, n = 0, meilleure = 0) {
   let lecteur = null;
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurMorceau(racine, {
-    ...optionsJeu(), ...combat(morceau, MORCEAUX[morceau].niveau), ...reste, ...enCombat(reste), morceau: MORCEAUX[morceau], titre: lecon.titre, guide,
+    ...optionsJeu(), ...combat(morceau, MORCEAUX[morceau]), ...reste, ...enCombat(reste), morceau: MORCEAUX[morceau], titre: lecon.titre, guide,
     // Le dernier jeu compte ; terminer vaut toujours au moins une étoile.
     surFin: (bilan, mode) => { if (mode !== 'ecoute') resultat = Math.max(1, bilan.etoiles); },
     surSuite: () => suite(resultat),
@@ -1180,7 +1188,7 @@ function jouerMorceau(m, defi = null, boss = null, region = null) {
   let lecteur = null;
   // En aventure : la musique n'attend pas (sauf pour les petits), et le monstre suivant attend après la victoire.
   const suivant = defi || boss ? null : suivantDe(m, region);
-  const enAventure = combat(boss ? aventure.idBoss(boss) : m.id, m.niveau, suivant, !boss, boss);
+  const enAventure = combat(boss ? aventure.idBoss(boss) : m.id, m, suivant, !boss, boss);
   if (boss && !enAventure.aventure) return ecranAventure();
   if (enAventure.aventure) Object.assign(enAventure, { ...(profil.petit ? {} : { mode: 'tempo' }), ...(suivant ? { surSuite: () => jouerMorceau(suivant, null, null, region) } : {}) });
   // Après une victoire, le combat qui vient d'être gardé peut partir en défi.
@@ -1242,7 +1250,7 @@ async function ecranMorceaux(message = '', jete = null) {
   const nouveaux = courrier.nouveautes(profil, ajoutes).filter((m) => !recus.some((x) => x.m.id === m.id));
   const enAventure = aventure.heros(profil).actif;
   // En aventure : l'or qu'un vrai combat peut encore donner sur ce morceau.
-  const gain = (m) => { const or = enAventure ? gainDe(m) : 0; return or ? `<small class="gain">💰 jusqu’à ${or}</small>` : ''; };
+  const gain = (m) => { const or = enAventure ? gainDe(m) : 0; return or ? `<small class="gain">💰 jusqu’à ${or}</small><small class="duree">⏱️ ${dureeEcrite(m)}</small>` : ''; };
   const tuile = (m, bouton) => `<div class="cadre"${m.niveau ? ` data-niveau="${m.niveau}"` : ''}><button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span>
       ${m.auteur || m.histoire || m.par ? `<small>${esc(m.auteur ?? m.histoire ?? `Ajouté par ${m.par}`)}</small>` : ''}${m.horsPartage && synchro.active ? '<small>Sur cet appareil seulement</small>' : ''}${m.niveau ? `<i class="niveau" role="img" aria-label="${NIVEAUX[m.niveau - 1]}">${'<u></u>'.repeat(m.niveau)}</i>` : ''}${etoiles(etoilesDe(m.id))}${gain(m)}</button>
       ${bouton ? `<div class="sous">${autres().length && !m.horsPartage ? `<button class="oter" data-a="envoyer" data-id="${esc(m.id)}">Envoyer</button>` : ''}<button class="oter" data-a="${bouton}" data-id="${esc(m.id)}">${bouton === 'oublier' ? 'Supprimer' : 'Modifier'}</button></div>` : ''}</div>`;
@@ -1365,7 +1373,7 @@ function ecranParoles(m) {
 /** Sans options, on vient de « Chanter » : la chanson suivante y est le monstre suivant. defi et boss : voir jouerMorceau. */
 function ouvrirChanson(chanson, { defi = null, boss = null, suivant = CHANSONS[CHANSONS.indexOf(chanson) + 1 || -1] ?? null, suivre = suivant && (() => ouvrirChanson(suivant)), retour = ecranChant, melodies = null } = {}) {
   const cle = cleChant(chanson.id);
-  const enAventure = combat(boss ? aventure.idBoss(boss) : cle, chanson.niveau, suivant && { id: cleChant(suivant.id), niveau: suivant.niveau }, !boss, boss);
+  const enAventure = combat(boss ? aventure.idBoss(boss) : cle, chanson, suivant && { id: cleChant(suivant.id), niveau: suivant.niveau }, !boss, boss);
   if (boss && !enAventure.aventure) return ecranAventure();
   if (enAventure.aventure && defi) Object.assign(enAventure.aventure, contreFantome(defi));
   if (enAventure.aventure && !boss && !profil.petit && autres().some((p) => !p.petit)) {
@@ -1542,7 +1550,7 @@ function lancerMaison(m, n = 0) {
   if (doubleCombat(etapes, n)) return lancerMaison(m, n + 1);
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurMorceau(racine, {
-    ...optionsJeu(), ...combat(m.id, m.niveau), ...envoiDepuis(m, () => lancerMaison(m, n)), ...etapes[n], ...enCombat(etapes[n]), morceau: m, vue: profil.petit ? 'chute' : 'portee', guide: { index: n, total: etapes.length },
+    ...optionsJeu(), ...combat(m.id, m), ...envoiDepuis(m, () => lancerMaison(m, n)), ...etapes[n], ...enCombat(etapes[n]), morceau: m, vue: profil.petit ? 'chute' : 'portee', guide: { index: n, total: etapes.length },
     surFin: (bilan, mode) => { 
       if (mode === 'ecoute') return;
       const derniere = n === etapes.length - 1;

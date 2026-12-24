@@ -1,8 +1,9 @@
 // Écran de chant : les paroles défilent, l'appareil accompagne et suit la hauteur de la voix.
 // Le son du micro est analysé ici même. Il n’est ni envoyé, ni enregistré, sauf si la personne coche « Enregistrer mon essai » (voir essai.js).
 
+import { Ambiance } from './ambiance.js';
 import { Arene, Geant } from './arene.js';
-import { Combat, PARFAIT_MS, partGagnee } from './aventure.js';
+import { Combat, PARFAIT_MS, SEUILS, etoilesContinues, partGagnee } from './aventure.js';
 import { allure, transposer } from './chansons.js';
 import { COULEURS } from './scene.js';
 import { ICONES, etoiles } from './dessins.js';
@@ -491,6 +492,9 @@ export class LecteurChant {
     return `<p class="annonce-combat"><b>${esc(dessin)}</b> ${esc(nom)} t’attend ! ${regle}</p>`;
   }
 
+  /** Part de la chanson déjà chantée juste ; ce qui n'est pas encore jugé ne compte pas. */
+  partJuste() { return bilan(this.notes.map((n) => this.points.get(n) ?? { juste: false, compte: n.duree >= COURTE, duree: n.duree, raison: 'attente' })).part; }
+
   /** On se bat seulement en chantant la chanson complète. Le même combat continue après une pause. */
   engager(oui) {
     if (!this.arene) return;
@@ -498,9 +502,10 @@ export class LecteurChant {
     this.comptees = this.notes.filter((n) => n.duree >= COURTE && !this.ignorees.has(n));
     this.combat = oui ? combatChante(this.comptees.length, { petit: this.profil.petit, ecouteurs: this.reglages.ecouteurs, bonus, pouvoirs, rage }) : null;
     this.geant = oui ? new Geant(this.aventure.monstre.dessin, this.profil.petit) : null;
+    this.ambiance = oui ? Ambiance.pour(this.aventure.element, { calme: matchMedia('(prefers-reduced-motion: reduce)').matches }) : null;
     this.suiteCritiques = 0;
     this.plusLent = null; // le tempo le plus lent de ce combat, s'il a changé en route : c'est lui qui compte pour l'or
-    this.arene.preparer(this.combat);
+    this.arene.preparer(this.combat, () => ({ etoiles: etoilesContinues(this.partJuste(), SEUILS.voix), vitesse: this.combat?.feroce ? Math.min(this.plusLent ?? this.vitesse, this.vitesse) : null }));
     this.duel = this.fantome && this.combat?.feroce ? { affiche: '' } : null;
     this.$('.pointage').hidden = !this.duel;
     this.montrerDuel(0);
@@ -843,6 +848,7 @@ export class LecteurChant {
     const { xIci } = this;
     const maintenant = performance.now();
     const place = { x: L * 0.74, y: H * 0.52, taille: Math.min(H * 0.78, L * 0.34) };
+    this.ambiance?.dessiner(c, { x: 0, y: 0, l: L, h: H }, maintenant);
     this.geant?.dessiner(c, place, maintenant, 0.2);
     const x = (ms) => xIci + (ms - t) * parMs;
     const pas = (H - 24) / (this.haut - this.bas);
