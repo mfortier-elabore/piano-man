@@ -98,12 +98,12 @@ async function essai(page, genre, tonique) {
 const etat = (page) => page.evaluate(() => JSON.parse(localStorage['piano-man:v1']));
 const apercu = async (page, nom) => { if (process.env.APERCU) await page.screenshot({ path: `${process.env.APERCU}/${nom}.png` }); };
 /** Chante la chanson ouverte dans l'application, dès que la page commence. */
-async function chanterApp(page, id, voix) {
+async function chanterApp(page, id, voix, fausser = () => 0, bouton = '[data-a=chanter]') {
   const c = transposer(CHANSONS.find((x) => x.id === id), voix);
   const s = 60 / c.bpm;
   const attente = 1.7 + (c.mesures.at(-1).num === 3 ? 3 : 4) * s + 0.1;
-  await page.click('[data-a=chanter]');
-  await page.evaluate(([n, a]) => chanter(n, a), [c.lignes.flat().map((n) => [n.midi, n.debut * s, n.duree * s]), attente]);
+  await page.click(bouton);
+  await page.evaluate(([n, a]) => chanter(n, a), [c.lignes.flat().map((n, i) => [n.midi + fausser(i), n.debut * s, n.duree * s]), attente]);
   return (attente + c.longueur * s) * 1000;
 }
 const debordement = (page) => page.evaluate(() => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.barre > *, .rang > *, .entete > *, .paroles')].some((e) => { const x = e.getBoundingClientRect(); return x.width && (x.right > innerWidth + 1 || x.left < -1 || (!e.closest('.entete') && x.bottom > innerHeight + 1)); }));
@@ -372,6 +372,70 @@ await Promise.all([
     assert.match(await page.textContent('.resultat'), /Belle chanson/);
     assert.equal((await etat(page)).profils[0].morceaux['chant-fontaine'], undefined);
   }, { profil: { voix: 62 }, fuite: 0.1 }),
+  lancer('aventure, combat chanté : bien chanter avec des écouteurs bat le monstre et rapporte tout l’or', async (page) => {
+    await page.click('[data-id=clair]');
+    assert.equal(await page.locator('.arene').isVisible(), false, 'pas de combat avant de chanter');
+    assert.match(await page.textContent('.annonce-combat'), /Avec des écouteurs/);
+    await page.check('[name=ecouteurs]');
+    assert.doesNotMatch(await page.textContent('.annonce-combat'), /Avec des écouteurs/);
+    await apercu(page, 'combat-accueil');
+    const duree = await chanterApp(page, 'clair', 62);
+    await page.waitForSelector('.arene.feroce'); // le micro s'ouvre d'abord
+    await page.waitForFunction(() => /COUP CRITIQUE/.test(document.querySelector('.mot').textContent), null, { timeout: 15000 });
+    assert.ok(await page.locator('.degats.monstre').count() > 0, 'chiffres de dégâts');
+    await page.waitForTimeout(100);
+    await apercu(page, 'combat-critique');
+    assert.ok(!await debordement(page), 'combat');
+    await page.waitForSelector('.resultat', { timeout: duree });
+    await apercu(page, 'combat-victoire');
+    assert.ok(await page.locator('.arene.vaincu').count(), 'monstre battu');
+    assert.equal(await page.locator('.resultat .pleine').count(), 3);
+    assert.equal(await page.textContent('.butin b'), '💰 +30');
+    const p = (await etat(page)).profils[0];
+    assert.deepEqual([p.heros.or, p.heros.pleins['chant-clair'], p.morceaux['chant-clair']], [30, 3, 3]);
+    assert.deepEqual(p.heros.traces, {}, 'un combat chanté ne laisse pas de fantôme pour le piano');
+    await page.click('.resultat [data-a=suite]');
+    await page.waitForFunction(() => document.querySelector('.barre h1').textContent !== 'Au clair de la lune');
+  }, { profil: { voix: 62, heros: { actif: true } } }),
+  lancer('aventure, combat chanté : chanter faux fait perdre, rien n’est noté, on peut recommencer plus lentement', async (page) => {
+    await page.click('[data-id=clair]');
+    await page.check('[name=ecouteurs]');
+    await chanterApp(page, 'clair', 62, (i) => [3, -4, 5, -2, 6][i % 5]);
+    await page.waitForSelector('.arene.riposte', { timeout: 20000 });
+    await apercu(page, 'combat-riposte');
+    await page.waitForSelector('.arene.defaite', { timeout: 40000 });
+    await page.waitForTimeout(500);
+    await apercu(page, 'combat-defaite');
+    assert.ok(!await debordement(page), 'défaite');
+    assert.match(await page.textContent('.resultat'), /a gagné cette fois/);
+    const p = (await etat(page)).profils[0];
+    assert.deepEqual([p.heros.or ?? 0, p.morceaux['chant-clair']], [0, undefined]);
+    await page.click('[data-a=ralentir]');
+    await page.waitForSelector('.voile[hidden]', { state: 'attached' });
+    assert.equal(await page.locator('.arene.feroce:not(.defaite)').isVisible(), true, 'nouveau combat');
+    assert.match(await page.getAttribute('.vie', 'aria-label'), /0 %/);
+  }, { profil: { voix: 62, heros: { actif: true } }, viewport: { width: 390, height: 780 } }),
+  lancer('aventure, combat chanté sans écouteurs : doux, continue après une pause, et une voix absente n’est pas une faute', async (page) => {
+    await page.click('[data-id=clair]');
+    await page.click('[data-a=ecouter]');
+    assert.equal(await page.locator('.arene').isVisible(), false, 'pas de combat en écoutant');
+    await page.click('[data-a=reprendre]');
+    await chanterApp(page, 'clair', 62);
+    const vie = () => page.evaluate(() => parseFloat(document.querySelector('.vie i').style.width));
+    await page.waitForFunction(() => parseFloat(document.querySelector('.vie i').style.width) < 90, null, { timeout: 20000 });
+    assert.equal(await page.locator('.arene.feroce').count(), 0);
+    await apercu(page, 'combat-telephone');
+    assert.ok(!await debordement(page), 'téléphone couché');
+    await page.click('[data-a=pause]');
+    const avant = await vie();
+    await page.click('.phrases button:last-child');
+    assert.equal(await page.locator('.arene').isVisible(), true);
+    assert.equal(await vie(), avant, 'le même combat continue');
+    await page.waitForSelector('.resultat', { timeout: 60000 });
+    await apercu(page, 'combat-fin');
+    assert.ok(await page.evaluate(() => document.querySelector('.resultat').getBoundingClientRect().top >= document.querySelector('.scene').getBoundingClientRect().top - 1), 'le bilan ne couvre pas le bandeau');
+    assert.ok(!await debordement(page), 'fin sur téléphone couché');
+  }, { profil: { voix: 62, heros: { actif: true } }, viewport: { width: 780, height: 360 } }),
   lancer('application, petite tablette : écouter, écran caché, retour', async (page) => {
     assert.ok(!await debordement(page), 'liste');
     await page.click('[data-id=avignon]');

@@ -279,7 +279,7 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 @keyframes esquive { 40% { transform: translateY(-16px); } }
 @keyframes bond { 40% { transform: translateX(26px) scale(1.25); } }
 .butin { font-size: 30px; } .butin b { color: var(--ambre); margin-left: 8px; } .promotion { font-size: 30px; color: var(--ambre); }
-@media (max-height: 520px) { .resultat:has(.butin) { gap: 4px; } .resultat:has(.butin) > p:not(.butin, .promotion) { display: none; } .butin, .promotion { font-size: 20px; } .prochain { display: none; } .arene .mot { width: 120px; font-size: 16px; } .arene { padding: 0 14px 2px; } .arene b { font-size: 30px; } .arene .monstre { font-size: 34px; } }
+@media (max-height: 520px) { .resultat:has(.butin) { gap: 4px; } .resultat:has(.butin) > p:not(.butin, .promotion, .avis-chant) { display: none; } .butin, .promotion { font-size: 20px; } .prochain { display: none; } .arene .mot { width: 120px; font-size: 16px; } .arene { padding: 0 14px 2px; } .arene b { font-size: 30px; } .arene .monstre { font-size: 34px; } }
 @media (max-width: 700px) { .arene > span { display: none; } .arene .mot { width: 110px; font-size: 16px; } }
 .resultat:has(.butin) { gap: 10px; } .resultat:has(.butin) .etoile { width: 80px; height: 80px; } .resultat:has(.butin) .butin, .resultat:has(.butin) .promotion { font-size: 26px; } .resultat:has(.butin) .rang { margin-top: 0; }
 /* Boutique et attirail du héros */
@@ -297,3 +297,9 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .pointage span:last-child { opacity: 1; } .pointage.devant span:first-child { opacity: 1; } .pointage.devant span:last-child { opacity: .75; }
 .jeu.en-duel [data-a=outils], .jeu.en-duel .outils { display: none; }
 .note-defis { margin-bottom: 18px; color: var(--texte-doux); } .courrier.defi small { display: block; }
+/* Combat dans Chanter */
+.annonce-combat { font-weight: 700; } .annonce-combat b { font-size: 34px; line-height: 1; vertical-align: middle; }
+@media (max-height: 560px) { .annonce-combat b { font-size: 24px; } }
+.resultat .simple { color: var(--encre); }
+@media (max-width: 480px) { .arene { gap: 6px; padding: 0 12px 4px; } .arene .mot { width: 98px; font-size: 14px; } }
+@media (max-height: 560px) { .chant .scene:has(.resultat) + .paroles { display: none; } .chant .resultat { gap: 6px; } .chant .resultat .avis-chant { font-size: 18px; line-height: 1.25; } .chant .resultat .rang { margin-top: 0; } .chant .resultat :is(.principal, .simple) { min-height: 52px; } }

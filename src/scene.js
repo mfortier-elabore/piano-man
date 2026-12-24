@@ -1,5 +1,6 @@
 // Dessin de la musique sur canvas : notes qui tombent ou portée, avec le clavier au bas.
 
+import { Geant } from './arene.js';
 import { armure, estNoire, nomNote } from './musique.js';
 import { disposer } from './disposition.js';
 
