@@ -145,9 +145,7 @@ export class LecteurMorceau {
       },
       signaler: (e) => this.evenement(e),
     });
-    this.scene = new Scene(this.canvas, this.morceau, {
-      vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit, zone: this.zone, teintes: this.aventure?.teintes,
-    });
+    this.scene = new Scene(this.canvas, this.morceau, this.optionsScene());
     this.fini = false;
     this.preparerCombat();
     this.cacherVoile();
@@ -159,12 +157,28 @@ export class LecteurMorceau {
     this.surveillerPiano();
   }
 
+  /** En aventure, le monstre se tient derrière les notes pendant le combat. */
+  optionsScene() {
+    const enCombat = this.aventure && this.mode !== 'ecoute' && !this.boucle;
+    return {
+      vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit, zone: this.zone,
+      teintes: this.aventure?.teintes, monstre: enCombat ? this.aventure.monstre.dessin : null,
+    };
+  }
+
   /* ---------- Aventure : le morceau est un monstre ---------- */
+
+  /** Coup critique ou coup spécial : l'effet part de la touche jouée et grandit quand ils se suivent. */
+  eclater(midi, mot) {
+    this.suiteCritiques = (this.suiteCritiques ?? 0) + 1;
+    this.scene.critique(midi, performance.now(), mot, this.suiteCritiques);
+  }
 
   /** Pas de combat en écoutant ni en répétant un passage. Au tempo, le combat est féroce : on peut perdre, sauf les 5 à 7 ans. */
   preparerCombat() {
     this.perdu = false;
     this.tenues = new Map(); // notes justes encore enfoncées : touche → { debut, dureeMs, parfaite }
+    this.suiteCritiques = 0;
     if (!this.aventure) return;
     this.combat = this.mode === 'ecoute' || this.boucle ? null : new Combat(this.moteur.eleve.length, this.mode === 'tempo' && !this.profil.petit, this.aventure.bonus ?? 0);
     const arene = this.$('.arene');
@@ -223,6 +237,7 @@ export class LecteurMorceau {
     if (!this.combat?.feroce || this.fini || !this.moteur.enCours) return;
     const { mot, degats } = this.combat.relache(performance.now() - tenue.debut, tenue.dureeMs, tenue.parfaite);
     this.animer(mot === 'critique' ? 'special' : degats ? 'touche' : 'rate', MOTS[mot]);
+    if (mot === 'critique') this.eclater(midi, MOTS.critique); else this.suiteCritiques = 0;
     if (degats) this.degats(degats, 'monstre', mot === 'critique');
     this.montrerVie();
   }
@@ -236,10 +251,14 @@ export class LecteurMorceau {
       const { mot, special, degats, tenir } = this.combat.coup(e.ecartMs, dureeMs);
       this.animer(special || mot === 'critique' ? 'special' : 'touche', !feroce ? '' : special ? 'Coup spécial !' : MOTS[mot]);
       this.degats(degats, 'monstre', special || mot === 'critique');
+      if (special || mot === 'critique') this.eclater(e.note.midi, special ? 'COUP SPÉCIAL !' : MOTS.critique);
+      else { this.scene.reagir('touche', performance.now()); if (!tenir) this.suiteCritiques = 0; }
       if (tenir) this.tenues.set(e.note.midi, { debut: performance.now(), dureeMs, parfaite: mot === 'parfait' });
     } else {
       const recus = this.combat.erreur();
       this.animer(feroce ? 'riposte' : 'esquive', !feroce ? '' : e.type === 'manquee' ? 'Manqué' : 'Fausse note');
+      this.suiteCritiques = 0;
+      if (feroce) this.scene.reagir('riposte', performance.now());
       if (recus) this.degats(recus, 'heros');
     }
     this.montrerVie();
@@ -271,7 +290,8 @@ export class LecteurMorceau {
     const arene = this.$('.arene');
     arene.classList.remove('touche', 'special', 'esquive', 'riposte');
     this.$('.mot').textContent = '';
-    if (!bilan.etoiles) { arene.classList.add('fuite'); return '<p class="butin">Le monstre s’est sauvé…</p>'; }
+    if (!bilan.etoiles) { arene.classList.add('fuite'); this.scene.reagir('fuite', performance.now()); return '<p class="butin">Le monstre s’est sauvé…</p>'; }
+    this.scene.reagir('vaincu', performance.now());
     this.combat.achever();
     this.montrerVie();
     arene.classList.add('vaincu');
@@ -488,7 +508,7 @@ export class LecteurMorceau {
   }
 
   changerVue() {
-    this.scene = new Scene(this.canvas, this.morceau, { vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit, zone: this.zone, teintes: this.aventure?.teintes });
+    this.scene = new Scene(this.canvas, this.morceau, this.optionsScene());
     this.afficherCommandes();
   }
 
