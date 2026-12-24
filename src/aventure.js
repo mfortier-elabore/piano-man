@@ -8,8 +8,8 @@
 /** Du plus doux au plus coriace : le niveau du morceau choisit la rangée. */
 export const MONSTRES = [
   [['🦇', 'Chauve-souris', 'chauve-souris'], ['🕷️', 'Araignée'], ['🐀', 'Rat des caves', 'rat'], ['🍄', 'Champignon grognon', 'champignon'], ['🐌', 'Limace géante', 'limace'], ['🦂', 'Scorpion', 'scorpion']],
-  [['👺', 'Gobelin', 'gobelin'], ['💀', 'Squelette', 'squelette'], ['🐺', 'Loup gris', 'loup'], ['👻', 'Fantôme'], ['🧟', 'Zombi'], ['🐊', 'Croco des marais']],
-  [['👹', 'Ogre'], ['🐉', 'Dragon'], ['🧌', 'Troll'], ['🦑', 'Kraken'], ['🧛', 'Vampire'], ['🦖', 'Tyran']],
+  [['👺', 'Gobelin', 'gobelin'], ['💀', 'Squelette', 'squelette'], ['🐺', 'Loup gris', 'loup'], ['👻', 'Fantôme', 'fantome'], ['🧟', 'Zombi', 'zombi'], ['🐊', 'Croco des marais', 'croco']],
+  [['👹', 'Ogre', 'ogre'], ['🐉', 'Dragon', 'dragon'], ['🧌', 'Troll', 'troll'], ['🦑', 'Kraken', 'kraken'], ['🧛', 'Vampire', 'vampire'], ['🦖', 'Tyran', 'tyran']],
 ];
 export const RANGS = [[0, 'Apprenti', '🗡️'], [100, 'Aventurier', '🛡️'], [300, 'Chevalier', '⚔️'], [700, 'Légende', '👑']];
 export const OR_PAR_ETOILE = 10;
@@ -27,6 +27,24 @@ const COUP_BIEN = 0.7;
 export const TENUE_MIN_MS = 350;
 /** La note est bien tenue si on la relâche entre ces parts de sa durée, avec un quart de seconde de grâce à la fin. */
 const TENUE = { de: 0.6, a: 1.4, graceMs: 250 };
+
+/**
+ * Les éléments. Les couleurs de notes de la boutique en sont : avec celui que le monstre craint, chaque bonne note
+ * d'un vrai combat frappe plus fort (FAIBLESSE).
+ */
+export const ELEMENTS = { feu: ['🔥', 'le feu'], glace: ['❄️', 'la glace'], magie: ['✨', 'la magie'] };
+export const FAIBLESSE = 0.3;
+/**
+ * Ce que chaque monstre cache : l'élément qu'il craint, et le trésor rare qu'il laisse la première fois qu'on le bat
+ * avec trois étoiles en vrai combat. Un monstre absent d'ici craint un élément choisi d'après son nom.
+ */
+const SECRETS = {
+  '🦇': ['feu', 'Aile de nuit'], '🕷️': ['feu', 'Fil d’argent'], '🐀': ['glace', 'Fromage doré'], '🍄': ['feu', 'Spore lumineuse'], '🐌': ['glace', 'Perle de limace'], '🦂': ['glace', 'Dard de cristal'],
+  '👺': ['magie', 'Bourse du gobelin'], '💀': ['magie', 'Crâne de jade'], '🐺': ['feu', 'Croc d’argent'], '👻': ['magie', 'Lanterne hantée'], '🧟': ['feu', 'Montre arrêtée'], '🐊': ['glace', 'Écaille d’émeraude'],
+  '👹': ['magie', 'Massue géante'], '🐉': ['glace', 'Œuf de dragon'], '🧌': ['feu', 'Pierre du vieux pont'], '🦑': ['glace', 'Perle noire'], '🧛': ['feu', 'Cape écarlate'], '🦖': ['magie', 'Dent fossile'],
+};
+/** Or d'un trésor rare, selon la rangée du monstre ; le rang du héros le multiplie comme le reste. */
+export const OR_TRESOR = [20, 35, 50];
 
 /**
  * La boutique. genre : une seule chose portée par genre. bonus : ajouté aux chiffres de dégâts d'une arme.
@@ -47,7 +65,9 @@ export const GENRES = [['arme', 'Armes'], ['armure', 'Armures'], ['compagnon', '
  *   recul        part des coups du monstre qui passe (0.8 : un cinquième de moins)
  *   chances      fois où le héros est relevé quand il allait perdre
  *   or           pièces en plus par nouvelle étoile d'un vrai combat
+ *   faiblesse    force ajoutée à chaque bonne note quand les notes ont l'élément que le monstre craint (mis par le jeu)
  * Les pouvoirs changent qui gagne contre le monstre, jamais les étoiles ni le pointage d'un duel.
+ * image : nom d'un fichier de images/objets (sans .webp), montré à la place du dessin.
  * apres : l'objet qu'il faut déjà avoir pour acheter celui-ci. rang : le rang qu'il faut avoir atteint (0 Apprenti … 3 Légende).
  */
 export const BOUTIQUE = [
@@ -67,18 +87,21 @@ export const BOUTIQUE = [
   { id: 'tunique', genre: 'armure', dessin: '🥋', nom: 'Tunique de maître', prix: 300, apres: 'casque', pouvoir: { recul: 0.75 }, effet: 'Voie du guerrier. Les coups du monstre font bien moins mal' },
   { id: 'couronne', genre: 'armure', dessin: '👑', nom: 'Couronne', prix: 600, apres: 'tunique', rang: 2, pouvoir: { recul: 0.65, or: 2 }, effet: 'Les coups du monstre font un tiers moins mal, et 2 pièces de plus par nouvelle étoile' },
   // Compagnons : ils se jettent devant les coups du monstre. Plus ils sont chers, plus ils en arrêtent.
-  { id: 'souris', genre: 'compagnon', dessin: '🐭', nom: 'Souris', prix: 50, pouvoir: { pardons: 1 }, effet: 'Se jette devant le premier coup du monstre' },
+  { id: 'souris', genre: 'compagnon', dessin: '🐭', image: 'souris', nom: 'Souris', prix: 50, pouvoir: { pardons: 1 }, effet: 'Se jette devant le premier coup du monstre' },
   { id: 'chat', genre: 'compagnon', dessin: '🐱', nom: 'Chat', prix: 100, apres: 'souris', pouvoir: { pardons: 2 }, effet: 'Arrête les 2 premiers coups du monstre' },
   { id: 'perroquet', genre: 'compagnon', dessin: '🦜', nom: 'Perroquet', prix: 150, apres: 'chat', pouvoir: { pardons: 2, serie: 0.25 }, effet: 'Voie de l’attaque. Arrête 2 coups, et attaque avec toi dès 8 bonnes notes de suite' },
   { id: 'dragonnet', genre: 'compagnon', dessin: '🐲', nom: 'Dragonnet', prix: 500, apres: 'perroquet', rang: 1, pouvoir: { pardons: 3, serie: 0.5, specialFort: 1 }, effet: 'Arrête 3 coups, attaque pendant les séries et crache du feu sur le coup spécial' },
   { id: 'louveteau', genre: 'compagnon', dessin: '🐺', nom: 'Louveteau', prix: 250, apres: 'chat', pouvoir: { pardons: 2, chances: 1 }, effet: 'Voie du gardien. Arrête 2 coups, et te relève une fois quand le monstre allait gagner' },
   { id: 'ours', genre: 'compagnon', dessin: '🐻', nom: 'Ours', prix: 450, apres: 'louveteau', rang: 1, pouvoir: { pardons: 3, chances: 1, recul: 0.9 }, effet: 'Arrête 3 coups, te relève une fois, et amortit tous les autres coups' },
-  { id: 'feu', genre: 'notes', dessin: '🔥', nom: 'Feu', prix: 60, teintes: { D: '#ff8a5c', G: '#ffd24a' }, effet: 'Pour le style : change la couleur des notes' },
-  { id: 'glace', genre: 'notes', dessin: '❄️', nom: 'Glace', prix: 60, teintes: { D: '#9fe8ff', G: '#b9a8ff' }, effet: 'Pour le style : change la couleur des notes' },
-  { id: 'magie', genre: 'notes', dessin: '✨', nom: 'Magie', prix: 60, teintes: { D: '#d3a6ff', G: '#ff9bd2' }, effet: 'Pour le style : change la couleur des notes' },
+  { id: 'feu', genre: 'notes', dessin: '🔥', nom: 'Feu', prix: 60, teintes: { D: '#ff8a5c', G: '#ffd24a' }, element: 'feu', effet: 'Notes de feu : elles frappent bien plus fort les monstres qui craignent le feu' },
+  { id: 'glace', genre: 'notes', dessin: '❄️', nom: 'Glace', prix: 60, teintes: { D: '#9fe8ff', G: '#b9a8ff' }, element: 'glace', effet: 'Notes de glace : elles frappent bien plus fort les monstres qui craignent la glace' },
+  { id: 'magie', genre: 'notes', dessin: '✨', nom: 'Magie', prix: 60, teintes: { D: '#d3a6ff', G: '#ff9bd2' }, element: 'magie', effet: 'Notes magiques : elles frappent bien plus fort les monstres qui craignent la magie' },
 ];
 const ARTICLES = new Map(BOUTIQUE.map((o) => [o.id, o]));
 export const objet = (id) => ARTICLES.get(id) ?? null;
+/** Un objet peut avoir une image, rangée dans images/objets : son champ image en donne le nom, sans .webp. */
+export const imageObjet = (o) => (o?.image ? `images/objets/${o.image}.webp` : null);
+export const IMAGES_OBJETS = BOUTIQUE.map(imageObjet).filter(Boolean);
 
 /** Toujours le même monstre pour le même morceau. niveau : 1 à 3. */
 /**
@@ -92,12 +115,22 @@ export const IMAGES_MONSTRES = [...IMAGES.values()];
 /** Force des coups du monstre selon le niveau du morceau : c'est là qu'un bon équipement compte. */
 export const rageDe = (niveau) => [1, 1, 1.15, 1.3][niveau] ?? 1;
 
+function secretDe(dessin, nom) {
+  let h = 0;
+  for (const c of nom) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  const [faiblesse, tresor] = SECRETS[dessin] ?? [Object.keys(ELEMENTS)[h % 3], `Trésor de ${nom}`];
+  return { faiblesse, tresor };
+}
+
+/** Tous les monstres, rangée par rangée, pour le bestiaire. */
+export const bestiaire = () => MONSTRES.map((rangee, i) => rangee.map(([dessin, nom]) => ({ ...secretDe(dessin, nom), dessin, nom, image: imageDe(dessin), rangee: i })));
+
 export function monstreDe(id, niveau = 1) {
   const rangee = MONSTRES[Math.min(3, Math.max(1, Math.round(niveau) || 1)) - 1];
   let h = 0;
   for (const c of String(id)) h = (h * 31 + c.codePointAt(0)) >>> 0;
   const [dessin, nom] = rangee[h % rangee.length];
-  return { dessin, nom, image: imageDe(dessin) };
+  return { ...secretDe(dessin, nom), dessin, nom, image: imageDe(dessin), rangee: MONSTRES.indexOf(rangee) };
 }
 
 const entier = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -163,7 +196,7 @@ export function heros(profil) {
   // Une invitation fermée ne revient pas d'un autre appareil : on retient quand elle l'a été.
   const ferme = entier(h?.ferme);
   const salon = [salonValide(h?.salon)].find((x) => x && x.t > ferme);
-  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), modif: entier(h?.modif), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}) };
+  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), vus: propre(h?.vus), modif: entier(h?.modif), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}) };
 }
 
 /** Achète un objet et le met tout de suite. Renvoie false s'il manque de l'or ou s'il est déjà acheté. */
@@ -214,6 +247,7 @@ export function attirail(profil) {
   const mis = ['arme', 'armure', 'compagnon'].map((g) => ARTICLES.get(porte[g])).filter(Boolean);
   return {
     dessins: mis.map((o) => o.dessin), bonus: ARTICLES.get(porte.arme)?.bonus ?? 0, teintes: ARTICLES.get(porte.notes)?.teintes ?? null,
+    element: ARTICLES.get(porte.notes)?.element ?? null,
     pouvoirs: reunirPouvoirs(mis.map((o) => o.pouvoir ?? {})),
     // Qui pare et qui relève, pour le dire pendant le combat.
     aides: { pare: mis.find((o) => o.pouvoir?.pardons)?.dessin ?? '🐾', releve: mis.find((o) => o.pouvoir?.chances)?.dessin ?? '🐾' },
@@ -239,15 +273,24 @@ const jour = (ms) => { const d = new Date(ms); return d.getFullYear() * 10000 + 
  * plein : combat féroce, ou joueur de 5 à 7 ans. Chaque nouvelle étoile rapporte, comptée à part pour les deux
  * combats ; rejouer sans faire mieux rapporte un peu, une fois par jour et par morceau.
  */
-export function butin(profil, id, etoiles, plein = true, maintenant = Date.now()) {
+export function butin(profil, id, etoiles, plein = true, maintenant = Date.now(), monstre = null) {
   const h = heros(profil);
-  if (!h.actif || etoiles < 1) return { or: 0, monte: null };
+  if (!h.actif || etoiles < 1) return { or: 0, monte: null, tresor: null };
   const carnet = plein ? h.pleins : h.demis;
   const neuves = Math.max(0, etoiles - (carnet[id] ?? 0));
   const aujourdhui = jour(maintenant);
   const trouvaille = plein ? attirail(profil).pouvoirs.or ?? 0 : 0; // ce que le compagnon déniche en plus
   const prime = PRIMES[rang(h.gagne).numero] ?? 1;
-  const or = neuves ? Math.round(neuves * ((plein ? OR_PAR_ETOILE : OR_DOUX) + trouvaille) * prime) : h.battus[id] === aujourdhui ? 0 : OR_REJOUER;
+  let or = neuves ? Math.round(neuves * ((plein ? OR_PAR_ETOILE : OR_DOUX) + trouvaille) * prime) : h.battus[id] === aujourdhui ? 0 : OR_REJOUER;
+  // Le bestiaire : 1, ce monstre a été battu ; 2, il a laissé son trésor rare (trois étoiles en vrai combat, une seule fois).
+  let tresor = null;
+  if (monstre) {
+    if (plein && etoiles >= 3 && (h.vus[monstre.dessin] ?? 0) < 2) {
+      tresor = { nom: monstre.tresor, or: Math.round((OR_TRESOR[monstre.rangee] ?? OR_TRESOR[0]) * prime) };
+      or += tresor.or;
+      h.vus[monstre.dessin] = 2;
+    } else h.vus[monstre.dessin] = Math.max(h.vus[monstre.dessin] ?? 0, 1);
+  }
   const ancien = rang(h.gagne);
   carnet[id] = Math.max(carnet[id] ?? 0, etoiles);
   h.battus[id] = aujourdhui;
@@ -256,7 +299,7 @@ export function butin(profil, id, etoiles, plein = true, maintenant = Date.now()
   h.modif = maintenant;
   profil.heros = h;
   const nouveau = rang(h.gagne);
-  return { or, monte: nouveau.numero > ancien.numero ? nouveau : null };
+  return { or, monte: nouveau.numero > ancien.numero ? nouveau : null, tresor };
 }
 
 /** Deux appareils : l'or gagné, les étoiles et les achats ne se perdent pas ; pour le reste, le plus récent gagne. Rien si personne n'a commencé. */
@@ -268,7 +311,7 @@ export function fusionnerHeros(a, b) {
   const objets = [...new Set([...x.objets, ...y.objets])].sort();
   return { heros: heros({ heros: {
     actif: recent.actif, gagne: Math.max(x.gagne, y.gagne), battus: plusGrand('battus'), pleins: plusGrand('pleins'), demis: plusGrand('demis'),
-    objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'), revers: plusGrand('revers'),
+    objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'), revers: plusGrand('revers'), vus: plusGrand('vus'),
     salon: (x.salon?.t ?? 0) >= (y.salon?.t ?? 0) ? x.salon : y.salon, ferme: Math.max(x.ferme ?? 0, y.ferme ?? 0),
     traces: Object.fromEntries([...new Set([...Object.keys(x.traces), ...Object.keys(y.traces)])].sort().map((k) => [k, meilleureTrace(x.traces[k], y.traces[k])])),
   } }) };
@@ -394,7 +437,7 @@ export class Combat {
     // Une note courte et parfaite vaut 1,5 ; critique, le double.
     const force = (crit, spec) => (parfait ? 1 : COUP_BIEN) * (spec ? 2 : 1) * (crit ? 3 : this.feroce && parfait && !tenir ? 1.5 : 1);
     const nue = force(pointeNue && !tenir, specialNu);
-    const pleine = force(critique, special) + (this.feroce ? p.force ?? 0 : 0) + (critique ? p.critique ?? 0 : 0) + (special ? p.specialFort ?? 0 : 0) + (this.feroce && this.serie >= SERIE_SPECIALE ? p.serie ?? 0 : 0);
+    const pleine = force(critique, special) + (this.feroce ? (p.force ?? 0) + (p.faiblesse ?? 0) : 0) + (critique ? p.critique ?? 0 : 0) + (special ? p.specialFort ?? 0 : 0) + (this.feroce && this.serie >= SERIE_SPECIALE ? p.serie ?? 0 : 0);
     const degats = this.frapper(nue, note, pleine - nue);
     return { mot: critique ? 'critique' : parfait ? 'parfait' : ecartMs < 0 ? 'tot' : 'tard', special, degats, tenir };
   }
