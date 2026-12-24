@@ -327,7 +327,7 @@ function ecranAventure() {
       <div class="palier grande"><i data-part="${r.suivant?.part ?? 1}"></i></div>
       <p>${r.suivant ? `Encore ${r.suivant.manque} pièces d’or pour devenir ${r.suivant.nom}.` : 'Tu as atteint le plus haut rang !'}</p>
       <p class="tresor"><b>💰 ${h.or}</b><span>${battus} monstre${battus > 1 ? 's' : ''} battu${battus > 1 ? 's' : ''}</span></p>`
-    : `<p>Chaque morceau cache un monstre. Tes bonnes notes le frappent, et tes étoiles rapportent de l’or.</p>
+    : `<p>Chaque morceau cache un monstre. Tes bonnes notes le frappent, et tes étoiles rapportent de l’or.</p>${profil.petit ? '' : '<p>La musique n’attend pas : joue au bon moment, sinon le monstre riposte.</p>'}
       ${h.gagne ? `<p class="tresor"><b>💰 ${h.or}</b><span>Ton or t’attend.</span></p>` : ''}`;
   ecran(`<main class="page centre"><div class="fiche large aventure">
       <h1>Aventure</h1>
@@ -490,14 +490,17 @@ async function ecranCorbeille(retour) {
 
 const optionsJeu = () => ({ profil, piano, son, reglages, essai });
 
-/** En aventure, le morceau devient un monstre. Un exercice déjà battu ne rapporte plus que le petit bonus du jour. */
-function combat(id, niveau = 1) {
+/**
+ * En aventure, le morceau devient un monstre. suivant : le morceau qui cache le prochain monstre, s'il y en a un.
+ * Le combat doux (à mon rythme) rapporte tout l'or aux 5 à 7 ans, la moitié aux autres.
+ */
+function combat(id, niveau = 1, suivant = null) {
   if (!aventure.heros(profil).actif) return {};
   return { aventure: {
     monstre: aventure.monstreDe(id, niveau),
-    gagner: (gagnees) => {
-      const avant = profil.morceaux[id] ?? (aventure.heros(profil).battus[id] ? 3 : 0);
-      const butin = aventure.butin(profil, id, gagnees, avant);
+    suivant: suivant && aventure.monstreDe(suivant.id, suivant.niveau),
+    gagner: (gagnees, feroce) => {
+      const butin = aventure.butin(profil, id, gagnees, feroce || profil.petit);
       stock.sauver();
       return butin;
     },
@@ -621,9 +624,13 @@ const envoiDepuis = (m, revenir) => (autres().length && !m.horsPartage ? { surEn
 function jouerMorceau(m) {
   ouvert(m);
   let lecteur = null;
+  // En aventure : la musique n'attend pas (sauf pour les petits), et le monstre suivant attend après la victoire.
+  const suivant = REPERTOIRE[REPERTOIRE.indexOf(m) + 1 || -1] ?? null;
+  const enAventure = combat(m.id, m.niveau, suivant);
+  if (enAventure.aventure) Object.assign(enAventure, { ...(profil.petit ? {} : { mode: 'tempo' }), ...(suivant ? { surSuite: () => jouerMorceau(suivant) } : {}) });
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurMorceau(racine, {
-    ...optionsJeu(), ...combat(m.id, m.niveau), ...envoiDepuis(m, () => jouerMorceau(m)), morceau: m, vue: profil.petit ? 'chute' : 'portee',
+    ...optionsJeu(), ...enAventure, ...envoiDepuis(m, () => jouerMorceau(m)), morceau: m, vue: profil.petit ? 'chute' : 'portee',
     surFin: (bilan, mode) => { 
       if (mode === 'ecoute') return;
       courrier.noterEssai(profil, m.id, { reussi: bilan.etoiles > 0 });

@@ -259,8 +259,19 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .titre-heros { font-size: 34px; font-weight: 800; } .tresor { display: grid; gap: 2px; } .tresor b { font-size: 40px; }
 .arene { display: flex; align-items: center; gap: 14px; padding: 2px 20px 6px; font-weight: 700; font-size: 20px; } .arene[hidden] { display: none; }
 .arene b { font-size: 44px; line-height: 1; } .arene .monstre { font-size: 52px; transition: transform .5s, opacity .5s; }
-.arene .vie { flex: 1; height: 18px; border-radius: 9px; background: rgba(255, 255, 255, .16); overflow: hidden; display: flex; justify-content: flex-end; }
+.arene { position: relative; } .arene .vie { position: relative; flex: 1; height: 18px; border-radius: 9px; background: rgba(255, 255, 255, .16); overflow: hidden; display: flex; justify-content: flex-end; }
+.arene.feroce .vie { display: block; height: 22px; border-radius: 11px; } .arene.feroce .vie::after { content: ''; position: absolute; left: calc(50% - 2px); top: 0; width: 4px; height: 100%; background: var(--ivoire); }
+.arene.feroce .vie i { position: absolute; top: 0; border-radius: 0; background: var(--vert); transition: width .18s, left .18s; } .arene.feroce .vie i.recule { background: var(--rouge); }
+.degats { position: absolute; top: 2px; right: 34px; font-size: 26px; font-weight: 800; text-decoration: none; color: var(--ambre); text-shadow: 0 2px 0 var(--encre); pointer-events: none; animation: degats .8s ease-out forwards; }
+.degats.fort { font-size: 38px; color: #fff; } .degats.heros { right: auto; left: 34px; color: var(--corail); }
+@keyframes degats { from { transform: translateY(8px); opacity: 1; } to { transform: translateY(-34px); opacity: 0; } }
 .arene .vie i { display: block; height: 100%; border-radius: 9px; background: var(--rouge); transition: width .18s; }
+.arene .mot { display: none; width: 250px; font-style: normal; font-size: 21px; font-weight: 800; text-align: center; white-space: nowrap; color: var(--vert); } .arene.feroce .mot { display: block; }
+.arene .mot[data-genre=riposte], .arene .mot[data-genre=rate] { color: var(--corail); } .arene .mot[data-genre=special] { color: var(--ambre); }
+.arene.riposte .monstre { animation: charge .35s; } .arene.riposte .heros { animation: secousse .35s; }
+.arene.defaite .heros { transform: rotate(-90deg); opacity: .4; } .arene .heros { transition: transform .4s, opacity .4s; }
+@keyframes charge { 40% { transform: translateX(-34px) scale(1.2); } }
+.butin span { margin-left: 12px; font-size: 22px; color: var(--vert); } .prochain { font-size: 22px; font-weight: 600; }
 .arene.touche .monstre { animation: secousse .22s; } .arene.special .monstre { animation: secousse .5s; filter: drop-shadow(0 0 10px var(--ambre)); } .arene.special .heros { animation: bond .5s; }
 .arene.esquive .monstre { animation: esquive .35s; }
 .arene.vaincu .monstre { transform: rotate(120deg) scale(.4); opacity: .25; } .arene.fuite .monstre { transform: translateX(80px); opacity: 0; }
@@ -268,4 +279,6 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 @keyframes esquive { 40% { transform: translateY(-16px); } }
 @keyframes bond { 40% { transform: translateX(26px) scale(1.25); } }
 .butin { font-size: 30px; } .butin b { color: var(--ambre); margin-left: 8px; } .promotion { font-size: 30px; color: var(--ambre); }
-@media (max-height: 520px) { .resultat:has(.butin) { gap: 4px; } .resultat:has(.butin) > p:not(.butin, .promotion) { display: none; } .butin, .promotion { font-size: 20px; } .arene { padding: 0 14px 2px; } .arene b { font-size: 30px; } .arene .monstre { font-size: 34px; } }
+@media (max-height: 520px) { .resultat:has(.butin) { gap: 4px; } .resultat:has(.butin) > p:not(.butin, .promotion) { display: none; } .butin, .promotion { font-size: 20px; } .prochain { display: none; } .arene .mot { width: 120px; font-size: 16px; } .arene { padding: 0 14px 2px; } .arene b { font-size: 30px; } .arene .monstre { font-size: 34px; } }
+@media (max-width: 700px) { .arene > span { display: none; } .arene .mot { width: 110px; font-size: 16px; } }
+.resultat:has(.butin) { gap: 10px; } .resultat:has(.butin) .etoile { width: 80px; height: 80px; } .resultat:has(.butin) .butin, .resultat:has(.butin) .promotion { font-size: 26px; } .resultat:has(.butin) .rang { margin-top: 0; }

@@ -102,7 +102,29 @@ essai('premier démarrage : profil, piano, première leçon complète sans touch
   assert.equal(await page.locator('[data-a=lecon]:not([disabled]).tuile').count(), 2);
 }, { profil: null });
 
-essai('aventure : le joueur l’active, le monstre perd sa vie, les étoiles rapportent de l’or une seule fois', async (page) => {
+/** Joue un morceau au tempo, en tenant chaque note presque toute sa durée. La première note donne le départ. */
+async function jouerAuTempo(page, id, { fausses = false } = {}) {
+  const battement = 60000 / MORCEAUX[id].tempos[0].bpm;
+  const notes = MORCEAUX[id].notes.filter((n) => n.main !== 'A').map((n) => ({ midi: fausses ? n.midi + 1 : n.midi, debut: n.debut * battement, duree: n.duree * battement * 0.9 }));
+  // Les notes prévues pour un essai précédent ne doivent plus tomber.
+  await page.evaluate(() => { (window.minuteries ?? []).forEach(clearTimeout); window.minuteries = []; });
+  await page.waitForSelector('.depart');
+  await attendre(200);
+  await enfoncer(page, MORCEAUX[id].notes.find((n) => n.main !== 'A').midi);
+  await page.waitForSelector('.decompte:not([hidden])');
+  await page.evaluate((liste) => new Promise((fini) => {
+    const guetter = () => {
+      if (!document.querySelector('.decompte').hidden) { requestAnimationFrame(guetter); return; }
+      for (const n of liste) {
+        window.minuteries.push(setTimeout(() => fauxPiano.enfoncer(n.midi), n.debut), setTimeout(() => fauxPiano.relacher(n.midi), n.debut + n.duree));
+      }
+      fini();
+    };
+    guetter();
+  }), notes);
+}
+
+essai('aventure : le joueur l’active ; combat doux sans défaite, moitié de l’or, puis le monstre suivant', async (page) => {
   assert.equal(await page.locator('.bourse').count(), 0);
   await ouvrir(page, 'clair');
   assert.equal(await page.locator('.arene').count(), 0, 'pas de monstre sans le mode');
@@ -114,7 +136,9 @@ essai('aventure : le joueur l’active, le monstre perd sa vie, les étoiles rap
   await page.click('[data-a=accueil]');
   assert.equal(await page.textContent('.bourse'), '💰 0');
   await ouvrir(page, 'clair');
-  assert.equal(await page.locator('.arene').isVisible(), true);
+  assert.equal(await page.getAttribute('[data-mode=tempo]', 'aria-pressed'), 'true', 'en aventure, la musique n’attend pas');
+  await page.click('[data-mode=attente]');
+  assert.equal(await page.evaluate(() => document.querySelector('.arene').classList.contains('feroce')), false);
   const vie = () => page.evaluate(() => parseFloat(document.querySelector('.vie i').style.width));
   assert.equal(await vie(), 100);
   await enfoncer(page, 61); // fausse note : le monstre esquive, sa vie ne bouge pas
@@ -126,29 +150,71 @@ essai('aventure : le joueur l’active, le monstre perd sa vie, les étoiles rap
   assert.equal(await vie(), 0);
   assert.equal(await page.evaluate(() => document.querySelector('.arene').classList.contains('vaincu')), true);
   const gagnees = await page.locator('.resultat .pleine').count();
-  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 10}`);
+  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 5}`);
   let p = (await etat(page)).profils[0];
-  assert.deepEqual([p.heros.or, p.heros.gagne, p.morceaux.clair], [gagnees * 10, gagnees * 10, gagnees]);
+  assert.deepEqual([p.heros.or, p.heros.demis.clair, p.morceaux.clair], [gagnees * 5, gagnees, gagnees]);
   // Rejouer le même jour sans faire mieux ne rapporte rien.
   await page.click('.resultat [data-a=reprendre]');
-  assert.equal(await vie(), 100);
   await toutJouer(page, 'clair');
   await page.waitForSelector('.resultat', { timeout: 30000 });
   assert.equal(await page.locator('.butin b').count(), 0);
+  // Continuer mène au monstre suivant.
+  assert.match(await page.textContent('.prochain'), /Prochain monstre/);
+  const titre = await page.textContent('.barre h1');
+  await page.click('.resultat [data-a=suite]');
+  await page.waitForFunction((t) => document.querySelector('.barre h1')?.textContent !== t, titre);
+  assert.equal(await page.locator('.arene.feroce').isVisible(), true);
   // En écoutant, pas de combat.
-  await page.click('.resultat [data-a=reprendre]');
   await page.click('[data-mode=ecoute]');
   assert.equal(await page.locator('.arene').isVisible(), false);
   await page.click('[data-a=retour]');
   await page.click('nav [data-a=accueil]');
-  assert.equal(await page.textContent('.carte-aventure strong'), `💰 ${gagnees * 10}`);
-  assert.equal(await page.evaluate(() => parseFloat(document.querySelector('.carte-aventure [data-part]').style.width)), gagnees * 10);
+  assert.equal(await page.textContent('.carte-aventure strong'), `💰 ${gagnees * 5}`);
   await page.click('.carte-aventure');
   await page.click('[data-a=basculer]');
   p = (await etat(page)).profils[0];
-  assert.deepEqual([p.heros.actif, p.heros.or], [false, gagnees * 10]);
+  assert.deepEqual([p.heros.actif, p.heros.or], [false, gagnees * 5]);
   assert.equal(await page.locator('.bourse').count(), 0);
 });
+
+essai('aventure, combat féroce : les fausses notes font perdre, les notes bien tenues font gagner tout l’or', async (page) => {
+  await ouvrir(page, 'clair');
+  assert.equal(await page.locator('.arene.feroce').isVisible(), true);
+  await jouerAuTempo(page, 'clair', { fausses: true });
+  await page.waitForSelector('.arene.defaite', { timeout: 20000 });
+  assert.match(await page.textContent('.resultat .butin'), /a gagné cette fois/);
+  assert.match(await page.getAttribute('.vie', 'aria-label'), /Le monstre a l’avantage : 100 %/);
+  let p = (await etat(page)).profils[0];
+  assert.deepEqual([p.heros.or ?? 0, p.morceaux.clair], [0, undefined], 'une défaite ne note rien');
+  await page.click('.resultat [data-a=reprendre]');
+  await jouerAuTempo(page, 'clair');
+  await page.waitForFunction(() => /COUP CRITIQUE|Bien tenue/.test(document.querySelector('.mot').textContent), null, { timeout: 15000 });
+  assert.ok(await page.locator('.degats.monstre').count() > 0, 'chiffres de dégâts');
+  await page.waitForSelector('.resultat', { timeout: 40000 });
+  assert.equal(await page.evaluate(() => document.querySelector('.arene').classList.contains('vaincu')), true);
+  const gagnees = await page.locator('.resultat .pleine').count();
+  assert.ok(gagnees >= 2, `${gagnees} étoiles`);
+  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 10}`);
+  p = (await etat(page)).profils[0];
+  assert.deepEqual([p.heros.or, p.heros.pleins.clair], [gagnees * 10, gagnees]);
+  // Après une défaite, on peut choisir le combat doux.
+  await page.click('.resultat [data-a=reprendre]');
+  await jouerAuTempo(page, 'clair', { fausses: true });
+  await page.waitForSelector('.arene.defaite', { timeout: 20000 });
+  await page.click('[data-a=doux]');
+  assert.equal(await page.getAttribute('[data-mode=attente]', 'aria-pressed'), 'true');
+  assert.equal(await page.locator('.arene.feroce').count(), 0);
+}, { profil: { heros: { actif: true } } });
+
+essai('aventure, 5 à 7 ans : la musique attend toujours, et rapporte tout l’or', async (page) => {
+  await ouvrir(page, 'clair');
+  assert.equal(await page.locator('.arene').isVisible(), true);
+  assert.equal(await page.locator('.arene.feroce').count(), 0);
+  await toutJouer(page, 'clair');
+  await page.waitForSelector('.resultat', { timeout: 30000 });
+  const gagnees = await page.locator('.resultat .pleine').count();
+  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 10}`);
+}, { profil: { petit: true, heros: { actif: true } } });
 
 essai('accompagnement : attend l’étudiant, sort sur le canal 11, s’éteint en quittant', async (page) => {
   await ouvrir(page, 'clair');

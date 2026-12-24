@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Combat, MONSTRES, OR_PAR_ETOILE, OR_REJOUER, SERIE_SPECIALE, activer, butin, fusionnerHeros, heros, monstreDe, rang } from '../src/aventure.js';
+import { Combat, MONSTRES, OR_DOUX, OR_PAR_ETOILE, OR_REJOUER, PARFAIT_MS, SERIE_SPECIALE, TENUE_MIN_MS, activer, butin, fusionnerHeros, heros, monstreDe, rang } from '../src/aventure.js';
 import { fusionner, canonique } from '../src/synchro.js';
 
 const joueur = (h) => ({ id: 'a', nom: 'Léa', avatar: '🦊', lecons: {}, morceaux: {}, ...(h ? { heros: h } : {}) });
@@ -14,30 +14,79 @@ test('monstre : toujours le même pour un morceau, plus coriace avec le niveau',
   assert.ok(MONSTRES[2].some(([d]) => d === monstreDe('x', 9).dessin));
 });
 
-test('combat : la vie descend avec les bonnes notes, une série donne un coup spécial, une fausse note la casse', () => {
+test('combat doux : la vie du monstre descend avec les bonnes notes, on ne peut pas perdre', () => {
   const c = new Combat(16);
-  for (let i = 1; i < SERIE_SPECIALE; i++) assert.equal(c.coup(), false);
-  assert.equal(c.coup(), true);
+  for (let i = 1; i < SERIE_SPECIALE; i++) assert.deepEqual(c.coup(300), { mot: 'parfait', special: false, degats: 10 + i, tenir: false });
+  assert.deepEqual(c.coup(), { mot: 'parfait', special: true, degats: 36, tenir: false });
   assert.equal(c.vie, 0.5);
-  c.coup();
-  c.esquive();
-  for (let i = 1; i < SERIE_SPECIALE; i++) assert.equal(c.coup(), false);
-  assert.equal(c.vie, 0);
+  for (let i = 0; i < 50; i++) assert.equal(c.erreur(), 0);
+  assert.deepEqual([c.serie, c.perdu, c.meilleure], [0, false, 8]);
   assert.equal(new Combat(0).vie, 1);
+});
+
+test('combat féroce : la ligne part du centre, le moment compte, les erreurs la ramènent vers le héros, on peut perdre', () => {
+  const c = new Combat(20, true);
+  assert.equal(c.equilibre, 0);
+  assert.equal(c.coup(PARFAIT_MS, 1000).mot, 'parfait');
+  const pas = c.equilibre;
+  assert.ok(Math.abs(pas - 1 / 18) < 1e-9);
+  assert.equal(c.coup(-PARFAIT_MS - 1, 1000).mot, 'tot');
+  const tard = c.coup(200, 1000);
+  assert.deepEqual([tard.mot, tard.degats], ['tard', 9]);
+  assert.ok(Math.abs(c.equilibre - 2.4 * pas) < 1e-9, 'une note décalée pousse moins');
+  assert.ok(c.erreur() > 0);
+  assert.ok(Math.abs(c.equilibre - (2.4 * pas - 0.2)) < 1e-9);
+  assert.equal(c.serie, 0);
+  for (let i = 0; i < 5; i++) c.erreur();
+  assert.deepEqual([c.equilibre, c.perdu], [-1, true]);
+  // Un sans-faute accule le monstre avant la fin, sans dépasser le bout.
+  const d = new Combat(20, true);
+  for (let i = 0; i < 20; i++) { d.coup(0, 1000); d.relache(1000, 1000, true); }
+  assert.deepEqual([d.equilibre, d.perdu, d.meilleure], [1, false, 20]);
+  // Sept notes justes sur dix : on tient jusqu'au bout. Une sur deux : on perd en route.
+  const jouer = (bonnes, sur) => { const x = new Combat(60, true); for (let i = 0; i < 60 && !x.perdu; i++) if (i % sur < bonnes) x.coup(); else x.erreur(); return x.perdu; };
+  assert.deepEqual([jouer(8, 10), jouer(1, 2)], [false, true]);
+  assert.equal(new Combat(4, true).recul, 0.25);
+});
+
+test('combat féroce : la durée compte, attaque et relâchement au bon moment font un coup critique', () => {
+  const c = new Combat(20, true);
+  const longue = c.coup(0, 1000);
+  assert.deepEqual([longue.mot, longue.tenir], ['parfait', true]);
+  const avant = c.equilibre;
+  assert.deepEqual(c.relache(500, 1000, true), { mot: 'court', degats: 0 });
+  assert.deepEqual(c.relache(1700, 1000, true), { mot: 'long', degats: 0 });
+  assert.equal(c.equilibre, avant, 'une note mal tenue n’enlève rien');
+  assert.equal(c.relache(1600, 1000, true).mot, 'critique');
+  assert.ok(Math.abs(c.equilibre - 2 * avant) < 1e-9);
+  assert.deepEqual(c.relache(900, 1000, false), { mot: 'tenue', degats: 6 });
+  // Note courte : seule l'attaque est jugée.
+  const courte = c.coup(10, TENUE_MIN_MS - 1);
+  assert.deepEqual([courte.mot, courte.tenir, courte.degats], ['critique', false, 18]);
+  assert.equal(c.coup(150, 100).mot, 'tard');
+  // En combat doux, rien à tenir.
+  assert.equal(new Combat(8).coup(0, 2000).tenir, false);
 });
 
 test('butin : rien sans le mode, chaque nouvelle étoile rapporte, rejouer rapporte un peu une fois par jour', () => {
   const p = joueur();
-  assert.deepEqual(butin(p, 'clair', 3, 0, MIDI), { or: 0, monte: null });
+  assert.deepEqual(butin(p, 'clair', 3, true, MIDI), { or: 0, monte: null });
   assert.equal(p.heros, undefined);
   activer(p, true, MIDI);
-  assert.equal(butin(p, 'clair', 0, 0, MIDI).or, 0);
-  assert.equal(butin(p, 'clair', 2, 0, MIDI).or, 2 * OR_PAR_ETOILE);
-  assert.equal(butin(p, 'clair', 2, 2, MIDI).or, 0, 'déjà battu aujourd’hui');
-  assert.equal(butin(p, 'clair', 3, 2, MIDI).or, OR_PAR_ETOILE);
-  assert.equal(butin(p, 'clair', 1, 3, MIDI + JOUR).or, OR_REJOUER);
-  assert.equal(butin(p, 'joie', 1, 3, MIDI).or, OR_REJOUER, 'déjà trois étoiles avant l’aventure');
-  assert.deepEqual([p.heros.or, p.heros.gagne], [34, 34]);
+  assert.equal(butin(p, 'clair', 0, true, MIDI).or, 0);
+  assert.equal(butin(p, 'clair', 2, true, MIDI).or, 2 * OR_PAR_ETOILE);
+  assert.equal(butin(p, 'clair', 2, true, MIDI).or, 0, 'déjà battu aujourd’hui');
+  assert.equal(butin(p, 'clair', 3, true, MIDI).or, OR_PAR_ETOILE);
+  assert.equal(butin(p, 'clair', 1, true, MIDI + JOUR).or, OR_REJOUER);
+  assert.deepEqual([p.heros.or, p.heros.gagne, p.heros.pleins.clair], [32, 32, 3]);
+});
+
+test('butin : le combat doux rapporte la moitié, compté à part du combat féroce', () => {
+  const p = joueur({ actif: true });
+  assert.equal(butin(p, 'joie', 3, false, MIDI).or, 3 * OR_DOUX);
+  assert.equal(butin(p, 'joie', 2, true, MIDI).or, 2 * OR_PAR_ETOILE, 'le combat féroce reste à gagner');
+  assert.equal(butin(p, 'joie', 3, false, MIDI).or, 0);
+  assert.deepEqual([p.heros.demis, p.heros.pleins, p.heros.or], [{ joie: 3 }, { joie: 2 }, 35]);
 });
 
 test('rang : monte avec l’or gagné, et le butin l’annonce', () => {
@@ -45,20 +94,20 @@ test('rang : monte avec l’or gagné, et le butin l’annonce', () => {
   assert.deepEqual([rang(50).suivant.manque, rang(50).suivant.part], [50, 0.5]);
   assert.equal(rang(5000).suivant, null);
   const p = joueur({ actif: true, or: 5, gagne: 95 });
-  assert.equal(butin(p, 'a', 1, 0, MIDI).monte.nom, 'Aventurier');
-  assert.equal(butin(p, 'b', 1, 0, MIDI).monte, null);
+  assert.equal(butin(p, 'a', 1, true, MIDI).monte.nom, 'Aventurier');
+  assert.equal(butin(p, 'b', 1, true, MIDI).monte, null);
 });
 
 test('aventure reçue d’ailleurs : ce qui est étrange est corrigé', () => {
-  assert.deepEqual(heros(joueur({ actif: 'oui', or: -4, gagne: 'x', battus: { a: 1, b: 'z' }, modif: 3.7 })), { actif: false, or: 0, gagne: 0, battus: { a: 1 }, modif: 3 });
-  assert.deepEqual(heros({}), { actif: false, or: 0, gagne: 0, battus: {}, modif: 0 });
+  assert.deepEqual(heros(joueur({ actif: 'oui', or: -4, gagne: 'x', battus: { a: 1, b: 'z' }, modif: 3.7 })), { actif: false, or: 0, gagne: 0, battus: { a: 1 }, pleins: {}, demis: {}, modif: 3 });
+  assert.deepEqual(heros({}), { actif: false, or: 0, gagne: 0, battus: {}, pleins: {}, demis: {}, modif: 0 });
 });
 
 test('deux appareils : l’or ne se perd pas, le dernier choix d’activer gagne, l’ordre ne compte pas', () => {
-  const ici = joueur({ actif: true, or: 30, gagne: 50, battus: { a: 20261224 }, modif: 10 });
-  const ailleurs = joueur({ actif: false, or: 10, gagne: 10, battus: { a: 20261223, b: 20261222 }, modif: 20 });
+  const ici = joueur({ actif: true, or: 30, gagne: 50, battus: { a: 20261224 }, pleins: { a: 2 }, demis: { a: 3 }, modif: 10 });
+  const ailleurs = joueur({ actif: false, or: 10, gagne: 10, battus: { a: 20261223, b: 20261222 }, pleins: { a: 3, b: 1 }, modif: 20 });
   const f = fusionnerHeros(ici, ailleurs).heros;
-  assert.deepEqual(f, { actif: false, or: 30, gagne: 50, battus: { a: 20261224, b: 20261222 }, modif: 20 });
+  assert.deepEqual(f, { actif: false, or: 30, gagne: 50, battus: { a: 20261224, b: 20261222 }, pleins: { a: 3, b: 1 }, demis: { a: 3 }, modif: 20 });
   assert.deepEqual(fusionnerHeros(ailleurs, ici).heros, f);
   assert.deepEqual(fusionnerHeros(joueur(), joueur()), {});
   assert.equal(fusionnerHeros(joueur(), ici).heros.or, 30);
@@ -71,6 +120,6 @@ test('deux appareils : l’or ne se perd pas, le dernier choix d’activer gagne
 
 test('aventure venue du réseau : vérifiée avant d’être gardée', async () => {
   const { verifier } = await import('../src/synchro.js');
-  assert.deepEqual(verifier('profil', 'a', JSON.stringify(joueur({ actif: true, or: 'beaucoup', gagne: 12 }))).heros, { actif: true, or: 0, gagne: 12, battus: {}, modif: 0 });
+  assert.deepEqual(verifier('profil', 'a', JSON.stringify(joueur({ actif: true, or: 'beaucoup', gagne: 12 }))).heros, { actif: true, or: 0, gagne: 12, battus: {}, pleins: {}, demis: {}, modif: 0 });
   assert.equal('heros' in verifier('profil', 'a', JSON.stringify(joueur())), false);
 });
