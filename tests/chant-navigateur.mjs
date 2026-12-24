@@ -390,9 +390,11 @@ await Promise.all([
     await apercu(page, 'combat-victoire');
     assert.ok(await page.locator('.arene.vaincu').count(), 'monstre battu');
     assert.equal(await page.locator('.resultat .pleine').count(), 3);
-    assert.equal(await page.textContent('.butin b'), '💰 +19');
+    assert.equal(await page.textContent('.butin b'), '💰 +12');
+    assert.match(await page.textContent('.bourse-finale'), /💰 12/);
+    assert.match(await page.textContent('.or-combat'), /💰 7/);
     const p = (await etat(page)).profils[0];
-    assert.deepEqual([p.heros.or, p.heros.pleins['chant-clair'], p.morceaux['chant-clair']], [19, 3.6, 3]);
+    assert.deepEqual([p.heros.or, p.heros.pleins['chant-clair'], p.morceaux['chant-clair']], [12, 3.6, 3]);
     assert.deepEqual(Object.keys(p.heros.traces), ['chant-clair'], 'le combat chanté laisse son propre fantôme, à part du piano');
     assert.equal(p.heros.traces['chant-clair'].v, 130);
     await page.click('.resultat [data-a=suite]');

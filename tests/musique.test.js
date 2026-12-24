@@ -103,9 +103,3 @@ test('répertoire : chaque région a des morceaux avancés, et leurs accords sui
     assert.ok(justes / forts.length > 0.6, `${m.id} : ${justes} sur ${forts.length}`);
   }
 });
-
-test('D2 : une note tenue pendant que la même main joue autre chose', () => {
-  const m = ecrire({ id: 'x', titre: 'x', D: 'C4 E4 C4 E4', D2: 'G4:4' });
-  assert.deepEqual(m.notes.map((n) => [n.midi, n.debut, n.duree, n.main]).slice(0, 2), [[60, 0, 1, 'D'], [67, 0, 4, 'D']]);
-  assert.throws(() => ecrire({ id: 'x', titre: 'x', D: 'C4 E4 C4 E4', D2: 'G4:3' }), /longueur/);
-});

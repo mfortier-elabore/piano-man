@@ -1,8 +1,9 @@
 // Écran de chant : les paroles défilent, l'appareil accompagne et suit la hauteur de la voix.
 // Le son du micro est analysé ici même. Il n’est ni envoyé, ni enregistré, sauf si la personne coche « Enregistrer mon essai » (voir essai.js).
 
+import { Ambiance } from './ambiance.js';
 import { Arene, Geant } from './arene.js';
-import { Combat, OR_NIVEAU, PARFAIT_MS, partGagnee } from './aventure.js';
+import { Combat, OR_NIVEAU, PARFAIT_MS, SEUILS, etoilesContinues, partGagnee } from './aventure.js';
 import { allure, transposer } from './chansons.js';
 import { COULEURS } from './scene.js';
 import { ICONES, etoiles } from './dessins.js';
@@ -313,6 +314,8 @@ export class LecteurChant {
   get fantome() { return this.aventure?.fantome ?? null; }
   /** Vitesse de la musique. Un duel se chante à celle du fantôme. */
   get vitesse() { return this.fantome ? this.fantome.vitesse / 100 : this.part; }
+  /** Vitesse qui compte pour l'or : la plus lente depuis le début du combat. */
+  get vitesseCombat() { return Math.min(this.vitesse, this.plusLent ?? Infinity); }
   /** Rang dans EXIGENCES. Un duel se chante au niveau du fantôme. Pour les petits, ou sans écouteurs, toujours facile. */
   get niveau() {
     if (this.fantome) return this.fantome.niveau ?? 0;
@@ -536,6 +539,9 @@ export class LecteurChant {
     return `<p class="annonce-combat"><b>${esc(dessin)}</b> ${esc(nom)} t’attend ! ${regle}</p>`;
   }
 
+  /** Part de la chanson déjà chantée juste ; ce qui n'est pas encore jugé ne compte pas. */
+  partJuste() { return bilan(this.notes.map((n) => this.points.get(n) ?? { juste: false, compte: n.duree >= COURTE, duree: n.duree, raison: 'attente' })).part; }
+
   /** On se bat seulement en chantant la chanson complète. Le même combat continue après une pause. */
   engager(oui) {
     if (!this.arene) return;
@@ -543,9 +549,10 @@ export class LecteurChant {
     this.comptees = this.notes.filter((n) => n.duree >= COURTE && !this.ignorees.has(n));
     this.combat = oui ? combatChante(this.comptees.length, { petit: this.profil.petit, ecouteurs: this.reglages.ecouteurs, bonus, pouvoirs, rage }) : null;
     this.geant = oui ? new Geant(this.aventure.monstre.dessin, this.profil.petit) : null;
+    this.ambiance = oui ? Ambiance.pour(this.aventure.element, { calme: matchMedia('(prefers-reduced-motion: reduce)').matches }) : null;
     this.suiteCritiques = 0;
     this.plusLent = null; // le tempo le plus lent de ce combat, s'il a changé en route : c'est lui qui compte pour l'or
-    this.arene.preparer(this.combat);
+    this.arene.preparer(this.combat, () => ({ etoiles: etoilesContinues(this.partJuste(), SEUILS.voix), vitesse: this.combat?.feroce ? this.vitesseCombat : null, exigence: this.niveau }));
     this.duel = this.fantome && this.combat?.feroce ? { affiche: '' } : null;
     this.$('.pointage').hidden = !this.duel;
     this.montrerDuel(0);
@@ -822,7 +829,7 @@ export class LecteurChant {
     this.precedent = r.justes;
     this.geant?.reagir(r.etoiles ? 'vaincu' : 'fuite', performance.now());
     const vrai = r.etoiles && this.combat?.feroce;
-    const trace = vrai ? { s: this.combat.trace(this.comptees), v: Math.round(Math.min(this.vitesse, this.plusLent ?? 1.5) * 100), n: this.niveau } : null;
+    const trace = vrai ? { s: this.combat.trace(this.comptees), v: Math.round(this.vitesseCombat * 100), n: this.niveau } : null;
     const butin = this.combat ? this.arene.finir(r.etoiles, { trace, duel: () => this.finirDuel() }) : ''; // avant de noter les étoiles
     if (r.etoiles) { this.surFin?.(r.etoiles); this.son.bravo(); }
     const message = { sautee: 'Chante-la au complet pour les gagner.', silence: 'Je n’ai presque pas entendu ta voix. Approche-toi du micro et recommence.',
@@ -890,6 +897,7 @@ export class LecteurChant {
     const { xIci } = this;
     const maintenant = performance.now();
     const place = { x: L * 0.74, y: H * 0.52, taille: Math.min(H * 0.78, L * 0.34) };
+    this.ambiance?.dessiner(c, { x: 0, y: 0, l: L, h: H }, maintenant);
     this.geant?.dessiner(c, place, maintenant, 0.2);
     const x = (ms) => xIci + (ms - t) * parMs;
     const pas = (H - 24) / (this.haut - this.bas);
