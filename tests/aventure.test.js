@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOUTIQUE, Combat, GENRES, MONSTRES, OR_DOUX, OR_PAR_ETOILE, OR_REJOUER, PARFAIT_MS, SERIE_SPECIALE, TENUE_MIN_MS, acheter, activer, attirail, butin, fusionnerHeros, heros, monstreDe, objet, porter, rang, OR_DUEL, defis, duel, ecrireTrace, garderTrace, lireTrace, scoreTrace } from '../src/aventure.js';
+import { BOUTIQUE, Combat, GENRES, MONSTRES, OR_DOUX, OR_PAR_ETOILE, OR_REJOUER, PARFAIT_MS, SERIE_SPECIALE, TENUE_MIN_MS, acheter, activer, attirail, butin, fusionnerHeros, heros, monstreDe, objet, porter, rang, OR_DUEL, defis, duel, ecrireTrace, garderTrace, lireTrace, scoreTrace, cleChant, etaler, etatRegion, partGagnee } from '../src/aventure.js';
 import { fusionner, canonique } from '../src/synchro.js';
 
 const joueur = (h) => ({ id: 'a', nom: 'Léa', avatar: '🦊', lecons: {}, morceaux: {}, ...(h ? { heros: h } : {}) });
@@ -437,4 +437,17 @@ test('missions : la chasse du jour et les quêtes sont payées une fois, dès qu
   const f = fusionnerHeros(q, p).heros;
   assert.equal(f.chasse, heros(p).chasse);
   assert.equal(f.quetes.m10, 1);
+});
+
+test('voix contre piano : le combat s’étale sur un autre nombre de notes sans changer son total', () => {
+  const forces = [1, 2, 0, 1.5];
+  for (const n of [1, 3, 4, 11]) assert.ok(Math.abs(etaler(forces, n).reduce((a, b) => a + b, 0) - 4.5) < 1e-9);
+  assert.deepEqual(etaler(forces, 4), forces);
+  assert.equal(partGagnee(forces, 0.5), 3);
+  assert.equal(partGagnee(forces, 2), 4.5);
+});
+
+test('carte : un monstre battu en chantant compte pour sa région, une seule fois', () => {
+  const p = joueur({ actif: true, pleins: { clair: 2, [cleChant('clair')]: 3 }, demis: { [cleChant('jacques')]: 1 } });
+  assert.equal(etatRegion(p, 'comptines', ['clair', 'jacques', 'maman']).battus, 2);
 });

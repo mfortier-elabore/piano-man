@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CHANSONS, chansonMaison, melodieChantable, transposer } from '../src/chansons.js';
+import { CHANSONS, chansonDe, chansonMaison, melodieChantable, transposer, voiesDe } from '../src/chansons.js';
+import { REPERTOIRE } from '../src/lecons.js';
 import { composerLecon } from '../src/lecon-maison.js';
 import { couperParoles, lireParoles } from '../src/paroles.js';
 import { allonger, changerSilence, couperEnDeux, effacer, mettreEnRythme, notesDeVoix, placerOctave, rendreFacile } from '../src/transcrire.js';
-import { bilan, combatChante, doublees, ecarter, jugerNote, pointer } from '../src/chant.js';
+import { bilan, combatChante, coupChante, doublees, ecarter, jugerNote, pointer } from '../src/chant.js';
 import { DUREE, accompagnement, melodie } from '../chant/phrase.js';
 import { ecart, entendue, estimer, expliquer, mesurerRetard, noter, noterLibre } from '../src/voix.js';
 
@@ -361,4 +362,75 @@ test('combat chanté : bien chanter gagne, chanter faux perd, une voix absente n
   const muet = verdicts([]);
   assert.ok(muet.every((v) => v === null), muet.join());
   assert.equal(jouer(muet, feroce).equilibre, 0);
+});
+
+/* La voix à la place du piano */
+
+test('tout le répertoire se chante : une ligne, des notes assez longues, l’air entier pour guider', () => {
+  for (const m of REPERTOIRE) {
+    const c = transposer(chansonDe(m), 62);
+    const notes = c.lignes.flat();
+    const ms = 60000 / c.bpm;
+    assert.ok(notes.length >= 8, m.titre);
+    notes.forEach((n, i) => { if (i) assert.ok(n.debut >= notes[i - 1].debut + notes[i - 1].duree - 1e-6, `${m.titre} : une note à la fois`); });
+    const parole = CHANSONS.some((x) => x.id === m.id);
+    if (!parole) assert.ok(notes.filter((n) => n.duree * ms < 260).length <= notes.length * 0.4, `${m.titre} : trop rapide`);
+    assert.ok(notes.some((n) => n.duree * ms >= 260), m.titre);
+  }
+});
+
+test('passage trop rapide : une note par temps, et l’air complet joué dans les écouteurs', () => {
+  const vite = air(Array.from({ length: 32 }, (_, i) => [i / 4, 0.25, 60 + (i % 4)]));
+  const c = chansonMaison(vite);
+  assert.deepEqual(c.lignes.flat().map((n) => [n.debut, n.duree, n.midi]), Array.from({ length: 8 }, (_, i) => [i, 1, 60]));
+  assert.equal(c.air.length, 32);
+  assert.equal(transposer(c, 65).air[0].midi, transposer(c, 65).lignes[0][0].midi, 'le guide suit la voix');
+  assert.equal(chansonMaison({ ...vite, paroles: 'la la la la' }).lignes.flat().length, 32, 'des paroles déjà placées ne bougent pas');
+});
+
+test('accords : la mélodie est au choix, une note tenue au-dessus reste la mélodie', () => {
+  const m = air([0, 1, 2, 3].flatMap((t) => [[t, 1, 72], [t, 1, 64], [t, 1, 67], [t, 1, 40, 'G'], [t + 0.5, 0.5, 43, 'G']]));
+  assert.deepEqual(voiesDe(m), ['haut', 'bas', 'gauche']);
+  assert.deepEqual(melodieChantable(m)[0], { debut: 0, duree: 1, midi: 72, autres: [64, 67] });
+  assert.equal(chansonMaison(m, 'bas').lignes[0][0].midi, 64);
+  assert.deepEqual(chansonMaison(m, 'gauche').accompagnement.map((n) => n.midi).slice(0, 3), [72, 64, 67]);
+  assert.deepEqual(melodieChantable(air([[0, 4, 72], [1, 1, 60], [2, 1, 62], [4, 1, 71]])).map((n) => n.midi), [72, 71]);
+  assert.deepEqual(voiesDe(air([[0, 1, 60], [1, 1, 62]])), ['haut']);
+});
+
+test('tempo qui change : la chanson dure pareil', () => {
+  const c = chansonMaison(air([[0, 1, 60], [1, 1, 62], [2, 1, 64], [3, 1, 65]], { tempos: [{ temps: 0, bpm: 120 }, { temps: 2, bpm: 60 }] }));
+  assert.deepEqual(c.lignes.flat().map((n) => [n.debut, n.duree]), [[0, 1], [1, 1], [2, 2], [4, 2]]);
+});
+
+test('dans un accord, chanter une autre de ses notes compte ; une note étrangère reste fausse', () => {
+  const chantees = [64, 69, 65].map((midi, i) => ({ debut: i * 600, duree: 600, midi }));
+  const t = trames(chanter(chantees, 2200));
+  const cible = [67, 65, 70].map((midi, i) => ({ debut: i * 600, duree: 600, midi }));
+  const r = pointer(t, cible.map((n, i) => ({ ...n, autres: [[64, 60], [69, 72], [60]][i] })), undefined, { retard: 60 });
+  assert.deepEqual(r.map((p) => p.juste), [true, true, false]);
+  assert.deepEqual(r.map((p) => p.midi), [64, 69, undefined]);
+  assert.ok(pointer(t, cible, undefined, { retard: 60 }).filter((p) => p.juste).length <= 1);
+});
+
+test('combat chanté : une longue note juste vaut autant qu’au piano, et les objets servent', () => {
+  const n = { debut: 0, duree: 500, midi: 60 };
+  const c = combatChante(20, { petit: false, ecouteurs: true, pouvoirs: { pardons: 1, force: 0.5 }, rage: 1.3 });
+  coupChante(c, 'critique', n);
+  assert.equal(c.score, 20);
+  assert.equal(c.erreur(), 0);
+  assert.equal(c.aide, 'pare');
+  c.erreur();
+  assert.ok(c.equilibre < 0.1);
+  c.oublier([n]);
+  assert.equal(c.score, 0);
+  assert.equal(combatChante(20, { petit: false, ecouteurs: true, rage: 1.3 }).recul > combatChante(20, { petit: false, ecouteurs: true }).recul, true);
+});
+
+test('« la la » sans couper la voix : deux notes ; une note tenue qui faiblit : une seule', () => {
+  const trame = (i, niveau, midi = 60, clarte = 0.99) => ({ t: (i * 1000) / 60, niveau, midi, clarte });
+  const creux = [-22, -23, -25, -27, -28, -28, -26, -22];
+  const suite = (trouble) => Array.from({ length: 60 }, (_, i) => { const k = i - 27; return k >= 0 && k < 8 ? trame(i, creux[k], trouble && k > 2 && k < 6 ? 59.4 : 60, trouble && k > 2 && k < 7 ? 0.9 : 0.99) : trame(i, -21); });
+  assert.equal(notesDeVoix(suite(true), { seuil: -60 }).length, 2);
+  assert.equal(notesDeVoix(suite(false), { seuil: -60 }).length, 1);
 });

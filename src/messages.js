@@ -34,7 +34,7 @@ const recent = (a, b) => b.date - a.date;
 /** Ce que les autres ont envoyé à ce joueur, le plus récent d'abord. */
 export const recus = (profil, profils) => profils.filter((p) => p.id !== profil.id)
   .flatMap((de) => Object.entries(de.envois ?? {}).filter(([, e]) => estJoueur(profil, e.a))
-    .map(([cle, e]) => ({ ...e, cle, de, lu: !!profil.lus?.[cle], reussi: !!profil.essais?.[e.id]?.reussi })))
+    .map(([cle, e]) => ({ ...e, cle, de, lu: !!profil.lus?.[cle], reussi: [e.id, `chant-${e.id}`].some((id) => profil.essais?.[id]?.reussi) })))
   .sort(recent);
 
 export const MOTS_DEFI = ['Bats mon fantôme !', 'Ose m’affronter !', 'Tu ne me battras pas !', 'Montre ce que tu sais faire !'];
@@ -66,7 +66,7 @@ export function reussites(profil, profils, morceaux) {
   return profils.filter((p) => p.id !== profil.id).flatMap((qui) => Object.entries(qui.essais ?? {}).flatMap(([id, e]) => {
     if (!e.reussi) return [];
     const nu = id.replace(CHANT, '');
-    const envoi = envois.find((x) => x.id === nu && estJoueur(qui, x.a) && x.date <= e.reussi);
+    const envoi = envois.find((x) => x.id.replace(CHANT, '') === nu && estJoueur(qui, x.a) && x.date <= e.reussi);
     const m = creations.get(nu) ?? envoi;
     const cle = `r-${qui.id}-${id}`;
     return m ? [{ cle, qui, id, chante: id !== nu, titre: m.titre, etoiles: qui.morceaux[id] ?? 1, date: e.reussi, lu: !!profil.lus?.[cle] }] : [];

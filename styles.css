@@ -333,6 +333,14 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .missions li { display: grid; gap: 6px; padding: 14px 18px; border-radius: 20px; background: #fff; font-weight: 700; box-shadow: 0 4px 0 #d5dfd6; }
 .missions li.reussie { background: #eaf6ec; } .missions small { font-size: 17px; color: var(--texte-doux); }
 .tresor-rare.mission { color: var(--vert); } .tresor-rare b { color: var(--ambre); margin-left: 6px; }
+/* La voix à la place du piano */
+.page .choix.instrument { margin-bottom: 18px; } .aide-bestiaire + .choix { margin-top: 14px; } .instrument button { flex-direction: row; min-height: 64px; padding: 2px 18px; }
+.continuer + .note-defis { margin-top: 18px; }
+/* Sur un écran étroit, l'accueil du chant défile au lieu de déborder sur la barre. */
+.chant .voile:has(.accueil-chant), .chant .voile:has(.resultat) { justify-content: safe center; overflow-y: auto; }
+.chant .scene:has(.resultat) + .paroles { display: none; }
+@media (max-width: 640px) { .accueil-chant { font-size: 20px; } .accueil-chant .rang + p { display: none; } .accueil-chant .options-chant { font-size: 19px; } .options-chant label { min-height: 48px; } .accueil-chant .discret-chant { font-size: 15px; } }
+@media (max-height: 560px) { .chant .voile { padding-block: 4px; } .chant .resultat .gros { width: 64px; height: 64px; } .chant .resultat .gros svg { width: 40px; height: 40px; } }
 
 /* Combat d'improvisation */
 .duel-impro { position: relative; flex: 1; min-height: 0; display: flex; gap: 20px; padding: 0 20px 12px; }

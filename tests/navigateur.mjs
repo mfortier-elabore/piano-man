@@ -261,6 +261,29 @@ essai('aventure, leçon : l’étape à jouer devient un combat, nommé claireme
   assert.match(await page.textContent('[data-v]'), /80/);
 }, { profil: { heros: { actif: true } } });
 
+essai('aventure, défi : le fantôme d’une voix s’affronte au piano, pointages au même total', async (page) => {
+  await page.evaluate(() => {
+    const e = JSON.parse(localStorage['piano-man:v1']);
+    e.profils.push({ id: 'p2', nom: 'Léa', avatar: '🐸', petit: false, notes: 'solfege', lecons: {}, morceaux: {}, heros: { actif: true, traces: { 'chant-clair': { s: '3'.repeat(22), v: 100 } } } });
+    localStorage['piano-man:v1'] = JSON.stringify(e);
+  });
+  await page.reload();
+  await page.click('[data-a=choisir]');
+  await page.click('[data-a=ouvrir]');
+  await page.click('text=Continuer');
+  await page.click('.carte-aventure');
+  await page.click('[data-a=defis]');
+  await page.waitForSelector('.defi');
+  assert.match(await page.textContent('.defi'), /165 dégâts sur « Au clair de la lune », 🎤 en chantant/);
+  await page.click('[data-a=defier]');
+  await page.waitForSelector('.pointage:not([hidden])');
+  await jouerAuTempo(page, 'clair');
+  await page.waitForSelector('.resultat', { timeout: 40000 });
+  assert.match(await page.textContent('.resultat .promotion'), /Tu bats le fantôme de Léa : \d+ contre 165/);
+  const { duels } = (await etat(page)).profils[0].heros;
+  assert.ok(duels['p2|chant-clair'] > 165 && duels['p2|chant-clair'] < 22 * 30, `sur l’échelle de la voix : ${duels['p2|chant-clair']}`);
+}, { profil: { heros: { actif: true } } });
+
 essai('aventure, défi en différé : on affronte le fantôme d’un autre joueur, le duel gagné paie une fois', async (page) => {
   const notes = MORCEAUX.clair.notes.filter((n) => n.main !== 'A').length;
   await page.evaluate((n) => {
@@ -648,7 +671,7 @@ essai('écho du piano et sonorités superposées : ignorés', async (page) => {
 
 essai('morceaux : styles, filtre par niveau, un nouvel air joué au complet', async (page) => {
   await page.click('nav [data-a=morceaux]');
-  await page.waitForSelector('.filtre');
+  await page.waitForSelector('[data-a=niveau]');
   assert.ok(await page.locator('[data-a=morceau]').count() >= 60);
   await page.click('[data-a=niveau][data-n="1"]');
   assert.equal(await page.locator('.cadre[data-niveau="3"]:visible').count(), 0);
