@@ -365,3 +365,22 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 @media (max-height: 520px) { .annonce { font-size: 24px; } .motif { height: 48px; } .motif b { top: 5px; height: 38px; font-size: 17px; } .ensuite { font-size: 17px; height: 20px; line-height: 20px; } .tour-impro { gap: 4px; } .combat-impro .depart { font-size: 16px; gap: 4px; line-height: 1.2; padding: 0; } .combat-impro .depart ol { line-height: 1.2; } .combat-impro .choix button { min-height: 48px; } .combat-impro .depart p { font-size: 20px; } .combat-impro .depart small { display: none; } .combat-impro .voile { padding: 0; } }
 @media (max-width: 700px) { .boss { display: none; } }
 @media (prefers-reduced-motion: reduce) { .annonce.pop, .boss.frappe, .boss.encaisse { animation: none; } }
+/* Le toucher : ruban des notes liées et monstre endormi */
+.scene .longueur-ruban { position: absolute; right: 14px; top: 52px; padding: 2px 14px; border-radius: 16px; background: var(--encre); color: #ff9be0; font-size: 24px; pointer-events: none; }
+.bilan-ruban { font-size: 24px; font-weight: 700; color: #ff9be0; } .bilan-ruban b { color: var(--ambre); }
+.dormeur { display: flex; align-items: center; justify-content: center; gap: 24px; padding: 4px 20px; font-size: 24px; font-weight: 700; }
+.dormeur .monstre-dort { width: auto; height: clamp(76px, 17vh, 130px); flex: none; } .dormeur p { width: 320px; }
+.dormeur .ouvert { display: none; } .dormeur:is([data-etat=oeil], [data-etat=reveille]) .ouvert.droit, .dormeur[data-etat=reveille] .ouvert.gauche { display: block; }
+.dormeur:is([data-etat=oeil], [data-etat=reveille]) .fermes .droit, .dormeur[data-etat=reveille] .fermes .gauche { display: none; }
+.dormeur .reve { fill: #fdf8ea; opacity: var(--reve, 0); transition: opacity .4s; } .dormeur .reve text { font-size: 22px; }
+.dormeur:not([data-etat=dort]) :is(.reve, .ronfle) { opacity: 0; }
+.dormeur .corps { transform-origin: 118px 122px; animation: respire 3.4s ease-in-out infinite; } .dormeur .ronfle { animation: ronfle 3.4s ease-in-out infinite; }
+.dormeur[data-etat=reveille] .corps { animation: none; }
+.accueil-dormeur { margin: 18px 0; padding: 18px; border-radius: 28px; background: var(--feutre); color: var(--ivoire); }
+.points-toucher { display: flex; gap: 14px; justify-content: center; } .points-toucher i { width: 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 0 0 4px #b9c9c0; } .points-toucher i.fait { background: var(--ambre); box-shadow: none; }
+@keyframes respire { 50% { transform: scale(1.03, .95); } }
+@keyframes ronfle { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+@media (max-width: 700px) { .dormeur { gap: 10px; font-size: 18px; } .dormeur p { width: auto; flex: 1; } .accueil-dormeur { flex-direction: column; } }
+@media (max-height: 520px) { .bilan-ruban { font-size: 19px; } .dormeur { font-size: 18px; } }
+@media (prefers-reduced-motion: reduce) { .dormeur :is(.corps, .ronfle) { animation: none; } }
+.rang-jeu { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; } .carte-aventure.endormi { width: auto; background: var(--violet); color: var(--encre); }

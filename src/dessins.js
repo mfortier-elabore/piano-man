@@ -136,3 +136,14 @@ export const ICONES = {
 };
 export const etoile = (pleine) => `<svg class="etoile${pleine ? ' pleine' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500l2.900 6.100 6.600.900-4.800 4.700 1.200 6.700L12 17.700 6.100 20.900l1.200-6.700L2.500 9.500l6.600-.900z"/></svg>`;
 export const etoiles = (n) => `<span class="etoiles" role="img" aria-label="${n} étoile${n > 1 ? 's' : ''} sur 3">${[1, 2, 3].map((i) => etoile(i <= n)).join('')}</span>`;
+
+/** Le monstre endormi. L'état (dort, oeil, reveille) est donné par data-etat sur l'élément qui le contient. */
+export const monstreEndormi = `<svg class="monstre-dort" viewBox="0 0 300 130" role="img" aria-label="Un gros monstre couché">
+  <g class="reve"><circle cx="196" cy="52" r="4"/><circle cx="208" cy="40" r="6"/><ellipse cx="252" cy="28" rx="42" ry="24"/><text x="252" y="38" text-anchor="middle">⭐🌙⭐</text></g>
+  <g class="corps"><path d="M40 122c-14-52 22-90 78-90s92 38 78 90z" fill="#9d7be0"/><path d="M62 48L50 22l28 14zM174 48l12-26-28 14z" fill="#7a57c4"/>
+    <path d="M78 122c0-26 18-40 40-40s40 14 40 40z" fill="#c3a6f5"/><ellipse cx="52" cy="120" rx="20" ry="9" fill="#7a57c4"/><ellipse cx="184" cy="120" rx="20" ry="9" fill="#7a57c4"/>
+    <g class="fermes" fill="none" stroke="#15302c" stroke-width="5" stroke-linecap="round"><path class="gauche" d="M82 66q10 9 20 0"/><path class="droit" d="M134 66q10 9 20 0"/></g>
+    <g class="ouvert gauche"><circle cx="92" cy="64" r="12" fill="#fff"/><circle cx="92" cy="66" r="5" fill="#15302c"/></g>
+    <g class="ouvert droit"><circle cx="144" cy="64" r="12" fill="#fff"/><circle cx="144" cy="66" r="5" fill="#15302c"/></g>
+    <path d="M106 88q12 8 24 0" fill="none" stroke="#15302c" stroke-width="5" stroke-linecap="round"/></g>
+  <g class="ronfle" fill="#fdf8ea" font-weight="800"><text x="166" y="34" font-size="20">z</text><text x="180" y="20" font-size="26">z</text></g></svg>`;

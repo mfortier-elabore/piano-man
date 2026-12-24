@@ -175,7 +175,7 @@ essai('aventure : le joueur l’active ; combat doux sans défaite, moitié de l
   p = (await etat(page)).profils[0];
   assert.deepEqual([p.heros.actif, p.heros.or], [false, gagnees * 5]);
   assert.equal(await page.locator('.bourse').count(), 0);
-});
+}, { profil: { ruban: false } }); // on ne compte ici que l’or du combat
 
 essai('aventure, combat féroce : les fausses notes font perdre, les notes bien tenues font gagner tout l’or', async (page) => {
   await ouvrir(page, 'clair');
@@ -1596,6 +1596,63 @@ for (const [nom, viewport] of [['portrait', { width: 800, height: 1232 }], ['pet
     assert.ok(bouton.y + bouton.height <= viewport.height, 'bouton hors de l’écran');
   }, { viewport });
 }
+
+/** Joue les notes d'un air en liant : chaque touche se relève un peu après la suivante. */
+const jouerLie = (page, id, force, main = 'D') => page.evaluate(async ([notes, f]) => {
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  let avant = null;
+  for (const n of notes) {
+    if (avant === n.midi) { fauxPiano.relacher(avant); avant = null; }
+    await pause(n.attente);
+    fauxPiano.enfoncer(n.midi, 1, f);
+    await pause(30);
+    if (avant !== null) fauxPiano.relacher(avant);
+    avant = n.midi;
+  }
+  fauxPiano.relacher(avant);
+}, [MORCEAUX[id].notes.filter((n) => n.main === main).map((n, i, l) => ({ midi: n.midi, attente: Math.max(60, (n.debut - (l[i - 1]?.debut ?? -1) - 1.1) * (60000 / MORCEAUX[id].tempos[0].bpm) + 60) })), force]);
+
+essai('toucher : réglage du clavier, monstre endormi, ruban et or', async (page) => {
+  await page.click('[data-a=endormi]');
+  await page.click('[data-id=clair]');
+  for (const f of [70, 72, 74, 71]) await page.evaluate((v) => { fauxPiano.enfoncer(60, 1, v); fauxPiano.relacher(60); }, f);
+  await page.waitForSelector('text=Bien fort');
+  for (const f of [72, 73, 71, 74]) await page.evaluate((v) => { fauxPiano.enfoncer(60, 1, v); fauxPiano.relacher(60); }, f);
+  await page.waitForSelector('.alerte'); // doux et fort se ressemblent
+  for (const f of [70, 72, 74, 71, 120, 118, 122, 119]) await page.evaluate((v) => { fauxPiano.enfoncer(60, 1, v); fauxPiano.relacher(60); }, f);
+  await page.waitForSelector('.dormeur canvas, .jeu .dormeur');
+  assert.deepEqual((await etat(page)).reglages.touchers, { 'CASIO USB-MIDI': { doux: 72, fort: 120 } });
+  await jouerLie(page, 'clair', 75);
+  await page.waitForSelector('.resultat', { timeout: 15000 });
+  assert.equal(await page.locator('.resultat .pleine').count(), 3);
+  assert.match(await page.textContent('.resultat'), /dormi jusqu’au bout/);
+  assert.match(await page.textContent('.bilan-ruban'), /Ruban de \d+ notes liées 💰 \+\d+/);
+  const { heros, morceaux } = (await etat(page)).profils[0];
+  assert.equal(morceaux['endormi-clair'], 3);
+  assert.equal(morceaux.clair, undefined);
+  assert.ok(heros.gagne >= 16, `or : ${heros.gagne}`);
+}, { profil: { heros: { actif: true, gagne: 0 } } });
+
+essai('toucher : marteler réveille le monstre, il se rendort, et détacher ne fait pas de ruban', async (page) => {
+  await page.evaluate(() => { const e = JSON.parse(localStorage['piano-man:v1']); e.reglages.touchers = { 'CASIO USB-MIDI': { doux: 40, fort: 100 } }; localStorage['piano-man:v1'] = JSON.stringify(e); });
+  await page.reload();
+  await page.click('[data-a=choisir]');
+  await page.waitForSelector('[data-a=ouvrir], .entete');
+  if (await page.$('[data-a=ouvrir]')) { await page.click('[data-a=ouvrir]'); await page.click('text=Continuer'); }
+  await page.click('[data-a=endormi]');
+  await page.click('[data-id=clair]');
+  const frapper = async (m, f) => { await page.evaluate(([n, v]) => { fauxPiano.enfoncer(n, 1, v); fauxPiano.relacher(n); }, [m, f]); await attendre(250); };
+  await page.waitForSelector('.dormeur');
+  await attendre(300);
+  await frapper(60, 110);
+  assert.equal(await page.getAttribute('.dormeur', 'data-etat'), 'oeil');
+  await frapper(60, 110); await frapper(60, 110);
+  assert.equal(await page.getAttribute('.dormeur', 'data-etat'), 'reveille');
+  for (let i = 0; i < 5; i++) await frapper(61, 40);
+  assert.equal(await page.getAttribute('.dormeur', 'data-etat'), 'dort');
+  await frapper(62, 40); await attendre(500); await frapper(64, 40);
+  assert.equal(await page.locator('.longueur-ruban:not([hidden])').count(), 0);
+});
 
 // Trois essais à la fois ; « npm run test:navigateur -- import » n'en lance qu'une partie.
 const filtre = process.argv[2] ?? '';

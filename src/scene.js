@@ -6,7 +6,7 @@ import { disposer } from './disposition.js';
 
 export const COULEURS = {
   D: '#ffb938', G: '#5cc4f2', fond: '#12332f', grille: '#1d4741', ivoire: '#fdf8ea', encre: '#15302c',
-  feutre: '#c2303b', juste: '#8be28f', doux: '#9dbab3',
+  feutre: '#c2303b', juste: '#8be28f', doux: '#9dbab3', ruban: '#ff9be0',
 };
 const POLICE = "'Baloo 2', sans-serif";
 const estBlanche = (m) => !estNoire(m);
@@ -110,6 +110,7 @@ export class Scene {
     if (this.vue === 'chute') { this.geant?.dessiner(this.c, this.placeMonstre(), maintenant, 0.24); this.chute(moteur, maintenant); } else this.partition(moteur, maintenant);
     this.clavier(moteur, aider ? attendues : [], maintenant);
     this.apercu();
+    if (this.ruban) this.dessinerRuban(maintenant);
     this.effets(maintenant);
   }
 
@@ -405,6 +406,37 @@ export class Scene {
     };
     for (const [m, t] of this.touches) if (!t.noire) peindre(m, t);
     for (const [m, t] of this.touches) if (t.noire) peindre(m, t);
+  }
+
+  /** Ruban de lumière drapé sur le haut des touches, où il ne cache ni nom ni doigté : les derniers liens, et le brin tendu vers la prochaine note. */
+  dessinerRuban(maintenant) {
+    const { c, yClavier, hClavier } = this;
+    const { liens, brins } = this.ruban;
+    const centre = (m) => { const t = this.touches.get(m); return t ? t.x + t.l / 2 : null; };
+    const arc = (de, vers, alpha, epais) => {
+      const [a, b] = [centre(de), centre(vers)];
+      if (a === null || b === null) return;
+      const y = yClavier + 10;
+      const creux = Math.min(hClavier * 0.42, 22 + Math.abs(b - a) * 0.2);
+      c.lineCap = 'round';
+      // Un bord foncé garde le ruban lisible sur la partition claire.
+      for (const [couleur, l] of [[COULEURS.encre, epais + 5], [COULEURS.ruban, epais]]) {
+        c.globalAlpha = alpha;
+        c.strokeStyle = couleur;
+        c.lineWidth = l;
+        c.beginPath(); c.moveTo(a, y); c.quadraticCurveTo((a + b) / 2, y + creux * 2, b, y); c.stroke();
+      }
+    };
+    liens.forEach((l, k) => {
+      const rang = liens.length - 1 - k; // 0 : le plus récent
+      if (rang > 3 || brins.some((b) => (b.de === l.de && b.vers === l.vers) || (b.de === l.vers && b.vers === l.de))) return;
+      const neuf = this.calme ? 0 : Math.max(0, 1 - (maintenant - l.quand) / 300);
+      arc(l.de, l.vers, 0.95 * 0.62 ** rang, 9 + neuf * 7);
+    });
+    c.setLineDash([3, 13]);
+    for (const b of brins) arc(b.de, b.vers, 0.75, 5);
+    c.setLineDash([]);
+    c.globalAlpha = 1;
   }
 
   /** Clavier complet en miniature : où se trouve la zone affichée. */
