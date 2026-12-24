@@ -243,7 +243,7 @@ essai('aventure, pouvoirs : le compagnon arrête le premier coup du monstre, les
   await enfoncer(page, 61);
   await attendre(700);
   await enfoncer(page, 61);
-  await page.waitForFunction(() => document.querySelectorAll('.arene .tas i').length > 2, null, { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelectorAll('.arene .tas > g').length > 9, null, { timeout: 30000 });
   const mots = await page.evaluate(() => window.mots);
   const [pare, faute] = [mots.findIndex((m) => /🐭 arrête le coup/.test(m)), mots.findIndex((m) => /Fausse note/.test(m))];
   assert.ok(pare >= 0 && faute > pare, `le premier coup est arrêté, pas le deuxième : ${mots.slice(0, 8).join(' | ')}`);
