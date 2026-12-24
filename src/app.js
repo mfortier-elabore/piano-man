@@ -352,12 +352,13 @@ function ecranAventure() {
       <div class="duel"><b>${esc(profil.avatar)}<small>${attirail()}</small></b><span>⚔️</span><b>🐉</b></div>
       ${fiche}
       <div class="rang"><button class="simple" data-a="accueil">Retour</button>
-      ${h.actif ? `<button class="simple" data-a="basculer">Quitter l’aventure</button>${profil.petit ? '' : '<button class="simple" data-a="defis">👻 Défis</button>'}<button class="simple" data-a="bestiaire">📖 Bestiaire</button><button class="principal" data-a="boutique">🛒 Boutique</button>`
+      ${h.actif ? `<button class="simple" data-a="basculer">Quitter l’aventure</button>${profil.petit ? '' : '<button class="simple" data-a="defis">👻 Défis</button>'}<button class="simple" data-a="bestiaire">📖 Bestiaire</button><button class="simple" data-a="carte">🗺️ Carte</button><button class="principal" data-a="boutique">🛒 Boutique</button>`
     : '<button class="principal" data-a="basculer">Partir à l’aventure</button>'}</div>
     </div></main>`, {
     ...navigation,
     boutique: () => ecranBoutique(),
     bestiaire: () => ecranBestiaire(),
+    carte: () => ecranCarte(),
     defis: () => ecranDefis(),
     basculer: () => { aventure.activer(profil, !h.actif); stock.sauver(); if (h.actif) ecranAccueil(); else ecranAventure(); },
   });
@@ -585,6 +586,35 @@ function lancerDirect(departCommun) {
   lien.addEventListener('ferme', () => { if (!partie.fini.lui) { parti = true; partie.finir('lui', partie.lui); montrer(); } }, { signal });
   piano.addEventListener('note', ({ detail: n }) => { lien.envoyer(n.on ? ['n', n.midi, Math.max(1, Math.min(127, Math.round(n.velocite) || 64)), lien.heure()] : ['r', n.midi, lien.heure()]); }, { signal });
   jouerMorceau(m, { de: avec, vitesse: d.vitesse, direct: etat, finDuel: (score) => { finir(score); return `<p class="promotion" data-direct>${resultat()}</p>`; } });
+}
+
+/** Le morceau où se cache le boss d'une région : le dernier de ses morceaux les plus difficiles. */
+const morceauDuBoss = (cle) => { const l = REPERTOIRE.filter((m) => m.groupe === cle); const haut = Math.max(...l.map((m) => m.niveau)); return l.findLast((m) => m.niveau === haut); };
+
+/** La carte : les régions à libérer, leur boss, et les missions en cours. */
+function ecranCarte() {
+  const regions = aventure.REGIONS.map((r) => ({ ...r, etat: aventure.etatRegion(profil, r.cle, REPERTOIRE.filter((m) => m.groupe === r.cle).map((m) => m.id)), chef: aventure.bossDe(r.cle) })).filter((r) => r.etat.total);
+  const liberees = regions.filter((r) => r.etat.libere).length;
+  const region = (r) => {
+    const { battus, total, seuil, ouvert, libere } = r.etat;
+    const [signe] = aventure.ELEMENTS[r.chef.faiblesse];
+    const boss = libere ? `<p class="chef libre">🏆 ${esc(r.chef.nom)} est vaincu : région libérée !</p><button class="simple" data-a="boss" data-cle="${r.cle}">Le défier encore</button>`
+      : ouvert ? `<p class="chef">${esc(r.chef.dessin)} ${esc(r.chef.nom)} t’attend. Il craint ${signe}.</p><button class="principal" data-a="boss" data-cle="${r.cle}">⚔️ Affronter le boss</button>`
+        : `<p class="chef">🔒 Boss caché : encore ${seuil - battus} monstre${seuil - battus > 1 ? 's' : ''} à battre ici.</p>`;
+    return `<section class="region ${libere ? 'libre' : ''}"><b>${r.dessin}</b><div><h2>${esc(r.nom)}</h2>
+      <p>${battus} monstre${battus > 1 ? 's' : ''} battu${battus > 1 ? 's' : ''} sur ${total}</p><div class="palier grande"><i data-part="${battus / total}"></i></div>${boss}</div></section>`;
+  };
+  const mission = (m) => `<li class="${m.reussie ? 'reussie' : ''}"><span>${m.reussie ? '✅' : '📜'} ${esc(m.nom)}</span><div class="palier grande"><i data-part="${m.fait / m.sur}"></i></div><small>${m.reussie ? 'Réussie' : m.fait >= m.sur ? 'Payée à ta prochaine victoire' : `${m.fait} sur ${m.sur}`} · 💰 ${m.or}</small></li>`;
+  ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="aventure" aria-label="Retour">${ICONES.retour}</button><h1>Carte</h1>
+      <strong class="bourse-boutique">🏆 ${liberees} sur ${regions.length}</strong></header>
+    <p class="aide-bestiaire">Chaque région cache un boss. Bats la moitié de ses monstres pour le faire sortir, puis bats-le${profil.petit ? '' : ' en vrai combat'} pour libérer la région et gagner ${aventure.OR_BOSS} pièces.</p>
+    <div class="carte">${regions.map(region).join('<i class="sentier" aria-hidden="true"></i>')}</div>
+    <section class="unite"><h2>Missions</h2><ul class="missions">${aventure.missions(profil).map(mission).join('')}</ul></section>
+    </main>`, {
+    ...navigation,
+    boss: (b) => jouerMorceau(morceauDuBoss(b.dataset.cle), null, b.dataset.cle),
+  });
+  remplirPaliers();
 }
 
 /** Le bestiaire : les monstres déjà battus, ce qu'ils craignent et les trésors rares qu'ils ont laissés. */
@@ -834,14 +864,14 @@ const optionsJeu = () => ({ profil, piano, son, reglages, essai });
  * En aventure, le morceau devient un monstre. suivant : le morceau qui cache le prochain monstre, s'il y en a un.
  * Le combat doux (à mon rythme) rapporte tout l'or aux 5 à 7 ans, la moitié aux autres.
  */
-function combat(id, niveau = 1, suivant = null, tracer = false) {
+function combat(id, niveau = 1, suivant = null, tracer = false, boss = null) {
   if (!aventure.heros(profil).actif) return {};
   const { dessins, bonus, teintes, pouvoirs, aides, element } = aventure.attirail(profil);
-  const monstre = aventure.monstreDe(id, niveau);
+  const monstre = boss ? aventure.bossDe(boss) : aventure.monstreDe(id, niveau);
   // Des notes de l'élément que le monstre craint frappent plus fort.
   const touche = element === monstre.faiblesse;
   return { aventure: {
-    attirail: dessins, bonus, teintes, aides, rage: aventure.rageDe(niveau), monstre, element,
+    attirail: dessins, bonus, teintes, aides, rage: boss ? aventure.RAGE_BOSS : aventure.rageDe(niveau), monstre, element,
     pouvoirs: touche ? { ...pouvoirs, faiblesse: aventure.FAIBLESSE } : pouvoirs,
     suivant: suivant && aventure.monstreDe(suivant.id, suivant.niveau),
     gagner: (gagnees, feroce, trace) => {
@@ -983,16 +1013,18 @@ const ouvert = (m) => { if (courrier.marquerOuverts(profil, [m.id])) stock.sauve
 /** Bouton « Envoyer » d'un morceau, s'il y a quelqu'un à qui l'envoyer. */
 const envoiDepuis = (m, revenir) => (autres().length && !m.horsPartage ? { surEnvoyer: () => ecranEnvoyer(aEnvoyer(m), revenir) } : {});
 
-/** defi : un combat d'un autre joueur à affronter (voir aventure.defis). */
-function jouerMorceau(m, defi = null) {
+/** defi : un combat d'un autre joueur à affronter (voir aventure.defis). boss : la région dont ce morceau cache le boss. */
+function jouerMorceau(m, defi = null, boss = null) {
   ouvert(m);
   let lecteur = null;
   // En aventure : la musique n'attend pas (sauf pour les petits), et le monstre suivant attend après la victoire.
-  const suivant = defi ? null : REPERTOIRE[REPERTOIRE.indexOf(m) + 1 || -1] ?? null;
-  const enAventure = combat(m.id, m.niveau, suivant, true);
+  const suivant = defi || boss ? null : REPERTOIRE[REPERTOIRE.indexOf(m) + 1 || -1] ?? null;
+  const enAventure = combat(boss ? aventure.idBoss(boss) : m.id, m.niveau, suivant, !boss, boss);
+  if (boss && !enAventure.aventure) return ecranAventure();
   if (enAventure.aventure) Object.assign(enAventure, { ...(profil.petit ? {} : { mode: 'tempo' }), ...(suivant ? { surSuite: () => jouerMorceau(suivant) } : {}) });
   // Après une victoire, le combat qui vient d'être gardé peut partir en défi.
-  if (enAventure.aventure && !profil.petit && autres().some((p) => !p.petit)) {
+  if (boss) enAventure.surSuite = () => ecranCarte();
+  if (enAventure.aventure && !boss && !profil.petit && autres().some((p) => !p.petit)) {
     enAventure.aventure.surDefier = () => ecranEnvoyer({ quoi: 'defi', id: m.id, titre: m.titre, icone: '⚔️' }, () => ecranDefis());
   }
   if (enAventure.aventure && defi) {
@@ -1005,13 +1037,13 @@ function jouerMorceau(m, defi = null) {
   }
   ecran('', {}, () => { lecteur?.fermer(); if (defi?.direct) fermerDirect(); });
   lecteur = new LecteurMorceau(racine, {
-    ...optionsJeu(), ...enAventure, ...(defi?.direct ? {} : envoiDepuis(m, () => jouerMorceau(m))), morceau: m, vue: profil.petit ? 'chute' : 'portee',
+    ...optionsJeu(), ...enAventure, ...(defi?.direct ? {} : envoiDepuis(m, () => jouerMorceau(m, null, boss))), morceau: m, vue: profil.petit ? 'chute' : 'portee',
     surFin: (bilan, mode) => { 
       if (mode === 'ecoute') return;
       courrier.noterEssai(profil, m.id, { reussi: bilan.etoiles > 0 });
       stock.noter(profil, 'morceaux', m.id, bilan.etoiles);
     },
-    surRetour: defi ? () => ecranDefis() : ecranMorceaux,
+    surRetour: defi ? () => ecranDefis() : boss ? () => ecranCarte() : ecranMorceaux,
   });
 }
 
