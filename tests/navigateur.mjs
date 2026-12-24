@@ -283,6 +283,34 @@ essai('aventure, défi en différé : on affronte le fantôme d’un autre joueu
   assert.ok(h.or - or <= 12, 'le même duel ne paie pas deux fois');
 }, { profil: { heros: { actif: true } } });
 
+essai('jeu à deux : deux appareils se relient, s’envoient des notes et s’accordent sur l’heure', async (page, contexte) => {
+  const autre = await contexte.newPage();
+  await autre.goto(url);
+  const creer = (p, hote) => p.evaluate(async (h) => {
+    const { Lien } = await import('./src/reseau.js');
+    window.lien = new Lien({ hote: h, serveurs: [], maintenant: () => performance.now() + (h ? 0 : 50000) });
+    window.recus = [];
+    window.lien.addEventListener('message', (e) => window.recus.push(e.detail));
+  }, hote);
+  await creer(page, true);
+  await creer(autre, false);
+  const offre = await page.evaluate(() => window.lien.inviter());
+  await assert.rejects(autre.evaluate(() => window.lien.accepter('{"type":"answer","sdp":"x"}')));
+  const reponse = await autre.evaluate((o) => window.lien.accepter(o), offre);
+  await page.evaluate((r) => window.lien.conclure(r), reponse);
+  await page.waitForFunction(() => window.lien.ouvert);
+  await autre.waitForFunction(() => window.lien.ouvert && window.lien.horloge.prete);
+  const ecart = await autre.evaluate(() => window.lien.heure()) - await page.evaluate(() => window.lien.heure());
+  assert.ok(Math.abs(ecart) < 250, `les deux heures communes se suivent (écart ${ecart})`);
+  await page.evaluate(() => { window.lien.envoyer(['n', 60, 90, window.lien.heure()]); window.lien.canal.send('["n",999,1,1]'); window.lien.envoyer(['c', 15, 2]); });
+  await autre.waitForFunction(() => window.recus.length >= 2);
+  const recus = await autre.evaluate(() => window.recus);
+  assert.deepEqual(recus.map((m) => m[0]).sort(), ['c', 'n'], 'le message mal formé est écarté');
+  assert.equal(recus.find((m) => m[0] === 'n')[1], 60);
+  await autre.evaluate(() => window.lien.fermer());
+  await page.waitForFunction(() => window.lien.ferme, null, { timeout: 15000 });
+}, { profil: null });
+
 essai('aventure, 5 à 7 ans : la musique attend toujours, et rapporte tout l’or', async (page) => {
   await ouvrir(page, 'clair');
   assert.equal(await page.locator('.arene').isVisible(), true);

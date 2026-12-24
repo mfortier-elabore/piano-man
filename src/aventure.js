@@ -64,6 +64,45 @@ export function monstreDe(id, niveau = 1) {
 
 const entier = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 /** L'aventure d'un joueur, même s'il ne l'a jamais ouverte. Ce qui est étrange est corrigé. */
+/* ---------- Jeu à deux en direct : l'invitation voyage dans le profil, par la synchronisation ---------- */
+
+export const SALON_MS = 5 * 60 * 1000; // une invitation plus vieille ne compte plus
+const MODES_DIRECT = ['coop', 'bataille'];
+
+/** `genre` : 'offre' (j'invite) ou 'reponse' (j'accepte). `texte` : ce que src/reseau.js donne à porter. */
+function salonValide(s) {
+  if (!s || typeof s !== 'object') return null;
+  const { avec, genre, texte, id, vitesse, mode, t } = s;
+  if (typeof avec !== 'string' || !avec || avec.length > 100 || !['offre', 'reponse'].includes(genre)) return null;
+  if (typeof texte !== 'string' || !texte || texte.length > 20000 || !Number.isFinite(t)) return null;
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_.-]{1,100}$/.test(id) || !Number.isInteger(vitesse) || vitesse < 30 || vitesse > 150 || !MODES_DIRECT.includes(mode)) return null;
+  return { avec, genre, texte, id, vitesse, mode, t };
+}
+
+/** Écrit mon invitation ou ma réponse dans mon profil. */
+export function ouvrirSalon(profil, salon, maintenant = Date.now()) {
+  const propre = salonValide({ ...salon, t: maintenant });
+  if (!propre) return false;
+  profil.heros = { ...heros(profil), salon: propre, modif: maintenant };
+  return true;
+}
+
+export function fermerSalon(profil, maintenant = Date.now()) {
+  if (!profil.heros?.salon) return;
+  const h = heros(profil);
+  profil.heros = { ...h, ferme: Math.max(maintenant, h.salon.t), modif: maintenant };
+}
+
+/** Ce qu'un autre joueur m'adresse en ce moment : son invitation ('offre') ou sa réponse à la mienne. */
+export function salonPourMoi(profil, autres, genre, maintenant = Date.now()) {
+  for (const autre of autres) {
+    if (autre.id === profil.id) continue;
+    const s = heros(autre).salon;
+    if (s && s.avec === profil.id && s.genre === genre && Math.abs(maintenant - s.t) < SALON_MS) return { de: autre, ...s };
+  }
+  return null;
+}
+
 export function heros(profil) {
   const h = profil?.heros;
   const propre = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, v]) => Number.isFinite(v)));
@@ -81,7 +120,10 @@ export function heros(profil) {
   for (const [genre] of GENRES) { const o = ARTICLES.get(h?.porte?.[genre]); if (o?.genre === genre && objets.includes(o.id)) porte[genre] = o.id; }
   // L'or qui reste se calcule : ce qui a été gagné, moins ce qui a été acheté.
   const traces = Object.fromEntries(Object.entries(h?.traces && typeof h.traces === 'object' ? h.traces : {}).filter(([, t]) => traceValide(t)).slice(0, 200).map(([k, t]) => [k, { s: t.s, v: t.v }]));
-  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), modif: entier(h?.modif) };
+  // Une invitation fermée ne revient pas d'un autre appareil : on retient quand elle l'a été.
+  const ferme = entier(h?.ferme);
+  const salon = [salonValide(h?.salon)].find((x) => x && x.t > ferme);
+  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), modif: entier(h?.modif), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}) };
 }
 
 /** Achète un objet et le met tout de suite. Renvoie false s'il manque de l'or ou s'il est déjà acheté. */
@@ -158,6 +200,7 @@ export function fusionnerHeros(a, b) {
   return { heros: heros({ heros: {
     actif: recent.actif, gagne: Math.max(x.gagne, y.gagne), battus: plusGrand('battus'), pleins: plusGrand('pleins'), demis: plusGrand('demis'),
     objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'),
+    salon: (x.salon?.t ?? 0) >= (y.salon?.t ?? 0) ? x.salon : y.salon, ferme: Math.max(x.ferme ?? 0, y.ferme ?? 0),
     traces: Object.fromEntries([...new Set([...Object.keys(x.traces), ...Object.keys(y.traces)])].sort().map((k) => [k, meilleureTrace(x.traces[k], y.traces[k])])),
   } }) };
 }

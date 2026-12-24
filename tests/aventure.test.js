@@ -205,3 +205,28 @@ test('défis entre deux appareils : la meilleure trace et les duels gagnés rest
   assert.deepEqual(fusionnerHeros(ailleurs, ici).heros, f);
   assert.deepEqual(heros(joueur({ traces: { a: { s: 'ÉÉ', v: 100 }, b: { s: '44', v: 500 }, c: 'x', d: { s: '4', v: 100, autre: 1 } } })).traces, { d: { s: '4', v: 100 } });
 });
+
+test('jeu à deux : l’invitation voyage dans le profil et s’éteint après cinq minutes', async () => {
+  const { ouvrirSalon, fermerSalon, salonPourMoi, SALON_MS } = await import('../src/aventure.js');
+  const lea = { id: 'lea', heros: { actif: true, gagne: 40 } };
+  const tom = { id: 'tom', heros: { actif: true } };
+  const jeu = { avec: 'tom', genre: 'offre', texte: '{"type":"offer","sdp":"v=0"}', id: 'clair', vitesse: 100, mode: 'coop' };
+  assert.equal(ouvrirSalon(lea, { ...jeu, mode: 'triche' }, 1000), false);
+  assert.equal(ouvrirSalon(lea, jeu, 1000), true);
+  assert.equal(heros(lea).gagne, 40, 'le reste du héros ne bouge pas');
+  assert.equal(salonPourMoi(tom, [lea, tom], 'offre', 2000).de, lea);
+  assert.equal(salonPourMoi(tom, [lea, tom], 'reponse', 2000), null);
+  assert.equal(salonPourMoi(lea, [lea, tom], 'offre', 2000), null, 'pas pour moi-même');
+  assert.equal(salonPourMoi(tom, [lea, tom], 'offre', 1000 + SALON_MS + 1), null);
+  // Deux appareils : l'invitation la plus récente l'emporte.
+  const vieux = { id: 'lea', heros: { actif: true, gagne: 40, modif: 5 } };
+  assert.equal(fusionnerHeros(vieux, lea).heros.salon.texte, jeu.texte);
+  assert.equal(fusionnerHeros(lea, vieux).heros.salon.texte, jeu.texte);
+  const copie = structuredClone(lea);
+  fermerSalon(lea, 3000);
+  assert.equal(heros(lea).salon, undefined);
+  assert.equal(salonPourMoi(tom, [lea, tom], 'offre', 3000), null);
+  assert.equal(fusionnerHeros(copie, lea).heros.salon, undefined, 'une invitation fermée ne revient pas d’un autre appareil');
+  assert.equal(ouvrirSalon(lea, jeu, 4000), true);
+  assert.equal(fusionnerHeros(copie, lea).heros.salon.t, 4000);
+});
