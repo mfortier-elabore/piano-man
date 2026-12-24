@@ -453,11 +453,12 @@ export function missions(profil, maintenant = Date.now()) {
 
 /**
  * Une région sur la carte. ids : ses morceaux, battus au piano ou à la voix. Renvoie { battus, total, seuil, ouvert (le boss se montre), libere }.
+ * deBase : combien comptent pour faire sortir le boss, à moitié battus. Un morceau ajouté plus tard ne referme pas un repaire déjà ouvert.
  */
-export function etatRegion(profil, cle, ids) {
+export function etatRegion(profil, cle, ids, deBase = ids.length) {
   const h = heros(profil);
   const battus = ids.filter((id) => [id, cleChant(id)].some((c) => h.pleins[c] || h.demis[c])).length;
-  const seuil = Math.min(ids.length, Math.max(2, Math.ceil(ids.length / 2)));
+  const seuil = Math.min(ids.length, Math.max(2, Math.ceil(deBase / 2)));
   return { battus, total: ids.length, seuil, ouvert: battus >= seuil, libere: !!h.boss[cle] };
 }
 

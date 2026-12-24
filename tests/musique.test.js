@@ -89,3 +89,17 @@ test('accompagnement rythmé : basse au premier temps, accord ensuite', () => {
   assert.deepEqual(a.slice(0, 4), [[0, 36], [1, 48], [1, 52], [1, 55]]);
   assert.deepEqual(a.filter(([t]) => t === 3), [[3, 43]]);
 });
+
+test('répertoire : chaque région a des morceaux avancés, et leurs accords suivent la mélodie', async () => {
+  const { DEFIS } = await import('../src/defis.js');
+  for (const g of ['ici', 'ancienne', 'noel', 'ailleurs', 'classiques']) assert.ok(REPERTOIRE.filter((m) => m.groupe === g && m.niveau === 3).length >= 2, g);
+  assert.equal(new Set(REPERTOIRE.map((m) => m.id)).size, REPERTOIRE.length);
+  for (const m of DEFIS) {
+    assert.ok(m.defi && m.niveau >= 2, m.id);
+    if (!m.symboles.length) continue;
+    // Les premiers temps : la note chantée appartient à l'accord, presque toujours.
+    const forts = m.mesures.slice(1).map((x) => [m.notes.find((n) => n.main === 'D' && Math.abs(n.debut - x.debut) < 1e-6), m.symboles.findLast((s) => s.temps <= x.debut + 1e-6)]).filter(([n, s]) => n && s);
+    const justes = forts.filter(([n, s]) => notesAccord(s.symbole).some((a) => (a - n.midi) % 12 === 0)).length;
+    assert.ok(justes / forts.length > 0.6, `${m.id} : ${justes} sur ${forts.length}`);
+  }
+});
