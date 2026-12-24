@@ -5,6 +5,8 @@ import { INSTRUMENTS, PianoMidi, VOIES } from './midi.js';
 import { Son } from './son.js';
 import { LecteurMorceau, touchDo } from './lecteur.js';
 import { Studio } from './studio.js';
+import { EcranBoss } from './ecran-boss.js';
+import { BOSS, GRILLES_COMBAT } from './boss-impro.js';
 import { EMOTIONS, GRILLES, partie } from './grilles.js';
 import { CHANSONS, GROUPES_CHANT, VOIES_CHANT, chansonDe, chansonMaison, melodieChantable, voiesDe } from './chansons.js';
 import { couperParoles, lireParoles } from './paroles.js';
@@ -1272,6 +1274,8 @@ async function ecranImproviser(jete = null) {
     <div class="emotions" role="group" aria-label="Émotion">${EMOTIONS.map((e) => `<button class="${e.couleur}" data-a="emotion" data-e="${e.cle}"><b>${e.icone}</b><span>${e.titre}</span></button>`).join('')}
       <button data-a="surprise"><b>🎲</b><span>Surprise</span></button></div>
     <section class="unite" id="emotion"></section>
+    ${profil.petit ? '' : `<section class="unite violet" data-combat-impro><h2>Combat d’impro ${BOSS.dessin}</h2><div class="tuiles">
+      ${GRILLES_COMBAT.map(grille).map((g) => `<button class="tuile" data-a="combat-impro" data-id="${g.id}"><b>${g.icone}</b><span>${g.titre}</span><small>${g.ton}</small></button>`).join('')}</div></section>`}
     <section class="unite corail"><h2>Mes enregistrements</h2><div class="tuiles">
       <button class="tuile" data-a="libre"><b>🎙️</b><span>Page blanche</span><small>Enregistrer sans accords</small></button>
       ${gardees.map(enregistrement).join('')}</div>${boutonCorbeille(nbJetes)}</section></main>`, {
@@ -1280,6 +1284,7 @@ async function ecranImproviser(jete = null) {
     envoyer: (b) => ecranEnvoyer(seanceAEnvoyer(gardees.find((x) => x.id === b.dataset.id)), ecranImproviser),
     surprise: () => ouvrirStudio(GRILLES[Math.floor(Math.random() * GRILLES.length)]),
     grille: (b) => ouvrirStudio(grille(b.dataset.id)),
+    'combat-impro': (b) => ouvrirCombatImpro(grille(b.dataset.id)),
     libre: () => ouvrirStudio(null),
     seance: (b) => { const s = gardees.find((x) => x.id === b.dataset.id); ouvrirStudio(grille(s.grille), s); },
     oublier: (b) => mettreALaCorbeille('seance', gardees.find((s) => s.id === b.dataset.id), ecranImproviser),
@@ -1304,6 +1309,12 @@ async function ecranImproviser(jete = null) {
   montrerEmotion();
   racine.querySelector('.recherche').addEventListener('input', (e) => chercher(e.target.value), { signal });
   surveillerEntete(signal, 'improviser');
+}
+
+function ouvrirCombatImpro(grille) {
+  let combatImpro = null;
+  ecran('', {}, () => combatImpro?.fermer());
+  combatImpro = new EcranBoss(racine, { ...optionsJeu(), grille, garderReglages: () => stock.sauver(), surRetour: () => ecranImproviser(), surRejouer: () => ouvrirCombatImpro(grille) });
 }
 
 function ouvrirStudio(grille, sauvegarde = null, retour = ecranImproviser) {

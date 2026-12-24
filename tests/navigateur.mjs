@@ -671,7 +671,7 @@ essai('écho du piano et sonorités superposées : ignorés', async (page) => {
 
 essai('morceaux : styles, filtre par niveau, un nouvel air joué au complet', async (page) => {
   await page.click('nav [data-a=morceaux]');
-  await page.waitForSelector('.filtre');
+  await page.waitForSelector('[data-a=niveau]');
   assert.ok(await page.locator('[data-a=morceau]').count() >= 60);
   await page.click('[data-a=niveau][data-n="1"]');
   assert.equal(await page.locator('.cadre[data-niveau="3"]:visible').count(), 0);
@@ -858,6 +858,128 @@ essai('mise à jour : les morceaux importés avec une ancienne version restent',
 });
 
 const seances = (page) => page.evaluate(async () => (await import('/src/stockage.js')).seances());
+
+/** Joue le combat d'impro en ne regardant que l'écran : le motif et le curseur, puis les touches de l'accord. */
+const joueurImpro = () => {
+  const faites = new WeakSet();
+  let mesure = '';
+  window.annonces = [];
+  const appuyer = (m) => { fauxPiano.enfoncer(m); setTimeout(() => fauxPiano.relacher(m), 90); };
+  const suivre = () => {
+    const ecran = document.querySelector('.combat-impro');
+    if (!ecran || ecran.dataset.phase === 'fin') return;
+    requestAnimationFrame(suivre);
+    const annonce = document.querySelector('.annonce').textContent;
+    if (annonce && window.annonces.at(-1) !== annonce) window.annonces.push(annonce);
+    const place = parseFloat(document.querySelector('.curseur').style.left || '0');
+    if (ecran.dataset.phase === 'parade') {
+      const but = document.querySelector('.touches .but');
+      const b = [...document.querySelectorAll('.motif b')].find((x) => !x.classList.contains('juste') && !faites.has(x));
+      if (b && but && place >= parseFloat(b.style.left)) { faites.add(b); appuyer(Number(but.dataset.m)); }
+    } else if (ecran.dataset.phase === 'impro') {
+      const n = document.querySelectorAll('.case').length;
+      const temps = Math.floor((place / 100) * n * 4);
+      const cle = `${window.annonces.length} ${temps}`;
+      if (cle === mesure || temps % 4 === 3) return;
+      mesure = cle;
+      const touches = [...document.querySelectorAll('.touches .cible')].map((e) => Number(e.dataset.m)).filter((m) => m >= 60).sort((a, c) => a - c);
+      if (touches.length) appuyer(touches[temps % 4]);
+    }
+  };
+  suivre();
+};
+essai('combat d’impro : parer, improviser, se faire voler son motif et gagner', async (page) => {
+  await page.click('[data-a=improviser]');
+  await page.click('[data-a=combat-impro][data-id=conquete]');
+  await attendre(300);
+  await page.screenshot({ path: '/tmp/impro-invite.png' });
+  await enfoncer(page, 69);
+  await page.waitForSelector('.decompte:not([hidden])');
+  await page.waitForSelector('[data-phase=boss]');
+  await page.evaluate(joueurImpro);
+  await page.waitForSelector('[data-phase=boss] .touches .but');
+  await page.screenshot({ path: '/tmp/impro-boss.png' });
+  await page.waitForSelector('[data-phase=parade] .motif .juste');
+  await attendre(700);
+  await page.screenshot({ path: '/tmp/impro-parade.png' });
+  await page.waitForSelector('[data-phase=impro] .motif b:nth-of-type(3)');
+  assert.match(await page.textContent('.annonce'), /^Impro : 2 mesures !$/);
+  await page.screenshot({ path: '/tmp/impro-attaque.png' });
+  await page.waitForSelector('.resultat', { timeout: 150000 });
+  await page.screenshot({ path: '/tmp/impro-victoire.png' });
+  assert.match(await page.textContent('.resultat'), /est battu/);
+  const annonces = await page.evaluate(() => window.annonces);
+  assert.ok(annonces.includes('Il te vole ton motif !'), annonces.join(' | '));
+  assert.ok(annonces.includes('Impro : 4 mesures !'), annonces.join(' | '));
+  await page.click('[data-a=fini]');
+  await attendre(300);
+  await page.waitForSelector('[data-combat-impro]');
+  const tenues = await page.evaluate(() => {
+    const s = new Set();
+    for (const { d } of fauxPiano.envois) { const c = `${d[0] & 15}:${d[1]}`; if ((d[0] & 0xf0) === 0x90 && d[2]) s.add(c); else if ((d[0] & 0xe0) === 0x80) s.delete(c); }
+    return s.size;
+  });
+  assert.equal(tenues, 0, 'aucune note oubliée');
+});
+
+essai('combat d’impro : à l’oreille, pause, câble débranché et défaite', async (page) => {
+  await page.click('[data-a=improviser]');
+  await page.click('[data-a=combat-impro][data-id=bataille]');
+  await page.click('[data-a=oreille]');
+  assert.equal((await etat(page)).reglages.combatOreille, true);
+  await enfoncer(page, 62);
+  await page.waitForSelector('[data-phase=boss] .motif b');
+  const noms = await page.locator('.motif b').allTextContents();
+  assert.ok(noms[0] !== '?' && noms.slice(1).every((n) => n === '?'), noms.join(' '));
+  assert.ok(await page.isVisible('.mode-oreille'));
+  await page.waitForSelector('[data-phase=parade]', { timeout: 10000 });
+  assert.match(await page.textContent('.annonce'), /oreille/);
+  await page.screenshot({ path: '/tmp/impro-oreille.png' });
+  await page.click('.barre [data-a=jouer]');
+  assert.match(await page.textContent('.voile'), /Joue une note/);
+  await enfoncer(page, 62);
+  await page.waitForSelector('[data-phase=boss]');
+  await page.evaluate(() => fauxPiano.brancher(false));
+  await page.waitForSelector('text=Branche le piano');
+  await page.evaluate(() => fauxPiano.brancher(true));
+  await page.waitForSelector('text=Joue une note');
+  await enfoncer(page, 62);
+  await page.waitForSelector('.resultat', { timeout: 100000 });
+  assert.match(await page.textContent('.resultat'), /a gagné cette fois/);
+  await page.screenshot({ path: '/tmp/impro-defaite.png' });
+  await page.click('[data-a=rejouer]');
+  await page.waitForSelector('text=Joue une note pour commencer');
+});
+
+essai('combat d’impro : pas offert aux petits', async (page) => {
+  await page.click('[data-a=improviser]');
+  await page.waitForSelector('#emotion .tuile');
+  assert.equal(await page.locator('[data-combat-impro]').count(), 0);
+}, { profil: { petit: true } });
+
+for (const viewport of [{ width: 800, height: 1100 }, { width: 915, height: 412 }]) {
+  essai(`combat d’impro : tout tient à l’écran (${viewport.width})`, async (page) => {
+    await page.click('[data-a=improviser]');
+    await page.click('[data-a=combat-impro][data-id=dragon]');
+    await attendre(300);
+    await page.screenshot({ path: `/tmp/impro-invite-${viewport.width}.png` });
+    const tient = async (quoi) => {
+      const hors = await page.evaluate(() => [...document.querySelectorAll('.barre button, .annonce, .case, .motif, .touches, .voile:not([hidden]) > *')]
+        .filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1; }).map((e) => e.className));
+      const voile = await page.evaluate(() => { const v = document.querySelector('.voile:not([hidden])'); return v ? v.scrollHeight - v.clientHeight : 0; });
+      assert.deepEqual(hors, [], quoi);
+      assert.ok(voile <= 1, `${quoi} : le panneau dépasse de ${voile}`);
+    };
+    await tient('invitation');
+    await enfoncer(page, 64);
+    await page.waitForSelector('[data-phase=impro]', { timeout: 15000 });
+    await attendre(300);
+    await tient('impro');
+    const large = await page.evaluate(() => document.querySelector('.motif').getBoundingClientRect().width / innerWidth);
+    assert.ok(large > 0.55, `ligne de temps trop étroite : ${large}`);
+    await page.screenshot({ path: `/tmp/impro-${viewport.width}.png` });
+  }, { viewport });
+}
 
 essai('improviser : la première note lance la grille, en cordes, sur le canal 11', async (page) => {
   await page.click('[data-a=improviser]');

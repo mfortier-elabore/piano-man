@@ -341,3 +341,27 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .chant .scene:has(.resultat) + .paroles { display: none; }
 @media (max-width: 640px) { .accueil-chant { font-size: 20px; } .accueil-chant .rang + p { display: none; } .accueil-chant .options-chant { font-size: 19px; } .options-chant label { min-height: 48px; } .accueil-chant .discret-chant { font-size: 15px; } }
 @media (max-height: 560px) { .chant .voile { padding-block: 4px; } .chant .resultat .gros { width: 64px; height: 64px; } .chant .resultat .gros svg { width: 40px; height: 40px; } }
+
+/* Combat d'improvisation */
+.duel-impro { position: relative; flex: 1; min-height: 0; display: flex; gap: 20px; padding: 0 20px 12px; }
+.boss { flex: 0 1 26%; min-width: 0; display: grid; place-items: center; font-size: 140px; transition: transform .7s, opacity .7s; } .boss img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.boss.frappe { animation: boss-frappe .5s; } .boss.encaisse { animation: secousse .4s; } .boss.tombe { transform: rotate(80deg) scale(.5); opacity: .2; }
+@keyframes boss-frappe { 40% { transform: translateX(60px) scale(1.18); } }
+.tour-impro { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; } .tour-impro p { margin: 0; }
+.annonce { font-size: clamp(28px, 6vh, 52px); font-weight: 800; line-height: 1.1; text-align: center; min-height: 1.1em; color: var(--ivoire); }
+[data-phase=boss] .annonce { color: var(--corail); } [data-phase=parade] .annonce { color: var(--bleu); } [data-phase=impro] .annonce { color: var(--ambre); }
+.annonce.pop { animation: annonce .35s; } @keyframes annonce { from { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.08); } }
+.combat-impro .cases { flex: 1; } .combat-impro .case { cursor: default; }
+.motif { position: relative; flex: none; height: 64px; margin-right: 44px; border-radius: 14px; background: var(--encre); box-shadow: 44px 0 0 var(--encre); }
+.motif b { position: absolute; top: 9px; min-width: 42px; height: 46px; display: grid; place-items: center; padding: 0 6px; border-radius: 12px; background: var(--feutre-clair); color: var(--ivoire); font-size: 20px; line-height: 1; }
+.motif .ici { background: var(--corail); color: var(--encre); } .motif .juste, .motif .accord { background: var(--vert); color: var(--encre); } .motif .fort { background: var(--ambre); color: var(--encre); } .motif .sure { background: #cfe8d2; color: var(--encre); } .motif .fausse { background: var(--rouge); color: #fff; }
+.combat-impro .voile { z-index: 2; } .curseur { position: absolute; z-index: 1; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--ivoire); }
+.ensuite { font-size: 22px; font-weight: 700; text-align: center; color: var(--ambre); height: 28px; line-height: 28px; } [data-phase=impro] .ensuite, .combat-impro .puissance { display: none; }
+[data-phase=impro] .puissance { display: block; height: 20px; margin: 4px 0; border-radius: 10px; background: var(--encre); overflow: hidden; } .puissance i { display: block; height: 100%; background: linear-gradient(90deg, var(--vert), var(--ambre)); transition: width .15s; }
+.combat-impro:not([data-phase=impro]) .touches circle { display: none; }
+.mode-oreille { padding: 6px 18px; border-radius: 99px; background: var(--ambre); color: var(--encre); font-weight: 700; white-space: nowrap; } .mode-oreille[hidden] { display: none; }
+.combat-impro .depart { max-width: 760px; font-size: 22px; } .combat-impro .depart p { margin: 0; font-size: 28px; } .combat-impro .depart ol { margin: 0; padding-left: 28px; text-align: left; font-weight: 600; line-height: 1.35; }
+.combat-impro .depart .accord { display: inline-block; width: 18px; height: 18px; border-radius: 5px; background: var(--ambre); vertical-align: -2px; } .combat-impro .depart .sure { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: #1f8a4c; border: 2px solid var(--ivoire); } .combat-impro .choix button { flex-direction: row; gap: 10px; } .combat-impro .depart small { color: #c5d8d1; font-size: 18px; }
+@media (max-height: 520px) { .annonce { font-size: 24px; } .motif { height: 48px; } .motif b { top: 5px; height: 38px; font-size: 17px; } .ensuite { font-size: 17px; height: 20px; line-height: 20px; } .tour-impro { gap: 4px; } .combat-impro .depart { font-size: 16px; gap: 4px; line-height: 1.2; padding: 0; } .combat-impro .depart ol { line-height: 1.2; } .combat-impro .choix button { min-height: 48px; } .combat-impro .depart p { font-size: 20px; } .combat-impro .depart small { display: none; } .combat-impro .voile { padding: 0; } }
+@media (max-width: 700px) { .boss { display: none; } }
+@media (prefers-reduced-motion: reduce) { .annonce.pop, .boss.frappe, .boss.encaisse { animation: none; } }
