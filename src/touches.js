@@ -27,15 +27,15 @@ export function dessinTouches({ bas, haut, forme, noms, sures = [], pointer = ()
   return `<svg viewBox="0 0 ${x} ${h}" role="img" aria-label="Clavier">${blanches}${noires}${frontiere ? `<path class="frontiere" d="M${milieu} -6V${h}"/>` : ''}</svg>`;
 }
 
-/** Sans piano (?essai) : on joue en touchant le clavier dessiné. note : comme l'événement du piano. */
-export function jouerAuDoigt(zone, { son, note, signal }) {
+/** Sans piano (?essai) : on joue en touchant le clavier dessiné. note : comme l'événement du piano. trouver : la touche sous le doigt. */
+export function jouerAuDoigt(zone, { son, note, signal, trouver = (e) => { const g = e.target.closest('[data-m]'); return g ? Number(g.dataset.m) : null; } }) {
   let tenue = null;
   const lacher = () => { if (tenue !== null) { son.jouer(false, tenue); note({ on: false, midi: tenue }); tenue = null; } };
   zone.addEventListener('pointerdown', (e) => {
-    const g = e.target.closest('[data-m]');
-    if (!g) return;
+    const midi = trouver(e);
+    if (midi === null) return;
     son.reveiller();
-    tenue = Number(g.dataset.m);
+    tenue = midi;
     son.jouer(true, tenue, 80);
     note({ on: true, midi: tenue, velocite: 80, quand: performance.now() });
   }, { signal });
