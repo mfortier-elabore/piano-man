@@ -48,7 +48,9 @@ export class EcranBoss {
   /* ---------- Écran ---------- */
 
   monter() {
-    const aventure = { monstre: BOSS, attirail: this.attirail.dessins, gagner: this.or?.gagner };
+    const aventure = { monstre: BOSS, attirail: this.attirail.dessins, ...(this.or && {
+      gagner: this.or.gagner, bourse: this.or.bourse, prevoir: (etoiles) => this.or.prevoir(etoiles / 3, this.toutOreille),
+    }) };
     const { compagnon } = this;
     const image = imageDe(BOSS.dessin);
     this.racine.innerHTML = `<main class="jeu studio combat-impro">
@@ -75,9 +77,8 @@ export class EcranBoss {
     this.$el.ecran = this; // pour les essais
     this.$ = (s) => this.racine.querySelector(s);
     this.arene = new Arene(this.racine, aventure);
-    this.$('.arene .tas')?.insertAdjacentHTML('afterend', '<output class="or-impro" aria-live="off"></output>');
-    this.arene.preparer(this.combat);
-    this.compterOr();
+    // Le tas montre ce que le héros recevrait si le combat finissait maintenant.
+    this.arene.preparer(this.combat, this.or && (() => ({ etoiles: 3 * Math.max(0, this.combat.equilibre), vitesse: 1 })));
     this.poserScene();
     this.observateur = new ResizeObserver(() => this.scene.taille());
     this.observateur.observe(this.$('canvas'));
@@ -161,7 +162,7 @@ export class EcranBoss {
       <div class="choix" role="group" aria-label="Comment parer">
         <button data-a="allumees" aria-pressed="${!oreille}">💡<span>Touches allumées</span></button><button data-a="oreille" aria-pressed="${oreille}">👂<span>À l’oreille</span></button></div>
       <small>${oreille ? 'Seule la première note du motif est montrée.' : 'Les touches du motif s’allument.'}${jusqua ? ` <b class="or-promis">Jusqu’à 💰 ${jusqua}</b>` : ''}</small></div>`);
-    this.compterOr();
+    this.arene.montrerVie();
     this.invite = true;
     this.afficher();
   }
@@ -169,17 +170,6 @@ export class EcranBoss {
   montrerVoile(html) { const v = this.$('.voile'); v.innerHTML = html; v.hidden = false; }
   /** L'oreille ne paie que si toutes les parades ont été faites ainsi. */
   get toutOreille() { return this.oreille && !this.touchesVues; }
-
-  /** Le tas montre ce que le héros recevrait si le combat finissait maintenant. */
-  compterOr() {
-    if (!this.or) return;
-    const { combat, toutOreille } = this;
-    const plafond = this.or.prevoir(1, toutOreille);
-    const or = this.or.prevoir(combat.equilibre, toutOreille);
-    Object.assign(combat, { points: or, total: Math.max(1, plafond) });
-    this.$('.or-impro').textContent = plafond ? `💰 ${or}` : 'Or déjà gagné';
-    this.arene.montrerVie();
-  }
 
   cacherVoile() { const v = this.$('.voile'); v.hidden = true; v.innerHTML = ''; this.invite = false; }
 
@@ -236,7 +226,6 @@ export class EcranBoss {
 
   reagir(e) {
     const { arene } = this;
-    if (['parade', 'essai', 'riposte'].includes(e.type)) this.compterOr();
     switch (e.type) {
       case 'phase': this.montrerPhase(e); break;
       case 'juste': arene.animer('esquive', 'Oui !'); break;
@@ -268,7 +257,7 @@ export class EcranBoss {
 
   /** La musique saute à l'accord final ; le résultat suit. */
   conclure(gagne) {
-    this.compterOr();
+    this.arene.montrerVie();
     // Versé tout de suite : quitter pendant l'accord final ne fait rien perdre.
     if (gagne && this.or) this.butin = this.or.gagner(this.combat.equilibre, this.toutOreille);
     this.$('.annonce').textContent = gagne ? 'Le boss tombe !' : 'Le boss garde l’avantage…';
@@ -290,7 +279,7 @@ export class EcranBoss {
       ${this.butin?.tresor ? `<p class="tresor-rare">💎 Trésor rare : ${this.butin.tresor.nom} ! <b>+${this.butin.tresor.or}</b></p>` : ''}
       ${(this.butin?.missions ?? []).map((m) => `<p class="tresor-rare mission">📜 ${m.nom} <b>+${m.or}</b></p>`).join('')}
       ${this.butin?.monte ? `<p class="promotion">${this.butin.monte.dessin} Te voilà ${this.butin.monte.nom} !</p>` : ''}
-      ${this.butin ? `<p class="bourse-impro">Dans ta bourse : 💰 ${this.or.bourse()}</p>` : ''}
+      ${this.butin ? `<p class="bourse-finale">Dans ta bourse : 💰 ${this.or.bourse()}</p>` : ''}
       ${gagne && this.oreille ? '<p>👂 Et tu as paré à l’oreille !</p>' : ''}
       <div class="rang"><button class="ligne" data-a="fini">Retour</button><button class="ligne" data-a="rejouer">${ICONES.reprendre}<span>Rejouer</span></button></div></div>`);
     this.afficher();

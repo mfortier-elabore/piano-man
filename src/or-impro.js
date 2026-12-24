@@ -1,7 +1,7 @@
 // L'or du combat d'improvisation. Le calcul est celui des morceaux (butin, dans aventure.js) ; ici, on dit ce que vaut
 // une grille, et combien d'étoiles vaut une victoire. L'écran montre toujours ce qui sera versé.
 
-import { VITESSE_MAX, butin, heros } from './aventure.js';
+import { butin, heros } from './aventure.js';
 import { TEMPO_MAX } from './boss-impro.js';
 
 const NOIRES = [1, 3, 6, 8, 10];
@@ -20,12 +20,14 @@ export function difficulte(grille) {
 /** Les étoiles d'un combat selon l'avantage du héros : trois si le boss tombe, au moins une s'il gagne aux points. */
 export const etoilesImpro = (equilibre) => (equilibre <= 0 ? 0 : Math.max(1, 3 * Math.min(1, equilibre)));
 
-// Un combat dure deux ou trois minutes : même une grille simple vaut un monstre de la deuxième rangée. Parer à l'oreille
-// fait monter d'une rangée, puis compte comme jouer plus vite. L'oreille a son carnet : elle paie même si la grille est déjà gagnée.
+// Une rangée de plus si la grille est difficile, une autre si on pare à l'oreille. L'oreille a son carnet : elle paie même
+// si la grille est déjà gagnée. Il y a beaucoup de grilles : au-delà de la première rangée, chacune vaut moins qu'un morceau,
+// pour que le royaume se gagne surtout avec les morceaux.
+const AMPLEURS = [1, 0.6, 0.5];
 function verser(profil, grille, equilibre, oreille, maintenant) {
-  const difficile = difficulte(grille) >= DIFFICILE;
-  const monstre = { dessin: 'impro', tresor: TRESOR, rangee: difficile || oreille ? 2 : 1 };
-  return butin(profil, `impro-${grille.id}${oreille ? '-oreille' : ''}`, etoilesImpro(equilibre), true, maintenant, monstre, difficile && oreille ? VITESSE_MAX : 1);
+  const rangee = (difficulte(grille) >= DIFFICILE ? 1 : 0) + (oreille ? 1 : 0);
+  const monstre = { dessin: 'impro', tresor: TRESOR, rangee };
+  return butin(profil, `impro-${grille.id}${oreille ? '-oreille' : ''}`, etoilesImpro(equilibre), true, maintenant, monstre, 1, AMPLEURS[rangee]);
 }
 
 /** Verse l'or d'une victoire : { or (tout compris), combat (sans trésor ni missions), monte, tresor, missions }. */

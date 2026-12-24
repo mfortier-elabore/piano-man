@@ -127,7 +127,7 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 /* Recherche et messages */
 .recherche { width: 100%; margin-bottom: 20px; min-height: 64px; border: 2px solid #9fb5ab; border-radius: 18px; background: #fff; padding: 4px 20px; font: inherit; font-weight: 600; } .rien { margin-top: 24px; font-weight: 700; }
 .defier { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; margin-top: 8px; border-radius: 18px; background: var(--c, var(--ambre)); font-weight: 700; }
-.defier small { opacity: .85; } .or-impro { min-width: 64px; font-size: 22px; font-weight: 800; color: var(--ambre); white-space: nowrap; } .or-promis { white-space: nowrap; } .bourse-impro { font-size: 22px; font-weight: 700; }
+.defier small { opacity: .85; } .or-promis { white-space: nowrap; }
 .sous { display: flex; justify-content: center; gap: 4px; } .sous .oter { padding: 0 10px; min-width: 56px; }
 .courrier { display: flex; align-items: center; gap: 18px; margin-bottom: 12px; padding: 14px 20px; border-radius: 22px; background: #fff; line-height: 1.3; } .courrier.neuf { box-shadow: 0 0 0 5px var(--ambre); }
 .courrier > b { font-size: 48px; line-height: 1; } .courrier > p, .courrier > div { flex: 1; min-width: 0; } .courrier em { display: block; font-size: 24px; font-style: normal; font-weight: 700; } .courrier small { display: block; color: var(--texte-doux); } .courrier .etoile { width: 24px; height: 24px; vertical-align: middle; }
@@ -279,6 +279,7 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .arene .monstre img { display: block; height: 64px; width: auto; margin: -8px 0; }
 .arene.garde .monstre { animation: charge .35s; } .arene.garde .heros small { display: inline-block; animation: garde .5s; } .arene .mot[data-genre=garde] { color: var(--ambre); }
 @keyframes garde { 30% { transform: translateX(34px) scale(1.5); } }
+.or-combat { flex: none; min-width: 58px; font-weight: 800; color: var(--ambre); white-space: nowrap; } .or-combat:empty { display: none; } .resultat .bourse-finale { font-size: 22px; } .arene .tas:empty { width: 0; margin-left: -14px; }
 .arene .tas { flex: none; width: 132px; height: 64px; margin: -6px 0 -4px; overflow: visible; } .arene .tas g g { animation: piece .4s cubic-bezier(.5, 0, .9, .6); } .arene.vaincu .tas { filter: drop-shadow(0 0 8px var(--ambre)); }
 @keyframes piece { from { transform: translateY(-44px); opacity: 0; } 30% { opacity: 1; } 75% { transform: none; } 88% { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .arene .tas g g, .arene.garde .heros small { animation: none; } }

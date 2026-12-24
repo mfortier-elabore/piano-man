@@ -131,9 +131,9 @@ export const BOUTIQUE = [
   { id: 'ours', genre: 'compagnon', dessin: '🐻', nom: 'Ours', prix: 450, apres: 'louveteau', rang: 1, pouvoir: { pardons: 3, chances: 1, recul: 0.9 }, effet: 'Arrête 3 coups, te relève une fois, et amortit tous les autres coups' },
   { id: 'aigle', genre: 'compagnon', dessin: '🦅', nom: 'Aigle royal', prix: 1800, apres: 'dragonnet', rang: 4, pouvoir: { pardons: 4, serie: 0.65, specialFort: 1.5 }, effet: 'Arrête 4 coups et fond sur le monstre pendant tes séries' },
   { id: 'licorne', genre: 'compagnon', dessin: '🦄', nom: 'Licorne', prix: 4000, apres: 'ours', rang: 6, pouvoir: { pardons: 4, chances: 2, recul: 0.85 }, effet: 'Arrête 4 coups, te relève deux fois, et amortit tous les autres' },
-  { id: 'feu', genre: 'notes', dessin: '🔥', nom: 'Feu', prix: 60, teintes: { D: '#ff8a5c', G: '#ffd24a' }, element: 'feu', effet: 'Notes de feu : elles frappent bien plus fort les monstres qui craignent le feu' },
-  { id: 'glace', genre: 'notes', dessin: '❄️', nom: 'Glace', prix: 60, teintes: { D: '#9fe8ff', G: '#b9a8ff' }, element: 'glace', effet: 'Notes de glace : elles frappent bien plus fort les monstres qui craignent la glace' },
-  { id: 'magie', genre: 'notes', dessin: '✨', nom: 'Magie', prix: 60, teintes: { D: '#d3a6ff', G: '#ff9bd2' }, element: 'magie', effet: 'Notes magiques : elles frappent bien plus fort les monstres qui craignent la magie' },
+  { id: 'feu', genre: 'notes', dessin: '🔥', nom: 'Feu', prix: 60, teintes: { D: '#ff8a5c', G: '#ffd24a' }, element: 'feu', effet: 'Notes de feu : elles frappent bien plus fort les monstres qui craignent le feu, et des braises montent pendant la pièce' },
+  { id: 'glace', genre: 'notes', dessin: '❄️', nom: 'Glace', prix: 60, teintes: { D: '#9fe8ff', G: '#b9a8ff' }, element: 'glace', effet: 'Notes de glace : elles frappent bien plus fort les monstres qui craignent la glace, et il neige pendant la pièce' },
+  { id: 'magie', genre: 'notes', dessin: '✨', nom: 'Magie', prix: 60, teintes: { D: '#d3a6ff', G: '#ff9bd2' }, element: 'magie', effet: 'Notes magiques : elles frappent bien plus fort les monstres qui craignent la magie, et des étoiles s’allument pendant la pièce' },
 ];
 const ARTICLES = new Map(BOUTIQUE.map((o) => [o.id, o]));
 export const objet = (id) => ARTICLES.get(id) ?? null;
@@ -151,7 +151,24 @@ export const imageDe = (dessin) => IMAGES.get(dessin) ?? null;
 export const IMAGES_MONSTRES = [...IMAGES.values()];
 
 /** Force des coups du monstre selon le niveau du morceau : c'est là qu'un bon équipement compte. */
-export const rageDe = (niveau) => [1, 1, 1.15, 1.3][niveau] ?? 1;
+export const rageDe = (niveau, ampleur = 1) => ([1, 1, 1.15, 1.3][niveau] ?? 1) * Math.min(1.15, Math.max(0.95, 0.9 + ampleur * 0.1));
+
+/** Durée d'un morceau ou d'une chanson, en secondes, au tempo écrit. */
+export function dureeS(m) {
+  const fin = m.longueur ?? Math.max(0, ...(m.notes ?? []).map((n) => n.debut + n.duree));
+  const tempos = m.tempos?.length ? m.tempos : [{ temps: 0, bpm: m.bpm || 100 }];
+  return tempos.reduce((s, { temps, bpm }, i) => s + (Math.max(0, Math.min(fin, tempos[i + 1]?.temps ?? fin) - (i ? temps : 0)) * 60) / bpm, 0);
+}
+/**
+ * L'ampleur d'un morceau : 1 pour une trentaine de secondes et une soixantaine de notes, de 0,5 pour un tout petit air
+ * à 2,5 pour une longue pièce. Elle multiplie l'or des étoiles, et un long morceau cache un monstre un peu plus rude.
+ * La durée seule oublierait les pièces courtes mais pleines de notes ; les notes seules, les pièces lentes.
+ */
+export function ampleurDe(m) {
+  const notes = m.notes ? m.notes.filter((n) => n.main !== 'A').length : (m.lignes ?? []).flat().length;
+  const brute = Math.sqrt((dureeS(m) / 30) * (notes / 60));
+  return Number.isFinite(brute) && brute > 0 ? Math.round(Math.min(2.5, Math.max(0.5, brute)) * 100) / 100 : 1;
+}
 
 function secretDe(dessin, nom) {
   let h = 0;
@@ -333,22 +350,42 @@ const jour = (ms) => { const d = new Date(ms); return d.getFullYear() * 10000 + 
  * combats ; rejouer sans faire mieux rapporte de moins en moins, une fois par jour et par morceau.
  * vitesse : part du tempo du morceau. Le carnet garde les étoiles multipliées par elle.
  */
-export function butin(profil, id, etoiles, plein = true, maintenant = Date.now(), monstre = null, vitesse = 1) {
+/** Les parts de notes justes qui donnent une, deux et trois étoiles, au piano et à la voix. */
+export const SEUILS = { piano: [0.4, 0.7, 0.9], voix: [0.25, 0.5, 0.75] };
+/** La même échelle que les étoiles, mais continue : 2,5 à mi-chemin entre deux et trois. L'or suit chaque bonne note, sans saut. */
+export function etoilesContinues(part, seuils = SEUILS.piano) {
+  const i = seuils.findIndex((s) => part < s);
+  if (i < 0) return seuils.length;
+  const bas = i ? seuils[i - 1] : 0;
+  return i + Math.max(0, part - bas) / (seuils[i] - bas);
+}
+
+/** L'or des étoiles d'un combat, sans trésor ni mission : ce que le tas montre pendant qu'on joue, et ce qui est versé à la fin. */
+function orDesEtoiles(profil, h, id, etoiles, plein, niveau, vitesse, ampleur, aujourdhui) {
+  const valeur = Math.round(etoiles * Math.min(VITESSE_MAX, Math.max(0, vitesse)) * 100) / 100;
+  const neuves = Math.max(0, valeur - ((plein ? h.pleins : h.demis)[id] ?? 0));
+  const trouvaille = plein ? attirail(profil).pouvoirs.or ?? 0 : 0; // ce que le compagnon déniche en plus
+  const or = Math.round(neuves * (OR_ETOILE[niveau] * ampleur * (plein ? 1 : 0.5) + trouvaille) * primeDe(h, niveau));
+  // Rejouer un air connu paie un peu, une fois par jour, et de moins en moins.
+  const reprise = h.battus[id] === aujourdhui ? 0 : Math.floor(((OR_REJOUER[niveau] * ampleur) / 2 ** (h.fois[id] ?? 0)) * Math.min(1, etoiles));
+  return { valeur, or: Math.max(or, reprise), reprise: reprise > or };
+}
+
+/** L'or que ce combat rapporterait s'il finissait avec autant d'étoiles (nombre à virgule). Ne change rien. */
+export function prevoir(profil, id, etoiles, plein = true, monstre = null, vitesse = 1, ampleur = 1, maintenant = Date.now()) {
+  return orDesEtoiles(profil, heros(profil), id, etoiles, plein, Math.min(2, monstre?.rangee ?? 0), vitesse, ampleur, jour(maintenant)).or;
+}
+
+export function butin(profil, id, etoiles, plein = true, maintenant = Date.now(), monstre = null, vitesse = 1, ampleur = 1) {
   const h = heros(profil);
   if (!h.actif || etoiles < 1) return { or: 0, monte: null, tresor: null, libere: null, missions: [] };
   const carnet = plein ? h.pleins : h.demis;
-  const valeur = Math.round(etoiles * Math.min(VITESSE_MAX, Math.max(0, vitesse)) * 100) / 100;
-  const neuves = Math.max(0, valeur - (carnet[id] ?? 0));
   const niveau = Math.min(2, monstre?.rangee ?? 0);
   const aujourdhui = jour(maintenant);
-  const trouvaille = plein ? attirail(profil).pouvoirs.or ?? 0 : 0; // ce que le compagnon déniche en plus
   const prime = primeDe(h, niveau);
-  let or = 0;
-  if (neuves) or = Math.round(neuves * (OR_ETOILE[niveau] * (plein ? 1 : 0.5) + trouvaille) * prime);
-  else if (h.battus[id] !== aujourdhui) {
-    or = Math.floor(OR_REJOUER[niveau] / 2 ** (h.fois[id] ?? 0));
-    if (or) h.fois[id] = (h.fois[id] ?? 0) + 1;
-  }
+  const paie = orDesEtoiles(profil, h, id, etoiles, plein, niveau, vitesse, ampleur, aujourdhui);
+  let { or } = paie;
+  if (paie.reprise) h.fois[id] = (h.fois[id] ?? 0) + 1;
   // Le bestiaire : 1, ce monstre a été battu ; 2, il a laissé son trésor rare (trois étoiles en vrai combat, une seule fois).
   let tresor = null;
   if (monstre) {
@@ -359,7 +396,7 @@ export function butin(profil, id, etoiles, plein = true, maintenant = Date.now()
     } else h.vus[monstre.dessin] = Math.max(h.vus[monstre.dessin] ?? 0, 1);
   }
   const ancien = rangDe(h);
-  carnet[id] = Math.max(carnet[id] ?? 0, valeur);
+  carnet[id] = Math.max(carnet[id] ?? 0, paie.valeur);
   h.battus[id] = aujourdhui;
   // Un boss battu en vrai combat libère sa région, une seule fois.
   let libere = null;
@@ -386,16 +423,16 @@ export function butin(profil, id, etoiles, plein = true, maintenant = Date.now()
   h.modif = maintenant;
   profil.heros = h;
   const nouveau = rangDe(h);
-  return { or, monte: nouveau.numero > ancien.numero ? nouveau : null, tresor, libere, missions };
+  return { or, combat: paie.or, monte: nouveau.numero > ancien.numero ? nouveau : null, tresor, libere, missions };
 }
 
 /** Ce qu'un vrai combat peut encore rapporter sur ce morceau, trois étoiles à pleine vitesse et trésor compris. Pour l'écran des morceaux. */
-export function gainPossible(profil, id, niveau = 1) {
+export function gainPossible(profil, id, niveau = 1, ampleur = 1) {
   const h = heros(profil);
   const monstre = monstreDe(id, niveau);
   const reste = Math.max(0, 3 * (profil.petit ? 1 : VITESSE_MAX) - (h.pleins[id] ?? 0));
   const prime = primeDe(h, monstre.rangee);
-  return Math.round(reste * (OR_ETOILE[monstre.rangee] + (attirail(profil).pouvoirs.or ?? 0)) * prime) + ((h.vus[monstre.dessin] ?? 0) < 2 ? Math.round(OR_TRESOR[monstre.rangee] * prime) : 0);
+  return Math.round(reste * (OR_ETOILE[monstre.rangee] * ampleur + (attirail(profil).pouvoirs.or ?? 0)) * prime) + ((h.vus[monstre.dessin] ?? 0) < 2 ? Math.round(OR_TRESOR[monstre.rangee] * prime) : 0);
 }
 
 /* ---------- L'or du beau toucher (voir toucher.js) ---------- */

@@ -124,6 +124,20 @@ async function jouerAuTempo(page, id, { fausses = false } = {}) {
   }), notes);
 }
 
+/** L'or annoncé à la fin du combat, celui du tas et celui de la bourse du héros : le même. extra : trésor compris dans l'annonce. */
+async function orRecu(page, extra = 0) {
+  const nombre = async (s) => Number((await page.textContent(s)).match(/\d+/)?.[0]);
+  const annonce = await nombre('.butin b');
+  const ruban = await page.locator('.bilan-ruban b').count() ? await nombre('.bilan-ruban b') : 0;
+  const { or } = (await etat(page)).profils[0].heros;
+  assert.equal(annonce + ruban, or, 'l’or annoncé est dans la bourse');
+  assert.equal(await nombre('.bourse-finale'), or, 'la bourse montrée est la vraie');
+  assert.equal(await nombre('.or-combat'), annonce - extra, 'le tas montrait cet or');
+  assert.equal(await page.locator('.arene .tas > g').count(), annonce - extra, 'une pièce dessinée par pièce d’or');
+  assert.ok(or > extra);
+  return or;
+}
+
 essai('aventure : le joueur l’active ; combat doux sans défaite, moitié de l’or, puis le monstre suivant', async (page) => {
   assert.equal(await page.locator('.bourse').count(), 0);
   await ouvrir(page, 'clair');
@@ -150,14 +164,15 @@ essai('aventure : le joueur l’active ; combat doux sans défaite, moitié de l
   assert.equal(await vie(), 0);
   assert.equal(await page.evaluate(() => document.querySelector('.arene').classList.contains('vaincu')), true);
   const gagnees = await page.locator('.resultat .pleine').count();
-  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 2}`);
+  const or = await orRecu(page);
   let p = (await etat(page)).profils[0];
-  assert.deepEqual([p.heros.or, p.heros.demis.clair, p.morceaux.clair], [gagnees * 2, gagnees, gagnees]);
+  assert.deepEqual([Math.floor(p.heros.demis.clair), p.morceaux.clair], [gagnees, gagnees]);
   // Rejouer le même jour sans faire mieux ne rapporte rien.
   await page.click('.resultat [data-a=reprendre]');
   await toutJouer(page, 'clair');
   await page.waitForSelector('.resultat', { timeout: 30000 });
   assert.equal(await page.locator('.butin b').count(), 0);
+  assert.equal(await page.locator('.arene .tas > g').count(), 0, 'le tas ne promet rien');
   // Continuer mène au monstre suivant.
   assert.match(await page.textContent('.prochain'), /Prochain monstre/);
   const titre = await page.textContent('.barre h1');
@@ -169,11 +184,11 @@ essai('aventure : le joueur l’active ; combat doux sans défaite, moitié de l
   assert.equal(await page.locator('.arene').isVisible(), false);
   await page.click('[data-a=retour]');
   await page.click('nav [data-a=accueil]');
-  assert.equal(await page.textContent('.carte-aventure strong'), `💰 ${gagnees * 2}`);
+  assert.equal(await page.textContent('.carte-aventure strong'), `💰 ${or}`);
   await page.click('.carte-aventure');
   await page.click('[data-a=basculer]');
   p = (await etat(page)).profils[0];
-  assert.deepEqual([p.heros.actif, p.heros.or], [false, gagnees * 2]);
+  assert.deepEqual([p.heros.actif, p.heros.or], [false, or]);
   assert.equal(await page.locator('.bourse').count(), 0);
 }, { profil: { ruban: false } }); // on ne compte ici que l’or du combat
 
@@ -194,9 +209,9 @@ essai('aventure, combat féroce : les fausses notes font perdre, les notes bien 
   assert.equal(await page.evaluate(() => document.querySelector('.arene').classList.contains('vaincu')), true);
   const gagnees = await page.locator('.resultat .pleine').count();
   assert.ok(gagnees >= 2, `${gagnees} étoiles`);
-  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 4 + (gagnees === 3 ? 5 : 0)}`);
+  await orRecu(page, gagnees === 3 ? 5 : 0);
   p = (await etat(page)).profils[0];
-  assert.deepEqual([p.heros.or, p.heros.pleins.clair], [gagnees * 4 + (gagnees === 3 ? 5 : 0), gagnees]);
+  assert.equal(Math.floor(p.heros.pleins.clair), gagnees);
   // Après une défaite, on peut choisir le combat doux.
   await page.click('.resultat [data-a=reprendre]');
   await jouerAuTempo(page, 'clair', { fausses: true });
@@ -243,7 +258,7 @@ essai('aventure, pouvoirs : le compagnon arrête le premier coup du monstre, les
   await enfoncer(page, 61);
   await attendre(700);
   await enfoncer(page, 61);
-  await page.waitForFunction(() => document.querySelectorAll('.arene .tas > g').length > 9, null, { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelectorAll('.arene .tas > g').length > 4, null, { timeout: 30000 });
   const mots = await page.evaluate(() => window.mots);
   const [pare, faute] = [mots.findIndex((m) => /🐭 arrête le coup/.test(m)), mots.findIndex((m) => /Fausse note/.test(m))];
   assert.ok(pare >= 0 && faute > pare, `le premier coup est arrêté, pas le deuxième : ${mots.slice(0, 8).join(' | ')}`);
@@ -442,7 +457,7 @@ essai('aventure, 5 à 7 ans : la musique attend toujours, et rapporte tout l’o
   await toutJouer(page, 'clair');
   await page.waitForSelector('.resultat', { timeout: 30000 });
   const gagnees = await page.locator('.resultat .pleine').count();
-  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 4 + (gagnees === 3 ? 5 : 0)}`);
+  await orRecu(page, gagnees === 3 ? 5 : 0);
 }, { profil: { petit: true, heros: { actif: true } } });
 
 essai('aventure, carte : le boss sort quand la moitié des monstres sont battus, le vaincre libère la région', async (page) => {
@@ -484,6 +499,28 @@ essai('aventure, carte : le boss sort quand la moitié des monstres sont battus,
   assert.match(await page.textContent('.nom-region.libre'), /Forêt Boréale.*Région libérée/s);
   assert.match(await page.textContent('.bourse-boutique'), /1 sur 6/);
 }, { profil: { petit: true, heros: { actif: true, pleins: { alouette: 1, fontaine: 2, 'saint-malo': 1, aviron: 1 } } } });
+
+essai('aventure, ambiance : avec la glace il neige derrière les notes, sans l’aventure le décor ne bouge pas', async (page) => {
+  // Le bas gauche du dessin est vide avant de commencer : seul le décor peut le faire changer.
+  const vide = () => page.evaluate(() => {
+    const t = document.querySelector('canvas');
+    return t.getContext('2d').getImageData(0, Math.round(t.height * 0.15), Math.round(t.width * 0.2), Math.round(t.height * 0.4)).data.join();
+  });
+  await ouvrir(page, 'clair');
+  await page.waitForTimeout(400);
+  const avant = await vide();
+  await page.waitForTimeout(500);
+  assert.notEqual(await vide(), avant, 'il neige');
+  await page.click('[data-a=retour]');
+  await page.click('nav [data-a=accueil]');
+  await page.click('.carte-aventure');
+  await page.click('[data-a=basculer]');
+  await ouvrir(page, 'clair');
+  await page.waitForTimeout(400);
+  const calme = await vide();
+  await page.waitForTimeout(500);
+  assert.equal(await vide(), calme, 'rien ne bouge hors de l’aventure');
+}, { profil: { toutOuvert: true, heros: { actif: true, gagne: 100, objets: ['glace'], porte: { notes: 'glace' } } } });
 
 essai('aventure, recommencer à zéro : un clic ne suffit pas, l’or et la carte repartent, les étoiles restent', async (page) => {
   await page.click('.carte-aventure');
@@ -953,7 +990,7 @@ essai('combat d’impro : parer, improviser, voir le boss essayer et le compagno
   // Le tas, l'annonce de la fin et la bourse disent le même montant.
   const verse = (await etat(page)).profils[0].heros.gagne - 500;
   assert.ok(verse > 0, 'la victoire rapporte de l’or');
-  const montre = Number(/💰 (\d+)/.exec(await page.textContent('.or-impro'))[1]);
+  const montre = Number(/💰 (\d+)/.exec(await page.textContent('.or-combat'))[1]);
   const total = await page.evaluate(() => { const { butin } = document.querySelector('.combat-impro').ecran; return [butin.combat, butin.or]; });
   assert.deepEqual([montre, verse], total);
   assert.match(await page.textContent('.butin'), new RegExp(`\\+${montre}$`));
@@ -963,6 +1000,7 @@ essai('combat d’impro : parer, improviser, voir le boss essayer et le compagno
   await page.click('[data-a=fini]');
   await attendre(300);
   await page.waitForSelector('[data-a=combat-impro][data-id=conquete]');
+  await page.locator('[data-a=combat-impro][data-id=conquete]').scrollIntoViewIfNeeded();
   await page.screenshot({ path: '/tmp/impro-grilles.png' });
   const tenues = await page.evaluate(() => {
     const s = new Set();
