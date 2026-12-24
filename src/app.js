@@ -20,6 +20,7 @@ import * as courrier from './messages.js';
 import { champRecherche, correspond, filtrerTuiles } from './recherche.js';
 import * as dessins from './dessins.js';
 import { VERSION } from './version.js';
+import * as aventure from './aventure.js';
 
 const { ICONES, etoiles } = dessins;
 const AVATARS = ['🦊', '🐸', '🐼', '🦄', '🐯', '🐙', '🦉', '🐢', '🦁', '🐧', '🐝', '🦖'];
@@ -254,10 +255,13 @@ async function ecranPiano(suite, revoir = false) {
 const ouverte = (i) => profil.toutOuvert || i === 0 || (profil.lecons[LECONS[i - 1].id] ?? 0) > 0;
 const prochaine = () => { const i = LECONS.findIndex((l) => !profil.lecons[l.id]); return i < 0 ? null : i; };
 
+/** L'or du joueur, sous son nom, quand il est en aventure. */
+const bourse = () => { const h = aventure.heros(profil); return h.actif ? `<small class="bourse">💰 ${h.or}</small>` : ''; };
+
 function entete(onglet) {
   const etatPiano = essai ? 'Mode essai' : piano.branche ? 'Piano branché' : 'Piano débranché';
   return `<header class="entete">
-    <button class="moi" data-a="profils" aria-label="Changer de joueur"><b>${esc(profil.avatar)}</b><span>${esc(profil.nom)}</span></button>
+    <button class="moi" data-a="profils" aria-label="Changer de joueur"><b>${esc(profil.avatar)}</b><span>${esc(profil.nom)}${bourse()}</span></button>
     <nav aria-label="Sections">
       <button data-a="accueil" aria-current="${onglet === 'lecons' ? 'page' : 'false'}">${ICONES.piano}<span>Leçons</span></button>
       <button data-a="morceaux" aria-current="${onglet === 'morceaux' ? 'page' : 'false'}">${ICONES.accords}<span>Morceaux</span></button>
@@ -270,7 +274,7 @@ function entete(onglet) {
 }
 const navigation = {
   profils: () => ecranProfils(), accueil: () => ecranAccueil(), morceaux: () => ecranMorceaux(), improviser: () => ecranImproviser(), chant: () => ecranChant(),
-  reglages: () => ecranReglages(), piano: () => ecranPiano(ecranAccueil, true),
+  reglages: () => ecranReglages(), piano: () => ecranPiano(ecranAccueil, true), aventure: () => ecranAventure(),
 };
 
 function surveillerEntete(signal, onglet) {
@@ -292,11 +296,50 @@ function ecranAccueil() {
   const suivante = p === null ? null : LECONS[p];
   const signal = ecran(`${entete('lecons')}<main class="page">
     <div data-courrier></div>
+    ${carteAventure()}
     ${suivante ? `<button class="continuer" data-a="lecon" data-i="${p}"><b>${suivante.icone}</b><span><small>${p === 0 ? 'Commencer' : 'Continuer'}</small>${suivante.titre}</span>${ICONES.jouer}</button>`
     : '<p class="fini">Tu as terminé tout le parcours ! Choisis un morceau, ou importe les tiens.</p>'}
     ${unites}</main>`, { ...navigation, ...actionsCourrier(() => remplirCourrier()), lecon: (b) => lancerLecon(Number(b.dataset.i)) });
   surveillerEntete(signal, 'lecons');
+  remplirPaliers();
   remplirCourrier();
+}
+
+/* ---------- Aventure ---------- */
+
+/** Remplit les jauges de rang après l’affichage. */
+const remplirPaliers = () => racine.querySelectorAll('[data-part]').forEach((i) => { i.style.width = `${i.dataset.part * 100}%`; });
+
+/** Sur l'accueil : une invitation discrète, ou le héros avec son rang et son or. */
+function carteAventure() {
+  const h = aventure.heros(profil);
+  if (!h.actif) return '<button class="carte-aventure discrete" data-a="aventure"><b>⚔️</b><span>Partir à l’aventure</span></button>';
+  const r = aventure.rang(h.gagne);
+  return `<button class="carte-aventure" data-a="aventure"><b>${esc(profil.avatar)}</b>
+    <span>${r.dessin} ${r.nom}<i class="palier"><i data-part="${r.suivant?.part ?? 1}"></i></i></span><strong>💰 ${h.or}</strong></button>`;
+}
+
+function ecranAventure() {
+  const h = aventure.heros(profil);
+  const r = aventure.rang(h.gagne);
+  const battus = Object.keys(h.battus).length;
+  const fiche = h.actif ? `<p class="titre-heros">${r.dessin} ${r.nom}</p>
+      <div class="palier grande"><i data-part="${r.suivant?.part ?? 1}"></i></div>
+      <p>${r.suivant ? `Encore ${r.suivant.manque} pièces d’or pour devenir ${r.suivant.nom}.` : 'Tu as atteint le plus haut rang !'}</p>
+      <p class="tresor"><b>💰 ${h.or}</b><span>${battus} monstre${battus > 1 ? 's' : ''} battu${battus > 1 ? 's' : ''}</span></p>`
+    : `<p>Chaque morceau cache un monstre. Tes bonnes notes le frappent, et tes étoiles rapportent de l’or.</p>
+      ${h.gagne ? `<p class="tresor"><b>💰 ${h.or}</b><span>Ton or t’attend.</span></p>` : ''}`;
+  ecran(`<main class="page centre"><div class="fiche large aventure">
+      <h1>Aventure</h1>
+      <div class="duel"><b>${esc(profil.avatar)}</b><span>⚔️</span><b>🐉</b></div>
+      ${fiche}
+      <div class="rang"><button class="simple" data-a="accueil">Retour</button>
+      <button class="principal" data-a="basculer">${h.actif ? 'Quitter l’aventure' : 'Partir à l’aventure'}</button></div>
+    </div></main>`, {
+    ...navigation,
+    basculer: () => { aventure.activer(profil, !h.actif); stock.sauver(); if (h.actif) ecranAccueil(); else ecranAventure(); },
+  });
+  remplirPaliers();
 }
 
 /* ---------- Messages ---------- */
@@ -447,6 +490,20 @@ async function ecranCorbeille(retour) {
 
 const optionsJeu = () => ({ profil, piano, son, reglages, essai });
 
+/** En aventure, le morceau devient un monstre. Un exercice déjà battu ne rapporte plus que le petit bonus du jour. */
+function combat(id, niveau = 1) {
+  if (!aventure.heros(profil).actif) return {};
+  return { aventure: {
+    monstre: aventure.monstreDe(id, niveau),
+    gagner: (gagnees) => {
+      const avant = profil.morceaux[id] ?? (aventure.heros(profil).battus[id] ? 3 : 0);
+      const butin = aventure.butin(profil, id, gagnees, avant);
+      stock.sauver();
+      return butin;
+    },
+  } };
+}
+
 function lancerLecon(i, n = 0, meilleure = 0) {
   const lecon = LECONS[i];
   const etape = lecon.etapes[n];
@@ -460,7 +517,7 @@ function lancerLecon(i, n = 0, meilleure = 0) {
   let lecteur = null;
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurMorceau(racine, {
-    ...optionsJeu(), ...reste, morceau: MORCEAUX[morceau], titre: lecon.titre, guide,
+    ...optionsJeu(), ...combat(morceau, MORCEAUX[morceau].niveau), ...reste, morceau: MORCEAUX[morceau], titre: lecon.titre, guide,
     // Le dernier jeu compte ; terminer vaut toujours au moins une étoile.
     surFin: (bilan, mode) => { if (mode !== 'ecoute') resultat = Math.max(1, bilan.etoiles); },
     surSuite: () => suite(resultat),
@@ -566,7 +623,7 @@ function jouerMorceau(m) {
   let lecteur = null;
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurMorceau(racine, {
-    ...optionsJeu(), ...envoiDepuis(m, () => jouerMorceau(m)), morceau: m, vue: profil.petit ? 'chute' : 'portee',
+    ...optionsJeu(), ...combat(m.id, m.niveau), ...envoiDepuis(m, () => jouerMorceau(m)), morceau: m, vue: profil.petit ? 'chute' : 'portee',
     surFin: (bilan, mode) => { 
       if (mode === 'ecoute') return;
       courrier.noterEssai(profil, m.id, { reussi: bilan.etoiles > 0 });
@@ -867,7 +924,7 @@ function lancerMaison(m, n = 0) {
   }
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurMorceau(racine, {
-    ...optionsJeu(), ...envoiDepuis(m, () => lancerMaison(m, n)), ...etapes[n], morceau: m, vue: profil.petit ? 'chute' : 'portee', guide: { index: n, total: etapes.length },
+    ...optionsJeu(), ...combat(m.id, m.niveau), ...envoiDepuis(m, () => lancerMaison(m, n)), ...etapes[n], morceau: m, vue: profil.petit ? 'chute' : 'portee', guide: { index: n, total: etapes.length },
     surFin: (bilan, mode) => { 
       if (mode === 'ecoute') return;
       const derniere = n === etapes.length - 1;

@@ -247,3 +247,25 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 @media (max-height: 560px) {
   .outils-air .rang { flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; padding-bottom: 5px; }
 }
+
+/* Aventure */
+.moi span { display: grid; line-height: 1.1; text-align: left; } .bourse { font-size: 17px; font-weight: 700; color: var(--ambre); }
+.carte-aventure { width: 100%; display: flex; align-items: center; gap: 18px; min-height: 64px; margin-bottom: 18px; padding: 10px 24px; border-radius: 22px; background: var(--feutre); color: var(--ivoire); font-size: 24px; font-weight: 800; text-align: left; }
+.carte-aventure > b { font-size: 44px; line-height: 1; } .carte-aventure span { flex: 1; display: grid; gap: 6px; } .carte-aventure strong { color: var(--ambre); font-size: 28px; }
+.carte-aventure.discrete { width: auto; margin-left: auto; background: none; color: var(--texte-doux); font-size: 20px; font-weight: 700; padding: 0 12px; } .carte-aventure.discrete > b { font-size: 28px; }
+.palier { display: block; height: 12px; border-radius: 6px; background: rgba(255, 255, 255, .22); overflow: hidden; } .palier i { display: block; height: 100%; border-radius: 6px; background: var(--ambre); }
+.palier.grande { width: min(420px, 100%); height: 18px; background: #d5dfd6; }
+.aventure { text-align: center; } .duel { display: flex; align-items: center; gap: 28px; font-size: 96px; line-height: 1; } .duel span { font-size: 48px; } .duel b:last-child { transform: scaleX(-1); }
+.titre-heros { font-size: 34px; font-weight: 800; } .tresor { display: grid; gap: 2px; } .tresor b { font-size: 40px; }
+.arene { display: flex; align-items: center; gap: 14px; padding: 2px 20px 6px; font-weight: 700; font-size: 20px; } .arene[hidden] { display: none; }
+.arene b { font-size: 44px; line-height: 1; } .arene .monstre { font-size: 52px; transition: transform .5s, opacity .5s; }
+.arene .vie { flex: 1; height: 18px; border-radius: 9px; background: rgba(255, 255, 255, .16); overflow: hidden; display: flex; justify-content: flex-end; }
+.arene .vie i { display: block; height: 100%; border-radius: 9px; background: var(--rouge); transition: width .18s; }
+.arene.touche .monstre { animation: secousse .22s; } .arene.special .monstre { animation: secousse .5s; filter: drop-shadow(0 0 10px var(--ambre)); } .arene.special .heros { animation: bond .5s; }
+.arene.esquive .monstre { animation: esquive .35s; }
+.arene.vaincu .monstre { transform: rotate(120deg) scale(.4); opacity: .25; } .arene.fuite .monstre { transform: translateX(80px); opacity: 0; }
+@keyframes secousse { 25% { transform: translateX(7px) rotate(8deg); } 60% { transform: translateX(-5px) rotate(-6deg); } }
+@keyframes esquive { 40% { transform: translateY(-16px); } }
+@keyframes bond { 40% { transform: translateX(26px) scale(1.25); } }
+.butin { font-size: 30px; } .butin b { color: var(--ambre); margin-left: 8px; } .promotion { font-size: 30px; color: var(--ambre); }
+@media (max-height: 520px) { .resultat:has(.butin) { gap: 4px; } .resultat:has(.butin) > p:not(.butin, .promotion) { display: none; } .butin, .promotion { font-size: 20px; } .arene { padding: 0 14px 2px; } .arene b { font-size: 30px; } .arene .monstre { font-size: 34px; } }

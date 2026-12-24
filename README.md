@@ -37,6 +37,7 @@ La variable `CHROME` donne le chemin de Chrome s'il n'est pas à `/usr/bin/googl
 | `src/essai.js` | Fichier d'essai pour améliorer la détection : créé sur l'appareil, seulement si on le demande, jamais envoyé. Il contient la voix : ne pas le mettre dans le dépôt. |
 | `src/voix.js`, `src/paroles.js`, `src/chansons.js`, `src/chant.js` | Hauteur de la voix et pointage, syllabes, chansons, écran de chant. Le son du micro reste sur l'appareil. |
 | `src/transcrire.js`, `src/air-voix.js` | Un air chanté devient des notes, puis une leçon maison |
+| `src/aventure.js` | Mode aventure, activé par chaque joueur : un monstre par morceau, or selon les étoiles, rangs. Sans écran. |
 | `src/grilles.js` | Suites d'accords et styles d'accompagnement |
 | `src/lecons.js`, `src/repertoire.js`, `src/partition-texte.js` | Parcours, répertoire et petit langage pour écrire les morceaux |
 | `src/fichier-midi.js`, `src/musicxml.js` | Import |
@@ -49,6 +50,10 @@ Dans `src/repertoire.js`, avec `ecrire({ … })`, un `groupe` et un `niveau` de 
 ## Ajouter une chanson à chanter
 
 Les airs de l'ancienne France viennent de « Chants et chansons populaires de la France » (Du Mersan, 1848). Dans `src/chansons.js`, placer les paroles sur un morceau du répertoire, une syllabe par note de la main droite. Un mauvais compte lève une erreur. Seulement des paroles du domaine public. La façon d'écrire les syllabes est expliquée dans `src/paroles.js`.
+
+## Ajouter un monstre
+
+Dans `src/aventure.js`, ajouter `['dessin', 'Nom']` à une rangée de `MONSTRES` : la première pour les morceaux faciles, la troisième pour les plus difficiles. Les rangs et l'or par étoile sont au même endroit.
 
 ## Ajouter une suite d'accords
 

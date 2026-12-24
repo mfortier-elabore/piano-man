@@ -6,6 +6,7 @@
 
 import * as stock from './stockage.js';
 import { fusionnerSuivi, verifierSuivi } from './messages.js';
+import { fusionnerHeros, heros } from './aventure.js';
 
 // Ces deux valeurs sont publiques par nature : ce sont les règles et le code qui protègent les données.
 const CLE_API = 'AIzaSyAl-N4dvw3O6WMGEuc5v5h1WCOiD7QEl9g';
@@ -45,12 +46,12 @@ const meilleures = (a = {}, b = {}) => {
 /** Changer, jeter ou récupérer : le geste le plus récent gagne. */
 const dernierGeste = (x) => Math.max(x.date ?? 0, x.jete ?? 0, x.recupere ?? 0);
 
-/** Deux versions du même élément. Les étoiles ne se perdent jamais ; pour le reste, la plus récente gagne. */
+/** Deux versions du même élément. Les étoiles et l'or ne se perdent jamais ; pour le reste, la plus récente gagne. */
 export function fusionner(genre, ici, ailleurs) {
   if (!ici) return ailleurs;
   if (genre === 'profil') {
     const recent = (ailleurs.modif ?? 0) >= (ici.modif ?? 0) ? ailleurs : ici;
-    return { ...recent, lecons: meilleures(ici.lecons, ailleurs.lecons), morceaux: meilleures(ici.morceaux, ailleurs.morceaux), ...fusionnerSuivi(ici, ailleurs) };
+    return { ...recent, lecons: meilleures(ici.lecons, ailleurs.lecons), morceaux: meilleures(ici.morceaux, ailleurs.morceaux), ...fusionnerSuivi(ici, ailleurs), ...fusionnerHeros(ici, ailleurs) };
   }
   return dernierGeste(ailleurs) >= dernierGeste(ici) ? ailleurs : ici;
 }
@@ -64,7 +65,7 @@ export function verifier(genre, id, texte) {
   if (!c || typeof c !== 'object' || c.id !== id) return null;
   if (genre === 'profil') {
     if (typeof c.nom !== 'string' || typeof c.avatar !== 'string') return null;
-    return { ...c, lecons: etoilesValides(c.lecons), morceaux: etoilesValides(c.morceaux), ...verifierSuivi(c) };
+    return { ...c, lecons: etoilesValides(c.lecons), morceaux: etoilesValides(c.morceaux), ...verifierSuivi(c), ...(c.heros === undefined ? {} : { heros: heros(c) }) };
   }
   if (genre === 'morceau') return Array.isArray(c.notes) && Array.isArray(c.mesures) && Array.isArray(c.tempos) ? c : null;
   if (genre === 'seance') return Array.isArray(c.pistes) && typeof c.profil === 'string' ? c : null;
