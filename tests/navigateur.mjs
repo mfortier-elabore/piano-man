@@ -10,7 +10,7 @@ import { MORCEAUX } from '../src/lecons.js';
 import { ecrireMidi } from './ecrire-midi.js';
 
 const racine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json' };
 const serveur = http.createServer((q, r) => {
   let p = decodeURIComponent(new URL(q.url, 'http://x').pathname);
   if (p.endsWith('/')) p += 'index.html';

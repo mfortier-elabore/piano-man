@@ -7,8 +7,8 @@
 
 /** Du plus doux au plus coriace : le niveau du morceau choisit la rangée. */
 export const MONSTRES = [
-  [['🦇', 'Chauve-souris'], ['🕷️', 'Araignée'], ['🐀', 'Rat des caves'], ['🍄', 'Champignon grognon'], ['🐌', 'Limace géante'], ['🦂', 'Scorpion']],
-  [['👺', 'Gobelin'], ['💀', 'Squelette'], ['🐺', 'Loup gris'], ['👻', 'Fantôme'], ['🧟', 'Zombi'], ['🐊', 'Croco des marais']],
+  [['🦇', 'Chauve-souris', 'chauve-souris'], ['🕷️', 'Araignée'], ['🐀', 'Rat des caves', 'rat'], ['🍄', 'Champignon grognon', 'champignon'], ['🐌', 'Limace géante', 'limace'], ['🦂', 'Scorpion', 'scorpion']],
+  [['👺', 'Gobelin', 'gobelin'], ['💀', 'Squelette', 'squelette'], ['🐺', 'Loup gris', 'loup'], ['👻', 'Fantôme'], ['🧟', 'Zombi'], ['🐊', 'Croco des marais']],
   [['👹', 'Ogre'], ['🐉', 'Dragon'], ['🧌', 'Troll'], ['🦑', 'Kraken'], ['🧛', 'Vampire'], ['🦖', 'Tyran']],
 ];
 export const RANGS = [[0, 'Apprenti', '🗡️'], [100, 'Aventurier', '🛡️'], [300, 'Chevalier', '⚔️'], [700, 'Légende', '👑']];
@@ -81,6 +81,14 @@ const ARTICLES = new Map(BOUTIQUE.map((o) => [o.id, o]));
 export const objet = (id) => ARTICLES.get(id) ?? null;
 
 /** Toujours le même monstre pour le même morceau. niveau : 1 à 3. */
+/**
+ * Un monstre peut avoir une image : le troisième mot de sa ligne est le nom d'un fichier de images/monstres (sans .webp),
+ * détouré, de 384 pixels au plus. Sans image, ou si elle ne se charge pas, on montre son dessin.
+ */
+const IMAGES = new Map(MONSTRES.flat().filter(([, , image]) => image).map(([dessin, , image]) => [dessin, `images/monstres/${image}.webp`]));
+export const imageDe = (dessin) => IMAGES.get(dessin) ?? null;
+export const IMAGES_MONSTRES = [...IMAGES.values()];
+
 /** Force des coups du monstre selon le niveau du morceau : c'est là qu'un bon équipement compte. */
 export const rageDe = (niveau) => [1, 1, 1.15, 1.3][niveau] ?? 1;
 
@@ -89,7 +97,7 @@ export function monstreDe(id, niveau = 1) {
   let h = 0;
   for (const c of String(id)) h = (h * 31 + c.codePointAt(0)) >>> 0;
   const [dessin, nom] = rangee[h % rangee.length];
-  return { dessin, nom };
+  return { dessin, nom, image: imageDe(dessin) };
 }
 
 const entier = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);

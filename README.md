@@ -55,7 +55,7 @@ Les airs de l'ancienne France viennent de « Chants et chansons populaires de la
 
 ## Ajouter un monstre ou un objet
 
-Dans `src/aventure.js`, ajouter `['dessin', 'Nom']` à une rangée de `MONSTRES` : la première pour les morceaux faciles, la troisième pour les plus difficiles. Les rangs et l'or par étoile sont au même endroit. Les objets de la boutique sont dans `BOUTIQUE`, au même endroit : un genre, un dessin, un nom, un prix, un `pouvoir` (la liste des pouvoirs possibles est écrite juste au-dessus) et un `effet`, la phrase qui l'explique au joueur.
+Dans `src/aventure.js`, ajouter `['dessin', 'Nom']` (ou `['dessin', 'Nom', 'fichier']` avec une image détourée `images/monstres/fichier.webp` de 384 pixels, à nommer aussi dans `sw.js`) à une rangée de `MONSTRES` : la première pour les morceaux faciles, la troisième pour les plus difficiles. Les rangs et l'or par étoile sont au même endroit. Les objets de la boutique sont dans `BOUTIQUE`, au même endroit : un genre, un dessin, un nom, un prix, un `pouvoir` (la liste des pouvoirs possibles est écrite juste au-dessus) et un `effet`, la phrase qui l'explique au joueur.
 
 ## Ajouter une suite d'accords
 
