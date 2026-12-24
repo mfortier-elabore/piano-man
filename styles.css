@@ -356,6 +356,7 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .chant .scene:has(.resultat) + .paroles { display: none; }
 @media (max-width: 640px) { .accueil-chant { font-size: 20px; } .accueil-chant .rang + p { display: none; } .accueil-chant .options-chant { font-size: 19px; } .options-chant label { min-height: 48px; } .accueil-chant .discret-chant { font-size: 15px; } }
 @media (max-height: 560px) { .chant .voile { padding-block: 4px; } .chant .resultat .gros { width: 64px; height: 64px; } .chant .resultat .gros svg { width: 40px; height: 40px; } }
+@media (max-height: 420px) { .chant .resultat .etoile, .chant .resultat:has(.butin) .etoile { width: 44px; height: 44px; } }
 
 /* Combat d'improvisation */
 .duel-impro { position: relative; flex: 1; min-height: 0; display: flex; gap: 20px; padding: 0 20px 12px; }
@@ -400,3 +401,7 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 @media (max-height: 520px) { .bilan-ruban { font-size: 19px; } .dormeur { font-size: 18px; } }
 @media (prefers-reduced-motion: reduce) { .dormeur :is(.corps, .ronfle) { animation: none; } }
 .rang-jeu { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; } .carte-aventure.endormi { width: auto; background: var(--violet); color: var(--encre); }
+/* Tempo du chant */
+.tempo { display: inline-flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 700; } .tempo output { min-width: 2.2em; text-align: center; color: var(--ambre); font-size: 26px; }
+.tempo .rond { width: 56px; height: 56px; font-size: 32px; line-height: 1; color: var(--ivoire); }
+@media (max-height: 560px) { .tempo { font-size: 18px; } .tempo .rond { width: 48px; height: 48px; } }
