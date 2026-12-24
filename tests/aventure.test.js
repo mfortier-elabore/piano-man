@@ -163,24 +163,25 @@ test('boutique : chaque objet a un genre connu et un prix, sans doublon', () => 
 test('boutique : acheter dépense l’or sans faire perdre de rang, l’objet est mis, on peut l’enlever et le remettre', () => {
   const p = joueur({ actif: true, gagne: 120 });
   assert.equal(heros(p).or, 120);
+  assert.equal(acheter(p, 'hache', MIDI), false, 'il faut d’abord la dague');
+  assert.equal(acheter(p, 'dague', MIDI), true);
   assert.equal(acheter(p, 'hache', MIDI), true);
-  assert.deepEqual([p.heros.or, p.heros.gagne, p.heros.objets, p.heros.porte], [40, 120, ['hache'], { arme: 'hache' }]);
+  assert.deepEqual([p.heros.or, p.heros.gagne, p.heros.objets, p.heros.porte], [10, 120, ['dague', 'hache'], { arme: 'hache' }]);
   assert.equal(rang(p.heros.gagne).nom, 'Aventurier');
   assert.equal(acheter(p, 'hache'), false, 'déjà achetée');
   assert.equal(acheter(p, 'arc'), false, 'pas assez d’or');
   assert.equal(acheter(p, 'licorne'), false);
-  assert.equal(acheter(p, 'dague'), true);
-  assert.deepEqual([p.heros.or, p.heros.porte.arme], [10, 'dague']);
-  assert.deepEqual(attirail(p), { dessins: ['🗡️'], bonus: 1, teintes: null });
+  assert.equal(porter(p, 'dague'), true);
+  assert.deepEqual(attirail(p), { dessins: ['🗡️'], bonus: 1, teintes: null, pouvoirs: { force: 0.05, charge: -1 }, aides: { pare: '🐾', releve: '🐾' } });
   assert.equal(porter(p, 'hache'), true);
   assert.equal(attirail(p).bonus, objet('hache').bonus);
   assert.equal(porter(p, 'hache'), true);
-  assert.deepEqual(attirail(p), { dessins: [], bonus: 0, teintes: null });
+  assert.deepEqual(attirail(p), { dessins: [], bonus: 0, teintes: null, pouvoirs: {}, aides: { pare: '🐾', releve: '🐾' } });
   assert.equal(porter(p, 'arc'), false, 'pas achetée');
   assert.equal(new Combat(8, true, 3).coup(0, 0).degats, 20);
-  // Le butin suivant s'ajoute à l'or qui reste.
-  assert.equal(butin(p, 'x', 3, true, MIDI).or, 30);
-  assert.deepEqual([p.heros.or, p.heros.gagne], [40, 150]);
+  // Le butin suivant s'ajoute à l'or qui reste ; un Aventurier gagne un quart de plus.
+  assert.equal(butin(p, 'x', 3, true, MIDI).or, 38);
+  assert.deepEqual([p.heros.or, p.heros.gagne], [48, 158]);
 });
 
 test('boutique entre deux appareils : les achats s’additionnent, l’or reste juste, rien de louche n’est gardé', () => {
@@ -189,7 +190,7 @@ test('boutique entre deux appareils : les achats s’additionnent, l’or reste 
   const f = fusionnerHeros(ici, ailleurs).heros;
   assert.deepEqual([f.gagne, f.or, f.objets, f.porte], [200, 10, ['feu', 'hache', 'souris'], { arme: 'hache', compagnon: 'souris', notes: 'feu' }]);
   assert.deepEqual(fusionnerHeros(ailleurs, ici).heros, f);
-  assert.deepEqual(attirail({ heros: f }), { dessins: ['🪓', '🐭'], bonus: 3, teintes: objet('feu').teintes });
+  assert.deepEqual(attirail({ heros: f }), { dessins: ['🪓', '🐭'], bonus: 3, teintes: objet('feu').teintes, pouvoirs: { force: 0.1, tenue: 0.5, pardons: 1 }, aides: { pare: '🐭', releve: '🐾' } });
   // Des objets que l'or gagné ne peut pas payer, ou portés sans être achetés : écartés.
   const triche = heros(joueur({ gagne: 50, objets: ['couronne', 'bouclier', 'bouclier'], porte: { armure: 'couronne', arme: 'bouclier' } }));
   assert.deepEqual([triche.objets, triche.or, triche.porte], [['bouclier'], 10, {}]);
@@ -259,4 +260,50 @@ test('jeu à deux : l’invitation voyage dans le profil et s’éteint après c
   assert.equal(fusionnerHeros(copie, lea).heros.salon, undefined, 'une invitation fermée ne revient pas d’un autre appareil');
   assert.equal(ouvrirSalon(lea, jeu, 4000), true);
   assert.equal(fusionnerHeros(copie, lea).heros.salon.t, 4000);
+});
+
+test('pouvoirs des objets : ils changent le combat contre le monstre, pas le pointage d’un duel', async () => {
+  const { reunirPouvoirs, CHARGE_CRITIQUE } = await import('../src/aventure.js');
+  // Chaque objet de combat a un pouvoir et le dit ; les couleurs disent qu'elles sont pour le style.
+  for (const o of BOUTIQUE) { assert.ok(o.effet?.length > 10, o.id); assert.equal(!!o.pouvoir, o.genre !== 'notes', o.id); }
+  assert.deepEqual(reunirPouvoirs([{ charge: -1, special: 6 }, { recul: 0.8, pardons: 1 }, { recul: 0.5, special: 5, pardons: 1 }]), { charge: -1, special: 5, recul: 0.4, pardons: 2 });
+  // Armure : la première faute est parée, les suivantes font moins mal.
+  const nu = new Combat(20, true);
+  const arme = new Combat(20, true, 0, { pardons: 1, recul: 0.5, chances: 1 });
+  assert.equal(arme.erreur(), 0);
+  assert.deepEqual([arme.aide, arme.equilibre], ['pare', 0]);
+  assert.deepEqual([arme.erreur(), nu.erreur()], [6, 12]);
+  assert.equal(arme.aide, null);
+  assert.ok(Math.abs(arme.equilibre * 2 - nu.equilibre) < 1e-9);
+  // Compagnon : relevé une fois quand il allait perdre, pas deux.
+  for (let i = 0; i < 20 && arme.aide !== 'releve'; i++) arme.erreur();
+  assert.deepEqual([arme.aide, arme.equilibre, arme.perdu], ['releve', -0.7, false]);
+  for (let i = 0; i < 20; i++) arme.erreur();
+  assert.equal(arme.perdu, true);
+  // Dague : le critique vient plus tôt et pousse plus le monstre, mais le pointage reste celui du geste.
+  const jouer = (pouvoirs) => { const c = new Combat(40, true, 0, pouvoirs); const mots = Array.from({ length: 12 }, () => c.coup(0, 100).mot); return { c, critiques: mots.filter((m) => m === 'critique').length }; };
+  const [sans, avec] = [jouer({}), jouer({ charge: -2, special: 5, serie: 0.25, critique: 1, specialFort: 1 })];
+  assert.ok(avec.critiques > sans.critiques);
+  assert.ok(avec.c.equilibre > sans.c.equilibre);
+  assert.equal(avec.c.score, sans.c.score, 'en duel, les objets ne comptent pas');
+  assert.equal(avec.c.trace([]), sans.c.trace([]));
+  // Hache : une note longue bien tenue pousse moitié plus.
+  const [a, b] = [new Combat(20, true), new Combat(20, true, 0, { tenue: 0.5 })];
+  for (const c of [a, b]) { c.coup(0, 1000); c.relache(1000, 1000, true); }
+  assert.ok(Math.abs((b.equilibre - a.equilibre) - 0.5 * a.poussee) < 1e-9);
+  assert.equal(a.score, b.score);
+  // Souris : une pièce de plus par nouvelle étoile, en vrai combat seulement.
+  const p = { id: 'x', heros: { actif: true, gagne: 280, objets: ['bouclier', 'casque', 'chapeau'], porte: { armure: 'chapeau' } } };
+  assert.equal(butin(p, 'clair', 2, true, 1).or, Math.round(2 * (OR_PAR_ETOILE + 1) * 1.25), 'le chapeau de barde trouve une pièce de plus par étoile');
+  assert.equal(butin(p, 'joie', 2, false, 1).or, Math.round(2 * OR_DOUX * 1.5), 'devenu Chevalier entre-temps');
+  // Le rang multiplie l'or : Apprenti 1, Aventurier 1,25, Chevalier 1,5, Légende 2.
+  const or = (gagne) => butin({ id: 'y', heros: { actif: true, gagne } }, 'clair', 2, true, 1).or;
+  assert.deepEqual([or(0), or(100), or(300), or(700)], [20, 25, 30, 40]);
+  // Arbres : un objet ouvre le suivant, les meilleurs demandent un rang.
+  const { verrou } = await import('../src/aventure.js');
+  for (const o of BOUTIQUE) if (o.apres) { const avant = objet(o.apres); assert.ok(avant && avant.genre === o.genre && avant.prix < o.prix, o.id); }
+  assert.equal(verrou(heros({ heros: { gagne: 900 } }), objet('lames')).apres.id, 'hache');
+  assert.equal(verrou({ gagne: 250, objets: ['trident'] }, objet('marteau')).rang.nom, 'Chevalier');
+  assert.equal(verrou({ gagne: 300, objets: ['trident'] }, objet('marteau')), null);
+  assert.ok(CHARGE_CRITIQUE > 2);
 });

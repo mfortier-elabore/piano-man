@@ -274,6 +274,13 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .butin span { margin-left: 12px; font-size: 22px; color: var(--vert); } .prochain { font-size: 22px; font-weight: 600; }
 .arene.touche .monstre { animation: secousse .22s; } .arene.special .monstre { animation: secousse .5s; filter: drop-shadow(0 0 10px var(--ambre)); } .arene.special .heros { animation: bond .5s; }
 .arene.esquive .monstre { animation: esquive .35s; }
+.arene.garde .monstre { animation: charge .35s; } .arene.garde .heros small { display: inline-block; animation: garde .5s; } .arene .mot[data-genre=garde] { color: var(--ambre); }
+@keyframes garde { 30% { transform: translateX(34px) scale(1.5); } }
+.arene .tas { display: flex; align-items: flex-end; width: 64px; height: 30px; } .arene .tas i { font-style: normal; font-size: 17px; margin-right: -11px; animation: piece .35s; } .arene .tas i:nth-child(even) { transform: translateY(-5px); }
+@keyframes piece { from { transform: translateY(-26px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .arene .tas i, .arene.garde .heros small { animation: none; } }
+.voie { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; margin-bottom: 12px; } .voie > span { font-size: 28px; font-weight: 800; color: var(--texte-doux); }
+.article.verrou { opacity: .6; box-shadow: none; } .article.verrou small { color: var(--texte-doux); }
 .arene.vaincu .monstre { transform: rotate(120deg) scale(.4); opacity: .25; } .arene.fuite .monstre { transform: translateX(80px); opacity: 0; }
 @keyframes secousse { 25% { transform: translateX(7px) rotate(8deg); } 60% { transform: translateX(-5px) rotate(-6deg); } }
 @keyframes esquive { 40% { transform: translateY(-16px); } }
@@ -287,7 +294,7 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .arene .heros { white-space: nowrap; } .duel b { white-space: nowrap; }
 .bourse-boutique { display: flex; align-items: center; gap: 14px; font-size: 30px; white-space: nowrap; } .bourse-boutique b { font-size: 44px; line-height: 1; }
 .article { display: grid; justify-items: center; gap: 2px; width: 172px; padding: 14px 8px; border-radius: 22px; background: #fff; font-weight: 700; box-shadow: 0 4px 0 #d5dfd6; }
-.article b { font-size: 56px; line-height: 1.1; } .article small { font-size: 18px; font-weight: 800; color: #a8690a; }
+.article b { font-size: 56px; line-height: 1.1; } .article i { font-style: normal; font-size: 15px; font-weight: 600; line-height: 1.2; color: var(--texte-doux); min-height: 54px; } .article small { font-size: 18px; font-weight: 800; color: #a8690a; }
 .article:disabled { opacity: .45; box-shadow: none; } .article.achete small { color: var(--texte-doux); }
 .article[aria-pressed=true] { background: var(--ambre); box-shadow: 0 4px 0 #c78312; } .article[aria-pressed=true] small { color: var(--encre); }
 .choix button > b { font-size: 24px; line-height: 1.15; }

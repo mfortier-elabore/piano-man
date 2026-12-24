@@ -343,7 +343,7 @@ function ecranAventure() {
   const battus = Object.keys(h.battus).length;
   const fiche = h.actif ? `<p class="titre-heros">${r.dessin} ${r.nom}</p>
       <div class="palier grande"><i data-part="${r.suivant?.part ?? 1}"></i></div>
-      <p>${r.suivant ? `Encore ${r.suivant.manque} pièces d’or pour devenir ${r.suivant.nom}.` : 'Tu as atteint le plus haut rang !'}</p>
+      <p>${r.suivant ? `Encore ${r.suivant.manque} pièces d’or pour devenir ${r.suivant.nom}.` : 'Tu as atteint le plus haut rang !'}${aventure.PRIMES[r.numero] > 1 ? ` Ton rang multiplie l’or des monstres par ${String(aventure.PRIMES[r.numero]).replace('.', ',')}.` : ' Chaque rang fait gagner plus d’or.'}</p>
       <p class="tresor"><b>💰 ${h.or}</b><span>${battus} monstre${battus > 1 ? 's' : ''} battu${battus > 1 ? 's' : ''}</span></p>`
     : `<p>Chaque morceau cache un monstre. Tes bonnes notes le frappent, et tes étoiles rapportent de l’or.</p>${profil.petit ? '' : '<p>La musique n’attend pas : joue au bon moment, sinon le monstre riposte.</p>'}
       ${h.gagne ? `<p class="tresor"><b>💰 ${h.or}</b><span>Ton or t’attend.</span></p>` : ''}`;
@@ -592,12 +592,31 @@ function ecranBoutique() {
   const article = (o) => {
     const achete = h.objets.includes(o.id);
     const mis = h.porte[o.genre] === o.id;
-    return `<button class="article ${achete ? 'achete' : ''}" data-a="article" data-id="${o.id}" aria-pressed="${mis}" ${achete || h.or >= o.prix ? '' : 'disabled'}>
-      <b>${o.dessin}</b><span>${o.nom}</span><small>${mis ? 'Porté' : achete ? 'Mettre' : `💰 ${o.prix}`}</small></button>`;
+    const v = achete ? null : aventure.verrou(h, o);
+    const etat = mis ? 'Porté' : achete ? 'Mettre' : v?.apres ? `🔒 Après : ${esc(v.apres.nom)}` : v?.rang ? `🔒 ${v.rang.dessin} ${esc(v.rang.nom)}` : `💰 ${o.prix}`;
+    return `<button class="article ${achete ? 'achete' : ''} ${v ? 'verrou' : ''}" data-a="article" data-id="${o.id}" aria-pressed="${mis}" ${achete || (!v && h.or >= o.prix) ? '' : 'disabled'}>
+      <b>${o.dessin}</b><span>${o.nom}</span><i>${esc(o.effet ?? '')}</i><small>${etat}</small></button>`;
+  };
+  // Un arbre par genre : le tronc, puis une ligne par voie. Chaque objet ouvre le suivant.
+  const voies = (genre) => {
+    const liste = aventure.BOUTIQUE.filter((o) => o.genre === genre);
+    const enfants = (id) => liste.filter((o) => o.apres === id);
+    const lignes = [];
+    const suivre = (o, ligne) => {
+      ligne.push(o);
+      const suite = enfants(o.id);
+      if (suite.length === 1) suivre(suite[0], ligne);
+      else for (const e of suite) { const l = []; lignes.push(l); suivre(e, l); }
+    };
+    for (const racineArbre of liste.filter((o) => !o.apres)) { const l = []; lignes.push(l); suivre(racineArbre, l); }
+    // Les objets sans lien (les couleurs) partagent une seule ligne, sans flèche.
+    const libres = lignes.filter((l) => l.length === 1 && !enfants(l[0].id).length);
+    if (libres.length > 1) return `<div class="tuiles">${libres.map((l) => article(l[0])).join('')}</div>`;
+    return lignes.map((l) => `<div class="voie">${l[0].apres ? '<span>↳</span>' : ''}${l.map(article).join('<span>›</span>')}</div>`).join('');
   };
   ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="aventure" aria-label="Retour">${ICONES.retour}</button><h1>Boutique</h1>
       <strong class="bourse-boutique"><b>${esc(profil.avatar)}<small>${attirail()}</small></b> 💰 ${h.or}</strong></header>
-    ${aventure.GENRES.map(([genre, titre]) => `<section class="unite"><h2>${titre}</h2><div class="tuiles">${aventure.BOUTIQUE.filter((o) => o.genre === genre).map(article).join('')}</div></section>`).join('')}
+    ${aventure.GENRES.map(([genre, titre]) => `<section class="unite"><h2>${titre}</h2>${voies(genre)}</section>`).join('')}
     </main>`, {
     ...navigation,
     article: (b) => {
@@ -794,9 +813,9 @@ const optionsJeu = () => ({ profil, piano, son, reglages, essai });
  */
 function combat(id, niveau = 1, suivant = null, tracer = false) {
   if (!aventure.heros(profil).actif) return {};
-  const { dessins, bonus, teintes } = aventure.attirail(profil);
+  const { dessins, bonus, teintes, pouvoirs, aides } = aventure.attirail(profil);
   return { aventure: {
-    attirail: dessins, bonus, teintes,
+    attirail: dessins, bonus, teintes, pouvoirs, aides, rage: aventure.rageDe(niveau),
     monstre: aventure.monstreDe(id, niveau),
     suivant: suivant && aventure.monstreDe(suivant.id, suivant.niveau),
     gagner: (gagnees, feroce, trace) => {

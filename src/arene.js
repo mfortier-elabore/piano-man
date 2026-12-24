@@ -3,12 +3,12 @@
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const ENCRE = '#15302c';
-const GESTES = ['touche', 'special', 'esquive', 'riposte', 'rate'];
+const GESTES = ['touche', 'special', 'esquive', 'riposte', 'rate', 'garde'];
 
 /** Bandeau : le héros, la ligne de vie et le monstre. aventure : voir LecteurMorceau. */
 export class Arene {
   static html(aventure, profil) {
-    return aventure ? `<div class="arene" hidden><b class="heros">${esc(profil.avatar)}<small>${esc((aventure.attirail ?? []).join(''))}</small></b>
+    return aventure ? `<div class="arene" hidden><b class="heros">${esc(profil.avatar)}<small>${esc((aventure.attirail ?? []).join(''))}</small></b><span class="tas" aria-hidden="true"></span>
         <em class="mot"></em><div class="vie" role="img"><i></i></div><span>${esc(aventure.monstre.nom)}</span><b class="monstre">${esc(aventure.monstre.dessin)}</b></div>` : '';
   }
 
@@ -35,6 +35,9 @@ export class Arene {
   montrerVie() {
     const { vie = 1, equilibre = 0, feroce = false } = this.combat ?? {};
     const barre = this.$('.vie i');
+    // Les pièces s'empilent à mesure que les bonnes notes tombent ; elles sont comptées à la fin.
+    const pieces = this.combat ? Math.min(10, Math.floor((this.combat.points / this.combat.total) * 10)) : 0;
+    if (this.$('.tas').childElementCount !== pieces) this.$('.tas').innerHTML = '<i>🪙</i>'.repeat(pieces);
     if (!feroce) {
       Object.assign(barre.style, { left: '', width: `${vie * 100}%` });
       this.$('.vie').setAttribute('aria-label', `Vie du monstre : ${Math.round(vie * 100)} %`);
