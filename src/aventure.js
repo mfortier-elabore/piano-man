@@ -228,7 +228,7 @@ export function heros(profil) {
   // Une invitation fermée ne revient pas d'un autre appareil : on retient quand elle l'a été.
   const ferme = entier(h?.ferme);
   const salon = [salonValide(h?.salon)].find((x) => x && x.t > ferme);
-  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), vus: propre(h?.vus), boss: propre(h?.boss), quetes: propre(h?.quetes), modif: entier(h?.modif), ...(entier(h?.chasse) ? { chasse: entier(h.chasse) } : {}), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}) };
+  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), vus: propre(h?.vus), boss: propre(h?.boss), quetes: propre(h?.quetes), modif: entier(h?.modif), ...(Object.keys(propre(h?.rubans)).length ? { rubans: propre(h.rubans) } : {}), ...(entier(h?.chasse) ? { chasse: entier(h.chasse) } : {}), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}) };
 }
 
 /** Achète un objet et le met tout de suite. Renvoie false s'il manque de l'or ou s'il est déjà acheté. */
@@ -354,6 +354,36 @@ export function butin(profil, id, etoiles, plein = true, maintenant = Date.now()
   return { or, monte: nouveau.numero > ancien.numero ? nouveau : null, tresor, libere, missions };
 }
 
+/* ---------- L'or du beau toucher (voir toucher.js) ---------- */
+
+export const OR_ENDORMI = 5; // par nouvelle étoile
+export const LIENS_PAR_PIECE = 4;
+export const OR_RUBAN_MAX = 10; // par morceau
+
+function encaisser(profil, h, or, maintenant) {
+  const ancien = rang(h.gagne);
+  profil.heros = { ...h, or: h.or + or, gagne: h.gagne + or, modif: maintenant };
+  const nouveau = rang(profil.heros.gagne);
+  return { or, monte: nouveau.numero > ancien.numero ? nouveau : null };
+}
+
+/** Le monstre a dormi : avant et apres sont les étoiles de cet air avant et après la partie. */
+export function orEndormi(profil, avant, apres, maintenant = Date.now()) {
+  const h = heros(profil);
+  const or = Math.max(0, apres - avant) * OR_ENDORMI;
+  return h.actif && or ? encaisser(profil, h, or, maintenant) : { or: 0, monte: null };
+}
+
+/** Plus le ruban est long, plus il paie ; seul un nouveau record sur ce morceau rapporte. */
+export function orRuban(profil, id, liens, maintenant = Date.now()) {
+  const h = heros(profil);
+  const ancien = h.rubans?.[id] ?? 0;
+  if (!h.actif || liens <= ancien) return { or: 0, monte: null };
+  const pieces = (n) => Math.min(OR_RUBAN_MAX, Math.floor(n / LIENS_PAR_PIECE));
+  h.rubans = { ...h.rubans, [id]: liens };
+  return encaisser(profil, h, pieces(liens) - pieces(ancien), maintenant);
+}
+
 const compterQuetes = (h) => ({
   m: new Set([...Object.keys(h.pleins), ...Object.keys(h.demis)]).size,
   t: Object.values(h.vus).filter((v) => v === 2).length,
@@ -390,11 +420,11 @@ export function fusionnerHeros(a, b) {
   if (!a?.heros && !b?.heros) return {};
   const [x, y] = [heros(a), heros(b)];
   const [recent, ancien] = x.modif > y.modif || (x.modif === y.modif && x.gagne >= y.gagne) ? [x, y] : [y, x];
-  const plusGrand = (c) => { const r = { ...x[c] }; for (const [k, v] of Object.entries(y[c])) r[k] = Math.max(r[k] ?? 0, v); return r; };
+  const plusGrand = (c) => { const r = { ...x[c] }; for (const [k, v] of Object.entries(y[c] ?? {})) r[k] = Math.max(r[k] ?? 0, v); return r; };
   const objets = [...new Set([...x.objets, ...y.objets])].sort();
   return { heros: heros({ heros: {
     actif: recent.actif, gagne: Math.max(x.gagne, y.gagne), battus: plusGrand('battus'), pleins: plusGrand('pleins'), demis: plusGrand('demis'),
-    objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'), revers: plusGrand('revers'), vus: plusGrand('vus'), boss: plusGrand('boss'), quetes: plusGrand('quetes'), chasse: Math.max(x.chasse ?? 0, y.chasse ?? 0),
+    objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'), revers: plusGrand('revers'), vus: plusGrand('vus'), boss: plusGrand('boss'), quetes: plusGrand('quetes'), rubans: plusGrand('rubans'), chasse: Math.max(x.chasse ?? 0, y.chasse ?? 0),
     salon: (x.salon?.t ?? 0) >= (y.salon?.t ?? 0) ? x.salon : y.salon, ferme: Math.max(x.ferme ?? 0, y.ferme ?? 0),
     traces: Object.fromEntries([...new Set([...Object.keys(x.traces), ...Object.keys(y.traces)])].sort().map((k) => [k, meilleureTrace(x.traces[k], y.traces[k])])),
   } }) };

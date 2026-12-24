@@ -5,7 +5,7 @@ import { fusionnerSuivi } from './messages.js';
 import { fusionnerHeros } from './aventure.js';
 
 const CLE = 'piano-man:v1';
-const REGLAGES = { canal: 11, instrument: 0, volume: 0.8, sonTablette: false, gauches: {}, sonClaviers: {}, metronome: true, metronomeChant: true, ecouteurs: false, micro: '', retards: {} };
+const REGLAGES = { canal: 11, instrument: 0, volume: 0.8, sonTablette: false, gauches: {}, sonClaviers: {}, touchers: {}, metronome: true, metronomeChant: true, ecouteurs: false, micro: '', retards: {} };
 
 let etat = null;
 let prevenir = () => {};

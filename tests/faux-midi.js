@@ -9,7 +9,7 @@
   const message = (...data) => entree.onmidimessage?.({ data: new Uint8Array(data), timeStamp: performance.now() });
   window.fauxPiano = {
     envois,
-    enfoncer: (m, canal = 1) => message(0x90 | (canal - 1), m, 80),
+    enfoncer: (m, canal = 1, force = 80) => message(0x90 | (canal - 1), m, force),
     relacher: (m, canal = 1) => message(0x80 | (canal - 1), m, 0),
     pedale: (valeur, canal = 1) => message(0xb0 | (canal - 1), 64, valeur),
     brancher(oui) {

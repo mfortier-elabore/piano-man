@@ -6,6 +6,8 @@ import { ICONES, cable, etoiles } from './dessins.js';
 import { VOIES } from './midi.js';
 import { Arene } from './arene.js';
 import { Combat, etaler } from './aventure.js';
+import { Dormeur, Ruban, mesurer, reperesDe, reprendreA } from './toucher.js';
+import { monstreEndormi } from './dessins.js';
 
 const MODES = [['ecoute', 'oreille', 'Écouter'], ['attente', 'main', 'À mon rythme'], ['tempo', 'metronome', 'Au tempo']];
 // En aventure, les mêmes façons de jouer portent le nom du combat, le vrai combat en premier.
@@ -21,6 +23,8 @@ const MOTS = { critique: 'COUP CRITIQUE !', parfait: 'Parfait !', tot: 'Un peu t
  *     attirail: dessins de ce que porte le héros, bonus de son arme, teintes des notes,
  *     gagner reçoit aussi la trace du combat { s, v } quand elle peut servir de fantôme,
  *     fantome facultatif : { nom, avatar, forces: force de chaque note, score, vitesse en % }, avec finDuel(score) → { gagne, or } }
+ *   endormi facultatif : (etoiles) → { or, monte } ; le morceau se joue tout doucement, sans réveiller le monstre,
+ *   surRuban(id, liens) facultatif → { or, monte } : le plus long ruban de notes liées de la partie
  */
 export class LecteurMorceau {
   constructor(racine, options) {
@@ -34,7 +38,7 @@ export class LecteurMorceau {
     this.debranche = false;
     this.boucle = null;
     this.accompagnement = true;
-    this.outils = !this.profil.petit;
+    this.outils = !this.profil.petit && !this.endormi;
     this.ecouteurs = new AbortController();
     this.monter();
     this.nouveau();
@@ -61,13 +65,15 @@ export class LecteurMorceau {
           <button data-a="vue" ></button>
           <button data-a="accompagnement" >${ICONES.accords}<span>Accompagnement</span></button>
           <button data-a="boucle" >${ICONES.boucle}<span>Répéter</span></button>
+          <button data-a="ruban"><b>🎀</b><span>Notes liées</span></button>
         </div>
         <div class="mesures" hidden aria-label="Choisir les mesures à répéter"></div>
       </section>
       <p class="avis" role="status" hidden></p>
       ${Arene.html(this.aventure, this.profil)}
       ${Arene.pointage(this.aventure, this.profil)}
-      <div class="scene"><canvas></canvas><div class="decompte" hidden></div><div class="voile" hidden></div></div>
+      ${this.endormi ? `<div class="dormeur" data-etat="dort">${monstreEndormi}<p role="status"></p></div>` : ''}
+      <div class="scene"><canvas></canvas><b class="longueur-ruban" hidden></b><div class="decompte" hidden></div><div class="voile" hidden></div></div>
     </main>`;
     this.$ = (s) => this.racine.querySelector(s);
     if (this.aventure) this.arene = new Arene(this.racine, this.aventure);
@@ -154,6 +160,7 @@ export class LecteurMorceau {
     });
     this.scene = new Scene(this.canvas, this.morceau, this.optionsScene());
     this.fini = false;
+    this.preparerToucher();
     this.preparerCombat();
     this.cacherVoile();
     this.$('.decompte').hidden = true;
@@ -171,6 +178,54 @@ export class LecteurMorceau {
       vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit, zone: this.zone,
       teintes: this.aventure?.teintes, monstre: enCombat ? this.aventure.monstre.dessin : null,
     };
+  }
+
+  /* ---------- Le toucher : notes liées et monstre endormi ---------- */
+
+  preparerToucher() {
+    this.ruban = this.mode === 'ecoute' || this.profil.ruban === false ? null : new Ruban(this.moteur.eleve, { toleranceMs: this.profil.petit ? 120 : 50 });
+    this.dormeur = this.endormi && this.mode !== 'ecoute' ? new Dormeur() : null;
+    this.montrerRuban();
+    this.montrerDormeur();
+  }
+
+  montrerRuban() {
+    this.scene.ruban = this.ruban;
+    const n = this.ruban?.longueur ?? 0;
+    const b = this.$('.longueur-ruban');
+    b.hidden = n < 2;
+    b.textContent = `🎀 ${n + 1}`;
+  }
+
+  montrerDormeur(genre = null) {
+    if (!this.endormi) return;
+    const { etat = 'dort', plumes = 0 } = this.dormeur ?? {};
+    const el = this.$('.dormeur');
+    el.dataset.etat = etat;
+    // Le rêve s'embellit à chaque note douce : c'est le sommeil qui est beau à voir, pas le réveil.
+    el.style.setProperty('--reve', Math.min(1, plumes / Math.max(8, this.moteur.groupes.length * 0.75)));
+    el.querySelector('p').textContent = etat === 'reveille' ? 'Oh ! Joue tout doucement, il va se rendormir.' : etat === 'oeil' ? 'Chut… il ouvre un œil.'
+      : genre === 'plume' ? '🪶 Tout doux' : genre ? 'Plus doucement…' : 'Joue sans réveiller le monstre.';
+  }
+
+  /** Fin de la partie : le ruban le plus long, et l'or d'un nouveau record. */
+  finirRuban() {
+    const r = this.ruban;
+    if (!r || this.boucle || r.record < 2) return '';
+    const { or = 0, monte = null } = this.surRuban?.(this.morceau.id, r.record) ?? {};
+    return `<p class="bilan-ruban">🎀 Ruban de ${r.record + 1} notes liées${or ? ` <b>💰 +${or}</b>` : ''}</p>${this.promotion(monte)}`;
+  }
+
+  promotion(monte) { return monte ? `<p class="promotion">${esc(monte.dessin)} Te voilà ${esc(monte.nom)} !</p>` : ''; }
+
+  /** Fin du monstre endormi. Sauter une grande partie de l'air ne compte pas. */
+  finirDormeur() {
+    const joues = this.moteur.eleve.filter((n) => n.etat === 'jouee').length;
+    if (this.boucle || joues < this.moteur.eleve.length * 0.6) return '<p class="butin">Joue l’air au complet pour gagner des étoiles.</p>';
+    const { etoiles: gagnees, reveils } = this.dormeur;
+    const { or, monte } = this.endormi(gagnees);
+    const phrase = gagnees === 3 ? 'Il a dormi jusqu’au bout !' : reveils ? 'Il s’est rendormi. Essaie de jouer encore plus doucement.' : 'Il a dormi, mais d’un œil. Encore plus doucement ?';
+    return `${etoiles(gagnees)}<p class="butin">😴 ${phrase}${or ? ` <b>💰 +${or}</b>` : ''}</p>${this.promotion(monte)}`;
   }
 
   /* ---------- Aventure : le morceau est un monstre ---------- */
@@ -362,6 +417,7 @@ export class LecteurMorceau {
   deplacer(i) {
     if (this.moteur.enCours || this.fini) return;
     this.moteur.allerA(i);
+    if (this.ruban) { reprendreA(this.ruban, this.moteur.origine); this.montrerRuban(); }
     this.montrerPlace();
   }
 
@@ -400,8 +456,8 @@ export class LecteurMorceau {
     else this.piano.jouer(on, midi, force, n?.main === 'A' ? VOIES.accompagnement : VOIES.mains);
   }
 
-  note({ on, midi, quand }) {
-    if (!on) { this.scene.relacher(midi); this.lacher(midi); return; }
+  note({ on, midi, quand, velocite = 80, nom = '' }) {
+    if (!on) { this.scene.relacher(midi); this.lacher(midi); this.ruban?.relacher(midi, quand ?? performance.now()); return; }
     const maintenant = performance.now();
     if (this.fini) {
       if ((midi === DO || (this.zone && midi % 12 === 0)) && maintenant - this.fini > 1500) { if (this.perdu) this.nouveau(); else this.suite(); }
@@ -418,6 +474,9 @@ export class LecteurMorceau {
     const attendues = this.moteur.attendues();
     const r = this.moteur.noteJouee(midi, maintenant, maintenant - (quand ?? maintenant));
     this.scene.enfoncer(midi, r?.type === 'jouee' ? 'juste' : 'libre');
+    // Le clavier à l'écran n'a pas de force : ses notes sont toujours douces.
+    if (this.dormeur) this.montrerDormeur(this.dormeur.entendre(this.essai && !nom ? 0 : mesurer(velocite, reperesDe(this.reglages.touchers, nom))));
+    if (r?.type === 'jouee' && this.ruban) { this.ruban.jouer(r.note, quand ?? maintenant); this.montrerRuban(); }
     if (r?.type === 'jouee') this.scene.feter(midi, maintenant);
     else if (r?.type === 'fausse' && this.mode === 'attente' && attendues.length) {
       const vers = attendues.reduce((a, b) => (Math.abs(b.midi - midi) < Math.abs(a.midi - midi) ? b : a)).midi;
@@ -436,6 +495,9 @@ export class LecteurMorceau {
       } else d.hidden = true;
     } else if (e.type === 'jouee' || e.type === 'fausse' || e.type === 'manquee') {
       this.frapper(e);
+      if (e.type === 'manquee' && this.ruban) { this.ruban.couper(); this.montrerRuban(); }
+    } else if (e.type === 'tour') {
+      if (this.ruban) reprendreA(this.ruban, this.moteur.debutPassage);
     } else if (e.type === 'fin') {
       // On quitte la boucle du moteur avant de changer d'écran.
       queueMicrotask(() => this.terminer(e));
@@ -447,6 +509,7 @@ export class LecteurMorceau {
     this.fini = performance.now();
     // Avant de noter les étoiles : le butin dépend de celles qu'on avait déjà.
     const butin = this.mode === 'ecoute' ? '' : this.finirCombat(bilan);
+    const dormeur = this.dormeur ? this.finirDormeur() : '';
     this.surFin?.(bilan, this.mode);
     if (this.mode === 'ecoute') {
       // Écouter pendant une étape à jouer ne la fait pas passer.
@@ -457,11 +520,12 @@ export class LecteurMorceau {
     const faibles = this.mesuresFaibles();
     this.son.bravo();
     this.montrerVoile(`<div class="resultat">
-      ${bilan.etoiles ? etoiles(bilan.etoiles) : '<button class="ligne" data-a="ralentir"><b>🐢</b> Plus lentement</button>'}
+      ${dormeur || bilan.etoiles ? dormeur || etoiles(bilan.etoiles) : '<button class="ligne" data-a="ralentir"><b>🐢</b> Plus lentement</button>'}
       ${butin}
-      ${this.profil.petit ? '' : `<p>${Math.round(bilan.precision * 100)} % des notes ${this.mode === 'attente' ? 'justes du premier coup' : 'jouées à temps'}</p>`}
+      ${this.finirRuban()}
+      ${this.profil.petit || dormeur ? '' : `<p>${Math.round(bilan.precision * 100)} % des notes ${this.mode === 'attente' ? 'justes du premier coup' : 'jouées à temps'}</p>`}
       ${bilan.etoiles && this.combat?.feroce && this.aventure?.surDefier ? '<button class="ligne" data-a="lancer-defi"><b>✉️</b> Défier quelqu’un sur ce morceau</button>' : ''}
-      ${!this.profil.petit && faibles ? `<button class="ligne" data-a="revoir">${ICONES.boucle} Revoir ${faibles.nom}</button>` : ''}
+      ${!this.profil.petit && !dormeur && faibles ? `<button class="ligne" data-a="revoir">${ICONES.boucle} Revoir ${faibles.nom}</button>` : ''}
       <div class="rang"><button class="gros second" data-a="reprendre" aria-label="Rejouer">${ICONES.reprendre}</button>
       <button class="gros" data-a="suite" aria-label="Continuer">${ICONES.jouer}<small>${touchDo}</small></button></div></div>`);
     this.afficherCommandes();
@@ -524,6 +588,13 @@ export class LecteurMorceau {
         if (!this.accompagnement) this.moteur.silence();
         return this.afficherCommandes();
       case 'boucle': return this.basculerBoucle();
+      case 'ruban':
+        this.profil.ruban = this.profil.ruban === false;
+        this.profil.modif = Date.now();
+        this.surReglage?.();
+        this.ruban = this.profil.ruban && this.mode !== 'ecoute' ? new Ruban(this.moteur.eleve, { toleranceMs: this.profil.petit ? 120 : 50 }) : null;
+        this.montrerRuban();
+        return this.afficherCommandes();
       case 'revoir': return this.boucler(...this.passage);
       default: return undefined;
     }
@@ -531,6 +602,7 @@ export class LecteurMorceau {
 
   changerVue() {
     this.scene = new Scene(this.canvas, this.morceau, this.optionsScene());
+    this.scene.ruban = this.ruban;
     this.afficherCommandes();
   }
 
@@ -569,6 +641,7 @@ export class LecteurMorceau {
     marquer('[data-mains]', (b) => b.dataset.mains === this.mains);
     marquer('[data-a=accompagnement]', () => this.accompagnement);
     marquer('[data-a=boucle]', () => !!this.boucle);
+    marquer('[data-a=ruban]', () => this.profil.ruban !== false);
     marquer('[data-mesure]', (b) => !!this.boucle && Number(b.dataset.mesure) >= this.passage[0] && Number(b.dataset.mesure) <= this.passage[1]);
     this.$('.mesures').hidden = !this.boucle;
     this.$('[data-a=vue]').innerHTML = this.vue === 'chute' ? `${ICONES.portee}<span>Partition</span>` : `${ICONES.chute}<span>Notes</span>`;
