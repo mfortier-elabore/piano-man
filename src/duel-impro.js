@@ -1,0 +1,140 @@
+// Duel d'improvisation à deux, chacun son tour au même piano : l'un invente, on change de place, l'autre rejoue sur les
+// mêmes accords, puis invente à son tour. Sans écran ni MIDI. Le temps se compte en noires depuis le début du duel.
+// Les notes sont jugées comme dans le combat contre le boss (boss-impro.js).
+
+import { lireAccord } from './grilles.js';
+import { AVANCE, Jeu, MARGE, PARFAITE, TEMPO_MAX, esquives, puissance, retenir, souvenir } from './boss-impro.js';
+
+/** Mesures à inventer, tour par tour. Les tours vont par deux : chacun invente autant que l'autre. */
+export const TOURS = [2, 2, 2, 2, 4, 4, 2, 2];
+const CHANGER_S = 5; // secondes, au moins, pour changer de place
+const FORCE = 0.4; // recul de celui qui n'a rien su rejouer d'une impro complète
+const INVENTION = 0.08; // ce que gagne une bonne impro, même bien rejouée
+const PENALITE = 0.15; // recul de celui qui n'a rien inventé de jouable
+const EGALITE = 0.03; // sous cet avantage, personne ne gagne
+const EPS = 1e-6;
+
+/** Écrit tout le duel : la grille déroulée et ses tours. Les accords de l'impro reviennent pour la reprise. */
+export function deroulerDuel(grille, tours = TOURS) {
+  const { temps } = grille;
+  const cases = [];
+  const poser = (de, n) => {
+    const debut = cases.length * temps;
+    for (let i = 0; i < n; i++) cases.push(grille.cases[(de + i) % grille.cases.length]);
+    return { debut, fin: cases.length * temps, mesures: n, de };
+  };
+  const mesureS = (temps * 60) / Math.min(TEMPO_MAX, grille.tempo);
+  const pause = Math.max(2, Math.ceil(CHANGER_S / mesureS));
+  let curseur = 0;
+  const echanges = tours.map((n, i) => {
+    const e = { auteur: i % 2, impro: poser(curseur, n), souffle: poser(curseur, pause), parade: poser(curseur, n) };
+    curseur += n;
+    return e;
+  });
+  const finale = cases.length * temps;
+  cases.push([lireAccord(grille.fin)]);
+  return { grille: { ...grille, cases, pages: null, cibles: null, longueur: cases.length * temps, finRemplace: true }, echanges, finale };
+}
+
+/**
+ * Le duel. Les joueurs sont 0 et 1 ; equilibre va de -1 (le joueur 1 l'emporte) à 1 (le joueur 0).
+ * gagne : null pendant le duel, puis true (joueur 0), false (joueur 1) ou 'egalite'.
+ * signaler(e) : { type: 'phase', phase, echange } · 'note', genre, esquive · 'combo' (impro) · 'invention', valeur, notes
+ *   · 'juste', 'faux' (reprise) · 'reprise', part, parfaite · 'fin', gagne
+ */
+export class DuelImpro extends Jeu {
+  constructor(grille, { tours = TOURS, signaler = () => {} } = {}) {
+    super();
+    Object.assign(this, deroulerDuel(grille, tours), { signaler });
+    this.lireGrille(grille);
+    this.partition = []; // l'application ne joue que l'accompagnement
+    Object.assign(this, { feroce: true, pouvoirs: {}, points: 0, total: 1, serie: 0, equilibre: 0, vie: 1, gagne: null });
+    this.memoires = [[], []];
+    this.index = 0;
+    this.reprendre();
+  }
+
+  get echange() { return this.echanges[this.index]; }
+  /** Où repartir après une pause : le tour en cours se rejoue au complet. */
+  get debut() { return this.echange.impro.debut; }
+  get place() { return this.echange[this.phase]; }
+  get auteur() { return this.echange.auteur; }
+  /** Qui est au piano, ou doit s'y asseoir. */
+  get joueur() { return this.phase === 'impro' ? this.auteur : 1 - this.auteur; }
+  get memoire() { return this.memoires[this.auteur]; }
+  get puissance() { return this.phase === 'impro' ? puissance(this.jouees, this.echange.impro.mesures, this.temps, this.memoire).valeur : 0; }
+
+  reprendre() {
+    if (this.avant !== undefined) this.equilibre = this.avant;
+    this.avant = this.equilibre;
+    Object.assign(this, { jouees: [], combos: 0, motif: [], attendues: [], fautes: 0, phase: 'impro', pret: false });
+  }
+
+  note(midi, t) {
+    if (this.gagne !== null) return;
+    const { impro, parade } = this.echange;
+    if (this.phase === 'impro') {
+      if (t < impro.debut - MARGE || t >= impro.fin) return;
+      const u = Math.max(t, impro.debut);
+      const n = { t: u - impro.debut, midi, genre: this.genre(midi, u) };
+      this.jouees.push(n);
+      const { combos } = puissance(this.jouees, impro.mesures, this.temps, this.memoire);
+      this.signaler({ type: 'note', genre: n.genre, esquive: esquives(this.jouees, this.memoire).at(-1) });
+      if (combos > this.combos) this.signaler({ type: 'combo', combos });
+      this.combos = combos;
+      return;
+    }
+    // Pendant le changement de place, on peut essayer les touches sans que cela compte.
+    if (t < parade.debut - MARGE || !this.attendues.length) return;
+    const n = this.attendue(midi, t, parade.debut);
+    if (n) { n.faite = true; this.signaler({ type: 'juste', rang: this.attendues.indexOf(n) }); } else if (t >= parade.debut - EPS) { this.fautes += 1; this.signaler({ type: 'faux' }); }
+  }
+
+  /** À appeler souvent, avec le temps qu'il est. */
+  avancer(t) {
+    if (this.gagne !== null) return;
+    const { impro, parade } = this.echange;
+    if (!this.pret) { this.pret = true; this.annoncer(); }
+    if (this.phase === 'impro' && t >= impro.fin) { this.inventer(); if (this.gagne === null) { this.phase = 'souffle'; this.annoncer(); } }
+    if (this.phase === 'souffle' && t >= parade.debut) { this.phase = 'parade'; this.annoncer(); }
+    // Le tour suivant commence tout de suite après : on juge juste avant la fin.
+    if (this.phase === 'parade' && t >= parade.fin - AVANCE) this.juger();
+  }
+
+  annoncer() { this.signaler({ type: 'phase', phase: this.phase, echange: this.echange }); }
+
+  /** Ce que l'autre aura à rejouer si l'impro s'arrête là. */
+  apercuDefi() { return this.balancer(retenir(this.jouees, this.echange.impro.mesures, this.temps, this.memoire, 0.5)); }
+
+  /** Avance (ou recule, si combien est négatif) l'avantage d'un joueur. */
+  pousser(joueur, combien) { this.equilibre = Math.max(-1, Math.min(1, this.equilibre + (joueur ? -combien : combien))); }
+
+  inventer() {
+    this.valeur = this.puissance;
+    this.motif = this.apercuDefi();
+    this.attendues = this.motif.map((n) => ({ ...n, faite: false }));
+    this.pousser(this.auteur, this.motif.length ? INVENTION * this.valeur : -PENALITE);
+    this.signaler({ type: 'invention', valeur: this.valeur, notes: this.motif.length });
+    if (Math.abs(this.equilibre) >= 1 - EPS) this.terminer();
+  }
+
+  juger() {
+    if (this.motif.length) {
+      const part = this.partRejouee;
+      this.pousser(this.auteur, FORCE * (0.4 + 0.6 * Math.min(1, this.valeur)) * (1 - part));
+      this.signaler({ type: 'reprise', part, parfaite: part >= PARFAITE });
+    }
+    if (Math.abs(this.equilibre) >= 1 - EPS || this.index === this.echanges.length - 1) { this.terminer(); return; }
+    this.memoire.push(souvenir(this.jouees));
+    this.index += 1;
+    this.avant = undefined;
+    this.reprendre();
+    this.pret = true;
+    this.annoncer();
+  }
+
+  terminer() {
+    this.gagne = Math.abs(this.equilibre) < EGALITE ? 'egalite' : this.equilibre > 0;
+    this.signaler({ type: 'fin', gagne: this.gagne });
+  }
+}

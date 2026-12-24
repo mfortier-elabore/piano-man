@@ -1067,6 +1067,93 @@ essai('combat d’impro : chaque grille a son bouton, même en cherchant', async
   await page.waitForSelector('[data-phase=parade]', { timeout: 20000 });
 });
 
+/** Joue pour les deux joueurs : invente avec les notes de l'accord ; seul le joueur « bon » rejoue. */
+const duellistes = (bon) => {
+  const faites = new Set();
+  window.annonces = [];
+  const appuyer = (m) => { fauxPiano.enfoncer(m); setTimeout(() => fauxPiano.relacher(m), 90); };
+  const suivre = () => {
+    const ecran = document.querySelector('.duel-a-deux')?.ecran;
+    if (!ecran || ecran.combat.gagne !== null) return;
+    requestAnimationFrame(suivre);
+    const { combat, seance } = ecran;
+    const annonce = document.querySelector('.annonce').textContent;
+    if (annonce && window.annonces.at(-1) !== annonce) window.annonces.push(annonce);
+    if (!seance.enCours) return;
+    const pos = seance.position(performance.now());
+    if (combat.phase === 'parade' && combat.joueur === bon) {
+      const n = combat.attendues.find((x) => !x.faite && !x.essayee && pos >= combat.echange.parade.debut + x.t);
+      if (n) { n.essayee = true; appuyer(n.midi); }
+    } else if (combat.phase === 'impro') {
+      const t = Math.floor(pos);
+      if (faites.has(t) || t < combat.echange.impro.debut || t % 4 === 3) return;
+      faites.add(t);
+      appuyer(ecran.aJouer(pos).map((x) => x.midi).filter((m) => m >= 60).sort((x, y) => x - y)[t % 4]);
+    }
+  };
+  suivre();
+};
+essai('duel d’impro : choisir son rival, inventer, changer de place, rejouer, gagner, revanche', async (page) => {
+  await page.click('[data-a=improviser]');
+  await page.click('[data-e=epique]');
+  await page.screenshot({ path: '/tmp/duel-grilles.png' });
+  await page.click('[data-a=duel-impro][data-id=conquete]');
+  assert.match(await page.textContent('.voile'), /Test commence/);
+  assert.match(await page.textContent('.joueur-duel:last-child'), /Invité/);
+  await page.selectOption('[name=rival]', '');
+  await attendre(300);
+  await page.screenshot({ path: '/tmp/duel-invite.png' });
+  await enfoncer(page, 69);
+  await page.waitForSelector('.duel-a-deux[data-phase=impro][data-joueur="0"]');
+  await page.evaluate(duellistes, 1);
+  await attendre(5500);
+  await page.screenshot({ path: '/tmp/duel-impro.png' });
+  await page.waitForSelector('[data-phase=souffle][data-joueur="1"]');
+  await attendre(800);
+  await page.screenshot({ path: '/tmp/duel-change.png' });
+  await page.waitForSelector('[data-phase=parade][data-joueur="1"]');
+  await attendre(1300);
+  await page.screenshot({ path: '/tmp/duel-reprise.png' });
+  await page.waitForSelector('[data-phase=impro][data-joueur="1"]');
+  await page.waitForSelector('.resultat', { timeout: 150000 });
+  await page.screenshot({ path: '/tmp/duel-fin.png' });
+  assert.match(await page.textContent('.resultat'), /Invité remporte le duel/);
+  const annonces = await page.evaluate(() => window.annonces);
+  for (const a of ['Test invente : 2 mesures !', 'Invité rejoue !', 'Invité invente : 2 mesures !', 'Test rejoue !']) assert.ok(annonces.includes(a), `${a} : ${annonces.join(' | ')}`);
+  assert.ok(annonces.some((a) => /^À Invité de jouer… 8$/.test(a)), annonces.join(' | '));
+  await page.click('[data-a=rejouer]');
+  await page.waitForSelector('text=Test commence');
+});
+
+for (const viewport of [{ width: 800, height: 1100 }, { width: 915, height: 412 }]) {
+  essai(`duel d’impro : tout tient à l’écran, à l’oreille (${viewport.width})`, async (page) => {
+    await page.click('[data-a=improviser]');
+    await page.click('[data-e=epique]');
+    await page.click('[data-a=duel-impro][data-id=dragon]');
+    await page.click('[data-a=oreille]');
+    await page.screenshot({ path: `/tmp/duel-invite-${viewport.width}.png` });
+    const tient = async (quoi) => {
+      const hors = await page.evaluate(() => [...document.querySelectorAll('.barre button, .annonce, .ensuite, .piste-impro, .joueur-duel, .voile:not([hidden]) > *')]
+        .filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1; }).map((e) => e.className));
+      const voile = await page.evaluate(() => { const v = document.querySelector('.voile:not([hidden])'); return v ? v.scrollHeight - v.clientHeight : 0; });
+      assert.deepEqual(hors, [], quoi);
+      assert.ok(voile <= 1, `${quoi} : le panneau dépasse de ${voile}`);
+    };
+    await tient('invitation');
+    await enfoncer(page, 64);
+    await page.waitForSelector('[data-phase=impro]', { timeout: 15000 });
+    await page.waitForSelector('.decompte:not([hidden])'); await page.waitForSelector('.decompte', { state: 'hidden' });
+    await attendre(400);
+    await enfoncer(page, 64); await attendre(700); await enfoncer(page, 67);
+    await page.waitForSelector('[data-phase=souffle]', { timeout: 15000 });
+    assert.equal(await page.evaluate(() => { const { ecran } = document.querySelector('.combat-impro'); return ecran.moteur(0).notes.length; }), 1, 'à l’oreille, une seule note est montrée');
+    await tient('changement de place');
+    await page.screenshot({ path: `/tmp/duel-${viewport.width}.png` });
+    await page.click('.barre [data-a=jouer]');
+    assert.match(await page.textContent('.voile'), /reprend|commence/);
+  }, { viewport, profil: { nom: 'Maximilien-Alexandre' } });
+}
+
 essai('combat d’impro : pas offert aux petits', async (page) => {
   await page.click('[data-a=improviser]');
   await page.waitForSelector('#emotion .tuile');

@@ -5,6 +5,7 @@ import { CombatImpro, ECHANGES, derouler, esquives, inventerMotif, puissance, re
 import { gagnerImpro, prevoirImpro } from '../src/or-impro.js';
 import { heros } from '../src/aventure.js';
 import { Seance } from '../src/seance.js';
+import { DuelImpro, deroulerDuel } from '../src/duel-impro.js';
 
 const GRILLES_COMBAT = GRILLES.map((g) => g.id); // chaque grille a son combat
 const grille = (id) => GRILLES.find((g) => g.id === id);
@@ -249,4 +250,60 @@ test('combat d’impro : l’or prévu est l’or versé, plus haut si c’est d
   assert.ok(suite[1] > 0 && suite[1] < a && suite[2] < suite[1] && suite.at(-1) === 0, String(suite));
   assert.equal(prevoirImpro(p, simple, 1, true, 15 * jour), c, 'l’oreille paie encore');
   assert.equal(prevoirImpro({ id: 'p2' }, simple, 1), 0, 'sans aventure, pas d’or');
+});
+
+/* ---------- Duel à deux ---------- */
+
+/** jeux : pour chaque joueur, { inventer(duel, t), rejouer(duel, t) }. */
+function dueler(duel, jeux) {
+  for (let t = -4; duel.gagne === null; t += 0.125) {
+    duel.avancer(t);
+    if (duel.gagne !== null) break;
+    if (duel.phase === 'impro') jeux[duel.joueur].inventer?.(duel, t); else if (duel.phase === 'parade') jeux[duel.joueur].rejouer?.(duel, t);
+  }
+  return duel;
+}
+const inventer = (d, t) => {
+  if (t % 1 || t < d.echange.impro.debut) return;
+  const { accord } = d.segments.find((s) => t < s.fin);
+  d.note(60 + accord.racine + accord.intervalles[(t % d.temps) % accord.intervalles.length], t);
+};
+const rejouer = (d, t) => { for (const n of d.attendues) if (!n.faite && !n.vue && t >= d.echange.parade.debut + n.t - 0.01) { n.vue = true; d.note(n.midi, t); } };
+
+test('duel d’impro : la reprise revient sur les accords de l’impro, avec le temps de changer de place, et chacun invente autant', () => {
+  for (const g of GRILLES) {
+    const d = deroulerDuel(g);
+    d.echanges.forEach((e, i) => {
+      assert.deepEqual(symboles(d, e.parade), symboles(d, e.impro), g.id);
+      assert.ok(((e.souffle.fin - e.souffle.debut) * 60) / Math.min(100, g.tempo) >= 5, `${g.id} : trop court pour changer de place`);
+      assert.equal(d.echanges[i + 1]?.impro.debut ?? d.finale, e.parade.fin);
+    });
+    const part = (j) => d.echanges.filter((e) => e.auteur === j).reduce((s, e) => s + e.impro.mesures, 0);
+    assert.equal(part(0), part(1));
+  }
+});
+
+test('duel d’impro : celui qui rejoue mieux gagne, de chaque côté ; à jeu égal, égalité', () => {
+  const bon = { inventer, rejouer };
+  const sourd = { inventer };
+  for (const g of GRILLES) {
+    assert.equal(dueler(new DuelImpro(g), [bon, sourd]).gagne, true, g.id);
+    assert.equal(dueler(new DuelImpro(g), [sourd, bon]).gagne, false, g.id);
+  }
+  assert.equal(dueler(new DuelImpro(grille('conquete')), [{}, {}]).gagne, 'egalite');
+  const muet = { rejouer };
+  assert.equal(dueler(new DuelImpro(grille('conquete')), [bon, muet]).gagne, true, 'il faut inventer aussi');
+});
+
+test('duel d’impro : marteler ne donne rien à rejouer, et une pause recommence le tour', () => {
+  const marteler = { inventer: (d, t) => { if (t % 0.25 === 0) d.note([60, 62][(t * 4) % 2 ? 1 : 0], t); }, rejouer };
+  assert.equal(dueler(new DuelImpro(grille('conquete')), [{ inventer, rejouer }, marteler]).gagne, true);
+  const d = new DuelImpro(grille('conquete'));
+  d.avancer(0);
+  for (let t = 0; t < 8; t += 1) inventer(d, t);
+  d.avancer(8);
+  assert.equal(d.phase, 'souffle');
+  assert.ok(d.motif.length >= 6 && d.equilibre > 0);
+  d.reprendre();
+  assert.deepEqual([d.phase, d.equilibre, d.motif.length, d.joueur], ['impro', 0, 0, 0]);
 });

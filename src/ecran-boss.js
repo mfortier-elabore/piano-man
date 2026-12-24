@@ -33,7 +33,7 @@ export class EcranBoss {
     const porte = heros(this.profil).actif ? heros(this.profil).porte : {};
     this.attirail = heros(this.profil).actif ? attirail(this.profil) : { dessins: [], teintes: null };
     this.compagnon = objet(porte.compagnon);
-    this.combat = new CombatImpro(this.grille, { signaler: (e) => this.reagir(e), pouvoirs: this.compagnon?.pouvoir });
+    this.combat = this.creerCombat();
     this.seance = new Seance({
       grille: this.combat.grille, tempo: Math.min(TEMPO_MAX, this.grille.tempo), pistes: [{ notes: this.combat.partition, muette: false }],
       envoyer: (...a) => this.envoyer(...a), signaler: (e) => this.evenement(e),
@@ -45,14 +45,27 @@ export class EcranBoss {
     this.image = requestAnimationFrame(() => this.trame());
   }
 
+  creerCombat() { return new CombatImpro(this.grille, { signaler: (e) => this.reagir(e), pouvoirs: this.compagnon?.pouvoir }); }
+
   /* ---------- Écran ---------- */
 
-  monter() {
-    const aventure = { monstre: BOSS, attirail: this.attirail.dessins, ...(this.or && {
+  /** Le bandeau du haut, pour Arene. */
+  bandeau() {
+    return { monstre: BOSS, attirail: this.attirail.dessins, ...(this.or && {
       gagner: this.or.gagner, bourse: this.or.bourse, prevoir: (etoiles) => this.or.prevoir(etoiles / 3, this.toutOreille),
     }) };
+  }
+
+  /** Les personnages, à gauche des notes. */
+  camp() {
     const { compagnon } = this;
     const image = imageDe(BOSS.dessin);
+    return `<div class="boss">${image ? `<img src="${image}" alt="">` : BOSS.dessin}</div>
+          ${compagnon ? `<div class="compagnon">${imageObjet(compagnon) ? `<img src="${imageObjet(compagnon)}" alt="">` : compagnon.dessin}</div>` : ''}`;
+  }
+
+  monter() {
+    const aventure = this.bandeau();
     this.racine.innerHTML = `<main class="jeu studio combat-impro">
       <header class="barre">
         <button class="rond" data-a="retour" aria-label="Retour">${ICONES.retour}</button>
@@ -62,8 +75,7 @@ export class EcranBoss {
       </header>
       ${Arene.html(aventure, this.profil)}
       <section class="duel-impro">
-        <div class="camp" aria-hidden="true"><div class="boss">${image ? `<img src="${image}" alt="">` : BOSS.dessin}</div>
-          ${compagnon ? `<div class="compagnon">${imageObjet(compagnon) ? `<img src="${imageObjet(compagnon)}" alt="">` : compagnon.dessin}</div>` : ''}</div>
+        <div class="camp" aria-hidden="true">${this.camp()}</div>
         <div class="tour-impro">
           <p class="annonce" role="status"></p>
           <p class="ensuite"></p>
@@ -138,7 +150,7 @@ export class EcranBoss {
   aJouer(pos) {
     const { combat } = this;
     const { phase } = combat;
-    if (phase === 'souffle') return [{ midi: combat.motif[0].midi, main: 'D' }];
+    if (phase === 'souffle') return combat.motif.slice(0, 1).map(({ midi }) => ({ midi, main: 'D' }));
     if (phase === 'parade') {
       const k = combat.attendues.findIndex((n) => !n.faite && pos < combat.echange.parade.debut + n.t + 0.35);
       return k < 0 || (this.oreille && k > 0) ? [] : [{ midi: combat.attendues[k].midi, main: 'D' }];
@@ -205,11 +217,13 @@ export class EcranBoss {
 
   montrerPuissance() { this.$('.puissance i').style.width = `${Math.min(1, this.combat.puissance / 1.5) * 100}%`; }
 
+  get preparation() { return 'Prépare-toi…'; }
+
   /** Le décompte du souffle, un battement à la fois. */
   compter(t) {
     const { combat } = this;
     if (combat.phase !== 'souffle' || combat.gagne !== null) return;
-    const texte = `Prépare-toi… ${Math.max(1, Math.ceil(combat.place.fin - t - 1e-6))}`;
+    const texte = `${this.preparation} ${Math.max(1, Math.ceil(combat.place.fin - t - 1e-6))}`;
     if (this.$('.annonce').textContent !== texte) { this.$('.annonce').textContent = texte; this.son.tic(false); }
   }
 
