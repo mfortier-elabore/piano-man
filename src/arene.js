@@ -76,8 +76,9 @@ export class Arene {
     return `<p class="butin">${esc(dessin)} ${esc(nom)} a gagné cette fois…</p>`;
   }
 
-  /** Fin du morceau : le monstre tombe et laisse son or, ou se sauve s'il n'y a aucune étoile. Renvoie ce qu'il faut montrer. */
-  finir(etoiles) {
+  /** Fin du morceau : le monstre tombe et laisse son or, ou se sauve s'il n'y a aucune étoile. Renvoie ce qu'il faut montrer.
+   * trace : celle du combat, pour le fantôme. duel() : ce qu'un duel ajoute, une fois le butin rangé. */
+  finir(etoiles, { trace = null, duel = () => '' } = {}) {
     this.el.classList.remove(...GESTES);
     this.$('.mot').textContent = '';
     if (!etoiles) { this.el.classList.add('fuite'); return '<p class="butin">Le monstre s’est sauvé…</p>'; }
@@ -85,10 +86,11 @@ export class Arene {
     this.montrerVie();
     this.el.classList.add('vaincu');
     const { monstre, suivant, gagner } = this.aventure;
-    const { or, monte } = gagner(etoiles, this.combat.feroce);
+    const { or, monte } = gagner(etoiles, this.combat.feroce, trace);
+    const ajout = duel();
     return `<p class="butin">${esc(monstre.dessin)} battu !${or ? ` <b>💰 +${or}</b>` : ''}${this.combat.meilleure >= 8 ? ` <span>Série de ${this.combat.meilleure}</span>` : ''}</p>
       ${monte ? `<p class="promotion">${esc(monte.dessin)} Te voilà ${esc(monte.nom)} !</p>` : ''}
-      ${suivant ? `<p class="prochain">Prochain monstre : ${esc(suivant.dessin)} ${esc(suivant.nom)}</p>` : ''}`;
+      ${ajout}${suivant ? `<p class="prochain">Prochain monstre : ${esc(suivant.dessin)} ${esc(suivant.nom)}</p>` : ''}`;
   }
 }
 
@@ -114,14 +116,14 @@ export class Geant {
     const g = this.geste;
     const duree = { touche: 200, critique: 420, riposte: 380 }[g?.geste];
     if (g && maintenant - g.debut < duree && !this.calme) {
-      const p = (maintenant - g.debut) / duree;
+      const p = Math.max(0, (maintenant - g.debut) / duree);
       const retour = 1 - p;
       if (g.geste === 'touche') dx = Math.sin(p * Math.PI * 4) * 7 * retour;
       else if (g.geste === 'critique') { dx = 34 * retour + Math.sin(p * Math.PI * 6) * 9 * retour; echelle = 1 - 0.1 * retour; alpha = pale + 0.3 * retour; lueur = retour; }
       else { dx = -60 * Math.sin(p * Math.PI); dy = 26 * Math.sin(p * Math.PI); echelle = 1 + 0.22 * Math.sin(p * Math.PI); alpha = pale + 0.25 * Math.sin(p * Math.PI); }
     }
     if (this.fin) {
-      const p = Math.min(1, (maintenant - this.fin.debut) / 900);
+      const p = Math.min(1, Math.max(0, (maintenant - this.fin.debut) / 900));
       if (p >= 1) return;
       alpha *= 1 - p;
       if (!this.calme && this.fin.geste === 'vaincu') { tourne = p * 1.6; echelle *= 1 - 0.5 * p; dy += p * 60; }
@@ -160,7 +162,7 @@ export class Geant {
     const VOL = 240; // temps que met le trait de lumière à rejoindre le monstre
     this.critiques = this.critiques.filter((k) => maintenant - k.debut < DUREE);
     for (const k of this.critiques) {
-      const age = maintenant - k.debut;
+      const age = Math.max(0, maintenant - k.debut); // le coup peut être daté d'un instant après le début de l'image
       const p = age / DUREE;
       const { y } = k;
       if (!k.fixe) {

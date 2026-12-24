@@ -37,7 +37,7 @@ La variable `CHROME` donne le chemin de Chrome s'il n'est pas à `/usr/bin/googl
 | `src/essai.js` | Fichier d'essai pour améliorer la détection : créé sur l'appareil, seulement si on le demande, jamais envoyé. Il contient la voix : ne pas le mettre dans le dépôt. |
 | `src/voix.js`, `src/paroles.js`, `src/chansons.js`, `src/chant.js` | Hauteur de la voix et pointage, syllabes, chansons, écran de chant. Le son du micro reste sur l'appareil. |
 | `src/transcrire.js`, `src/air-voix.js` | Un air chanté devient des notes, puis une leçon maison |
-| `src/aventure.js` | Mode aventure, activé par chaque joueur : un monstre par morceau, combat féroce au tempo (moment et durée des notes, riposte, défaite) ou doux à son rythme, or selon les étoiles, rangs. Sans écran. |
+| `src/aventure.js` | Mode aventure, activé par chaque joueur : un monstre par morceau, combat féroce au tempo (moment et durée des notes, riposte, défaite) ou doux à son rythme, or selon les étoiles, rangs, boutique, défis en différé (le meilleur combat de chacun est gardé en trace et sert de fantôme aux autres joueurs). Sans écran. |
 | `src/grilles.js` | Suites d'accords et styles d'accompagnement |
 | `src/lecons.js`, `src/repertoire.js`, `src/partition-texte.js` | Parcours, répertoire et petit langage pour écrire les morceaux |
 | `src/fichier-midi.js`, `src/musicxml.js` | Import |

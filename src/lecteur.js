@@ -18,7 +18,9 @@ const MOTS = { critique: 'COUP CRITIQUE !', parfait: 'Parfait !', tot: 'Un peu t
  * options : morceau, mode, mains, vitesse, vue, titre, profil, piano, son, reglages, essai,
  *   guide (étape de leçon : { index, total }), surFin(bilan), surRetour(), surSuite(), surEnvoyer() facultatif,
  *   aventure facultatif : { monstre: { dessin, nom }, gagner(etoiles, feroce) → { or, monte }, suivant: { dessin, nom } ou null,
- *     attirail: dessins de ce que porte le héros, bonus de son arme, teintes des notes }
+ *     attirail: dessins de ce que porte le héros, bonus de son arme, teintes des notes,
+ *     gagner reçoit aussi la trace du combat { s, v } quand elle peut servir de fantôme,
+ *     fantome facultatif : { nom, avatar, forces: force de chaque note, score, vitesse en % }, avec finDuel(score) → { gagne, or } }
  */
 export class LecteurMorceau {
   constructor(racine, options) {
@@ -64,6 +66,7 @@ export class LecteurMorceau {
       </section>
       <p class="avis" role="status" hidden></p>
       ${Arene.html(this.aventure, this.profil)}
+      ${this.aventure ? `<p class="pointage" hidden><span><b>${esc(this.profil.avatar)}</b> <i data-moi>0</i></span><span>👻 <b>${esc(this.aventure.fantome?.avatar ?? '')}</b> ${esc(this.aventure.fantome?.nom ?? '')} <i data-lui>0</i></span></p>` : ''}
       <div class="scene"><canvas></canvas><div class="decompte" hidden></div><div class="voile" hidden></div></div>
     </main>`;
     this.$ = (s) => this.racine.querySelector(s);
@@ -135,6 +138,8 @@ export class LecteurMorceau {
 
   nouveau() {
     this.moteur?.pause();
+    // Un duel se joue dans les conditions du fantôme : vrai combat, tout le morceau, à sa vitesse.
+    if (this.aventure?.fantome) Object.assign(this, { mode: 'tempo', mains: this.presentes, boucle: null, vitesse: this.aventure.fantome.vitesse / 100 });
     this.adapter();
     this.moteur = new Moteur(this.morceau, {
       mode: this.mode, mains: this.mains, vitesse: this.vitesse, boucle: this.boucle,
@@ -183,6 +188,46 @@ export class LecteurMorceau {
     if (!this.aventure) return;
     this.combat = this.mode === 'ecoute' || this.boucle ? null : new Combat(this.moteur.eleve.length, this.mode === 'tempo' && !this.profil.petit, this.aventure.bonus ?? 0);
     this.arene.preparer(this.combat);
+    this.preparerDuel();
+  }
+
+  /** Défi en différé : le fantôme refait son combat pendant le mien. Il faut le même morceau, note pour note. */
+  preparerDuel() {
+    const { fantome } = this.aventure;
+    this.duel = fantome && this.combat?.feroce && fantome.forces.length === this.moteur.eleve.length ? { suivant: 0, somme: 0, affiche: '' } : null;
+    this.racine.querySelector('.jeu').classList.toggle('en-duel', !!fantome);
+    this.$('.pointage').hidden = !this.duel;
+    if (fantome && !this.duel && this.combat) { this.$('.avis').textContent = 'Ce morceau a changé depuis le combat du fantôme : pas de duel cette fois.'; this.$('.avis').hidden = false; }
+    this.montrerDuel();
+  }
+
+  /** Le fantôme marque ses points au moment où ses notes passent. */
+  montrerDuel() {
+    const d = this.duel;
+    if (!d) return;
+    const { eleve, pos } = this.moteur;
+    while (d.suivant < eleve.length && eleve[d.suivant].debut <= pos + 1e-6 && this.moteur.enCours) d.somme += this.aventure.fantome.forces[d.suivant++];
+    const [moi, lui] = [this.combat.score, Math.round(d.somme * 10)];
+    if (d.affiche === `${moi}/${lui}`) return;
+    d.affiche = `${moi}/${lui}`;
+    this.$('[data-moi]').textContent = moi;
+    this.$('[data-lui]').textContent = lui;
+    this.$('.pointage').classList.toggle('devant', moi > lui);
+  }
+
+  /** Une trace ne sert de fantôme que pour un vrai combat sur tout le morceau, les deux mains s'il y en a deux. */
+  traceDuCombat() {
+    if (!this.combat.feroce || this.mains !== this.presentes || this.morceau !== this.complet) return null;
+    return { s: this.combat.trace(this.moteur.eleve), v: Math.round(this.vitesse * 100) };
+  }
+
+  finirDuel() {
+    if (!this.duel) return '';
+    const { nom, score } = this.aventure.fantome;
+    this.$('[data-lui]').textContent = score;
+    const { gagne, or } = this.aventure.finDuel(this.combat.score);
+    return gagne ? `<p class="promotion">👻 Tu bats le fantôme de ${esc(nom)} : ${this.combat.score} contre ${score} !${or ? ` <b>💰 +${or}</b>` : ''}</p>`
+      : `<p class="prochain">👻 Le fantôme de ${esc(nom)} garde l’avantage : ${score} contre ${this.combat.score}.</p>`;
   }
 
   /** Combat féroce : la durée compte aussi. La touche se relève, on juge la tenue de la note. */
@@ -191,7 +236,7 @@ export class LecteurMorceau {
     if (!tenue) return;
     this.tenues.delete(midi);
     if (!this.combat?.feroce || this.fini || !this.moteur.enCours) return;
-    const { mot, degats } = this.combat.relache(performance.now() - tenue.debut, tenue.dureeMs, tenue.parfaite);
+    const { mot, degats } = this.combat.relache(performance.now() - tenue.debut, tenue.dureeMs, tenue.parfaite, tenue.note);
     this.arene.animer(mot === 'critique' ? 'special' : degats ? 'touche' : 'rate', MOTS[mot]);
     if (mot === 'critique') this.eclater(midi, MOTS.critique); else this.suiteCritiques = 0;
     if (degats) this.arene.degats(degats, 'monstre', mot === 'critique');
@@ -204,12 +249,12 @@ export class LecteurMorceau {
     const { feroce } = this.combat;
     if (e.type === 'jouee') {
       const dureeMs = this.moteur.enMs(e.note.duree);
-      const { mot, special, degats, tenir } = this.combat.coup(e.ecartMs, dureeMs);
+      const { mot, special, degats, tenir } = this.combat.coup(e.ecartMs, dureeMs, e.note);
       this.arene.animer(special || mot === 'critique' ? 'special' : 'touche', !feroce ? '' : special ? 'Coup spécial !' : MOTS[mot]);
       this.arene.degats(degats, 'monstre', special || mot === 'critique');
       if (special || mot === 'critique') this.eclater(e.note.midi, special ? 'COUP SPÉCIAL !' : MOTS.critique);
       else { this.scene.reagir('touche', performance.now()); if (!tenir) this.suiteCritiques = 0; }
-      if (tenir) this.tenues.set(e.note.midi, { debut: performance.now(), dureeMs, parfaite: mot === 'parfait' });
+      if (tenir) this.tenues.set(e.note.midi, { debut: performance.now(), dureeMs, parfaite: mot === 'parfait', note: e.note });
     } else {
       const recus = this.combat.erreur();
       this.arene.animer(feroce ? 'riposte' : 'esquive', !feroce ? '' : e.type === 'manquee' ? 'Manqué' : 'Fausse note');
@@ -241,7 +286,7 @@ export class LecteurMorceau {
   finirCombat(bilan) {
     if (!this.combat) return '';
     this.scene.reagir(bilan.etoiles ? 'vaincu' : 'fuite', performance.now());
-    return this.arene.finir(bilan.etoiles);
+    return this.arene.finir(bilan.etoiles, { trace: bilan.etoiles ? this.traceDuCombat() : null, duel: () => this.finirDuel() });
   }
 
   montrerDepart() {
@@ -505,6 +550,7 @@ export class LecteurMorceau {
     this.image = requestAnimationFrame(() => this.trame());
     const maintenant = performance.now();
     this.moteur.avancer(maintenant);
+    if (this.duel && !this.fini) this.montrerDuel();
     this.scene.dessiner(this.moteur, maintenant, this.pret ? this.moteur.groupes[0]?.notes : null);
   }
 

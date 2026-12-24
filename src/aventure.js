@@ -80,7 +80,8 @@ export function heros(profil) {
   const porte = {};
   for (const [genre] of GENRES) { const o = ARTICLES.get(h?.porte?.[genre]); if (o?.genre === genre && objets.includes(o.id)) porte[genre] = o.id; }
   // L'or qui reste se calcule : ce qui a été gagné, moins ce qui a été acheté.
-  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, modif: entier(h?.modif) };
+  const traces = Object.fromEntries(Object.entries(h?.traces && typeof h.traces === 'object' ? h.traces : {}).filter(([, t]) => traceValide(t)).slice(0, 200).map(([k, t]) => [k, { s: t.s, v: t.v }]));
+  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), modif: entier(h?.modif) };
 }
 
 /** Achète un objet et le met tout de suite. Renvoie false s'il manque de l'or ou s'il est déjà acheté. */
@@ -156,8 +157,54 @@ export function fusionnerHeros(a, b) {
   const objets = [...new Set([...x.objets, ...y.objets])].sort();
   return { heros: heros({ heros: {
     actif: recent.actif, gagne: Math.max(x.gagne, y.gagne), battus: plusGrand('battus'), pleins: plusGrand('pleins'), demis: plusGrand('demis'),
-    objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif,
+    objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'),
+    traces: Object.fromEntries([...new Set([...Object.keys(x.traces), ...Object.keys(y.traces)])].sort().map((k) => [k, meilleureTrace(x.traces[k], y.traces[k])])),
   } }) };
+}
+
+/* ---------- Défis en différé : le fantôme d'un combat ---------- */
+
+export const OR_DUEL = 15;
+const QUART = 4; // une trace note les forces au quart près
+const TRACE = /^[0-9a-z]{1,3000}$/;
+export const ecrireTrace = (forces) => forces.map((f) => Math.min(35, Math.round(f * QUART)).toString(36)).join('');
+/** Force de chaque note d'une trace. */
+export const lireTrace = (s) => [...s].map((c) => parseInt(c, 36) / QUART);
+/** Dégâts d'une trace, comme on les montre : dix par coup parfait. */
+export const scoreTrace = (s) => Math.round(lireTrace(s).reduce((a, f) => a + f, 0) * 10);
+const cleDuel = (adversaire, id) => `${adversaire}|${id}`;
+
+const traceValide = (t) => !!t && typeof t.s === 'string' && TRACE.test(t.s) && Number.isFinite(t.v) && t.v >= 30 && t.v <= 120;
+const meilleureTrace = (a, b) => (!a ? b : !b ? a : scoreTrace(a.s) !== scoreTrace(b.s) ? (scoreTrace(a.s) > scoreTrace(b.s) ? a : b) : a.s >= b.s ? a : b);
+
+/** Garde la trace d'un combat féroce si elle bat la précédente. vitesse : en pourcentage. */
+export function garderTrace(profil, id, trace, vitesse, maintenant = Date.now()) {
+  const h = heros(profil);
+  const neuve = { s: trace, v: Math.round(vitesse) };
+  if (!h.actif || !traceValide(neuve) || meilleureTrace(h.traces[id], neuve) !== neuve) return false;
+  profil.heros = { ...h, traces: { ...h.traces, [id]: neuve }, modif: maintenant };
+  return true;
+}
+
+/**
+ * Combats des autres joueurs qu'on peut affronter : [{ de, id, trace, score, mien, battu }], les plus récents joueurs d'abord.
+ * mien : mon meilleur score sur ce morceau ; battu : j'ai déjà gagné ce duel.
+ */
+export function defis(profil, autres) {
+  const moi = heros(profil);
+  return autres.flatMap((de) => Object.entries(heros(de).traces).map(([id, trace]) => ({
+    de, id, trace, score: scoreTrace(trace.s), mien: moi.traces[id] ? scoreTrace(moi.traces[id].s) : 0, battu: cleDuel(de.id, id) in moi.duels,
+  }))).sort((a, b) => Number(a.battu) - Number(b.battu) || a.score - b.score);
+}
+
+/** Fin d'un duel contre un fantôme : le premier duel gagné contre ce joueur sur ce morceau rapporte de l'or. */
+export function duel(profil, adversaire, id, monScore, sonScore, maintenant = Date.now()) {
+  const h = heros(profil);
+  const cle = cleDuel(adversaire, id);
+  if (!h.actif || monScore <= sonScore) return { gagne: false, or: 0 };
+  const or = cle in h.duels ? 0 : OR_DUEL;
+  profil.heros = { ...h, or: h.or + or, gagne: h.gagne + or, duels: { ...h.duels, [cle]: Math.max(h.duels[cle] ?? 0, monScore) }, modif: maintenant };
+  return { gagne: true, or };
 }
 
 /**
@@ -167,6 +214,8 @@ export function fusionnerHeros(a, b) {
 export class Combat {
   /** bonus : ce que l'arme du héros ajoute aux chiffres de dégâts. */
   constructor(total, feroce = false, bonus = 0) {
+    this.forces = new Map(); // note → force de tous ses coups, pour garder la trace du combat
+    this.somme = 0;
     this.total = Math.max(1, total);
     this.feroce = feroce;
     this.bonus = bonus;
@@ -186,7 +235,9 @@ export class Combat {
 
   get perdu() { return this.feroce && this.equilibre <= -1 + 1e-9; }
 
-  frapper(force) {
+  frapper(force, note = null) {
+    if (note) this.forces.set(note, (this.forces.get(note) ?? 0) + force);
+    this.somme += force;
     this.equilibre = Math.min(1, this.equilibre + force * this.poussee);
     return Math.round(force * (10 + Math.min(10, this.serie))) + this.bonus;
   }
@@ -196,7 +247,7 @@ export class Combat {
    * Renvoie { mot, special, degats, tenir } : les dégâts à montrer, et s'il reste à bien la relâcher.
    * Une note courte attaquée au bon moment est déjà un coup critique.
    */
-  coup(ecartMs = 0, dureeMs = 0) {
+  coup(ecartMs = 0, dureeMs = 0, note = null) {
     const parfait = !this.feroce || Math.abs(ecartMs) <= PARFAIT_MS;
     this.serie += 1;
     this.meilleure = Math.max(this.meilleure, this.serie);
@@ -204,7 +255,7 @@ export class Combat {
     const tenir = this.feroce && dureeMs >= TENUE_MIN_MS;
     const critique = this.feroce && parfait && !tenir;
     this.points += parfait ? 1 : COUP_BIEN;
-    const degats = this.frapper((parfait ? 1 : COUP_BIEN) * (special ? 2 : 1) * (critique ? 1.5 : 1));
+    const degats = this.frapper((parfait ? 1 : COUP_BIEN) * (special ? 2 : 1) * (critique ? 1.5 : 1), note);
     return { mot: critique ? 'critique' : parfait ? 'parfait' : ecartMs < 0 ? 'tot' : 'tard', special, degats, tenir };
   }
 
@@ -212,10 +263,10 @@ export class Combat {
    * La note est relâchée après tenueMs, pour une durée écrite de dureeMs. Bien tenue, elle frappe encore ;
    * attaquée et relâchée au bon moment, c'est un coup critique. Trop courte ou trop longue : rien de plus, rien de moins.
    */
-  relache(tenueMs, dureeMs, attaqueParfaite) {
+  relache(tenueMs, dureeMs, attaqueParfaite, note = null) {
     if (tenueMs < dureeMs * TENUE.de) return { mot: 'court', degats: 0 };
     if (tenueMs > dureeMs * TENUE.a + TENUE.graceMs) return { mot: 'long', degats: 0 };
-    return { mot: attaqueParfaite ? 'critique' : 'tenue', degats: this.frapper(attaqueParfaite ? 1 : 0.5) };
+    return { mot: attaqueParfaite ? 'critique' : 'tenue', degats: this.frapper(attaqueParfaite ? 1 : 0.5, note) };
   }
 
   /** Fausse note ou note manquée : la série repart de zéro et, en combat féroce, le monstre riposte. Renvoie les dégâts reçus. */
@@ -225,6 +276,12 @@ export class Combat {
     this.equilibre = Math.max(-1, this.equilibre - this.recul);
     return 12;
   }
+
+  /** Dégâts faits jusqu'ici, comptés comme ceux d'une trace. */
+  get score() { return Math.round(this.somme * 10); }
+
+  /** Trace du combat : un caractère par note, dans l'ordre donné, pour qu'un autre joueur affronte ce combat plus tard. */
+  trace(notes) { return ecrireTrace(notes.map((n) => this.forces.get(n) ?? 0)); }
 
   /** Coup de grâce, quand le morceau finit avec au moins une étoile. */
   achever() { this.points = this.total; this.equilibre = 1; }
