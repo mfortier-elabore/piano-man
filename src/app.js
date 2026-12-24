@@ -964,12 +964,12 @@ function combat(id, m, suivant = null, tracer = false, boss = null) {
     pouvoirs: touche ? { ...pouvoirs, faiblesse: aventure.FAIBLESSE } : pouvoirs,
     suivant: suivant && aventure.monstreDe(suivant.id, suivant.niveau),
     // L'or du combat en cours, et ce que le héros possède : le tas et la fin montrent les vrais montants.
-    prevoir: (etoiles, feroce, vitesse) => aventure.prevoir(profil, id, etoiles, feroce || profil.petit, monstre, vitesse ?? (feroce ? aventure.PART_SIMPLE : 1), ampleur),
+    prevoir: (etoiles, feroce, vitesse, exigence) => aventure.prevoir(profil, id, etoiles, feroce || profil.petit, monstre, vitesse ?? (feroce ? aventure.PART_SIMPLE : 1), ampleur, exigence),
     bourse: () => aventure.heros(profil).or,
     gagner: (gagnees, feroce, trace) => {
-      const butin = aventure.butin(profil, id, gagnees, feroce || profil.petit, Date.now(), monstre, trace ? trace.v / 100 : feroce ? aventure.PART_SIMPLE : 1, ampleur);
+      const butin = aventure.butin(profil, id, gagnees, feroce || profil.petit, Date.now(), monstre, trace ? trace.v / 100 : feroce ? aventure.PART_SIMPLE : 1, ampleur, trace?.n);
       // Le meilleur combat sur un morceau devient un fantôme que la famille peut défier.
-      if (trace && tracer) aventure.garderTrace(profil, id, trace.s, trace.v);
+      if (trace && tracer) aventure.garderTrace(profil, id, trace.s, trace.v, Date.now(), trace.n);
       stock.sauver();
       return butin;
     },
@@ -1217,7 +1217,7 @@ function jouerMorceau(m, defi = null, boss = null, region = null) {
 
 /** Ce qu'un défi ajoute à l'aventure. Le duel se range sous l'identifiant du combat affronté, chanté ou joué. */
 const contreFantome = (defi) => ({
-  fantome: { nom: defi.de.nom, avatar: defi.de.avatar, forces: aventure.lireTrace(defi.trace.s), score: defi.score, vitesse: defi.trace.v, chante: aventure.estChante(defi.id) },
+  fantome: { nom: defi.de.nom, avatar: defi.de.avatar, forces: aventure.lireTrace(defi.trace.s), score: defi.score, vitesse: defi.trace.v, niveau: defi.trace.n, chante: aventure.estChante(defi.id) },
   finDuel: (score) => { const r = aventure.duel(profil, defi.de.id, defi.id, score, defi.score); stock.sauver(); return r; },
 });
 
