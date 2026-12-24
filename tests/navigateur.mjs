@@ -194,9 +194,9 @@ essai('aventure, combat féroce : les fausses notes font perdre, les notes bien 
   assert.equal(await page.evaluate(() => document.querySelector('.arene').classList.contains('vaincu')), true);
   const gagnees = await page.locator('.resultat .pleine').count();
   assert.ok(gagnees >= 2, `${gagnees} étoiles`);
-  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 10}`);
+  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 10 + (gagnees === 3 ? 20 : 0)}`);
   p = (await etat(page)).profils[0];
-  assert.deepEqual([p.heros.or, p.heros.pleins.clair], [gagnees * 10, gagnees]);
+  assert.deepEqual([p.heros.or, p.heros.pleins.clair], [gagnees * 10 + (gagnees === 3 ? 20 : 0), gagnees]);
   // Après une défaite, on peut choisir le combat doux.
   await page.click('.resultat [data-a=reprendre]');
   await jouerAuTempo(page, 'clair', { fausses: true });
@@ -419,7 +419,7 @@ essai('aventure, 5 à 7 ans : la musique attend toujours, et rapporte tout l’o
   await toutJouer(page, 'clair');
   await page.waitForSelector('.resultat', { timeout: 30000 });
   const gagnees = await page.locator('.resultat .pleine').count();
-  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 10}`);
+  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 10 + (gagnees === 3 ? 20 : 0)}`);
 }, { profil: { petit: true, heros: { actif: true } } });
 
 essai('accompagnement : attend l’étudiant, sort sur le canal 11, s’éteint en quittant', async (page) => {

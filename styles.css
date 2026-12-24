@@ -312,3 +312,14 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .resultat .simple { color: var(--encre); }
 @media (max-width: 480px) { .arene { gap: 6px; padding: 0 12px 4px; } .arene .mot { width: 98px; font-size: 14px; } }
 @media (max-height: 560px) { .chant .scene:has(.resultat) + .paroles { display: none; } .chant .resultat { gap: 6px; } .chant .resultat .avis-chant { font-size: 18px; line-height: 1.25; } .chant .resultat .rang { margin-top: 0; } .chant .resultat :is(.principal, .simple) { min-height: 52px; } }
+/* Bestiaire, faiblesses et trésors rares */
+.article b img { display: block; height: 62px; width: auto; }
+.bete { display: grid; justify-items: center; gap: 2px; padding: 14px 8px; border-radius: 22px; background: #fff; font-weight: 700; text-align: center; box-shadow: 0 4px 0 #d5dfd6; }
+.bete b { font-size: 64px; line-height: 1.1; } .bete b img { display: block; height: 110px; width: auto; }
+.bete i { font-style: normal; font-size: 16px; font-weight: 600; color: var(--texte-doux); } .bete small { font-size: 15px; font-weight: 700; color: var(--texte-doux); }
+.bete.complete { background: #fff6dc; box-shadow: 0 4px 0 #e5c36d; } .bete.complete small { font-size: 17px; font-weight: 800; color: #a8690a; }
+.bete.inconnue { opacity: .55; box-shadow: none; }
+.aide-bestiaire { margin: 14px 0 0; font-size: 20px; font-weight: 600; color: var(--texte-doux); }
+.arene .crainte { font-style: normal; font-size: .8em; }
+.tresor-rare { font-size: 26px; color: #2f7fb0; } @media (max-height: 520px) { .tresor-rare { font-size: 20px; } }
+.unite .tuiles:has(.bete) { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }

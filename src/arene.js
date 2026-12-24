@@ -1,7 +1,7 @@
 // L'arène du mode aventure, partagée par l'écran de jeu et l'écran de chant : le bandeau du héros et du monstre,
 // et le grand monstre pâle derrière les notes. Les règles du combat sont dans aventure.js.
 
-import { imageDe } from './aventure.js';
+import { ELEMENTS, imageDe } from './aventure.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const ENCRE = '#15302c';
@@ -11,7 +11,7 @@ const GESTES = ['touche', 'special', 'esquive', 'riposte', 'rate', 'garde'];
 export class Arene {
   static html(aventure, profil) {
     return aventure ? `<div class="arene" hidden><b class="heros">${esc(profil.avatar)}<small>${esc((aventure.attirail ?? []).join(''))}</small></b><span class="tas" aria-hidden="true"></span>
-        <em class="mot"></em><div class="vie" role="img"><i></i></div><span>${esc(aventure.monstre.nom)}</span><b class="monstre">${imageDe(aventure.monstre.dessin) ? `<img src="${imageDe(aventure.monstre.dessin)}" alt="">` : esc(aventure.monstre.dessin)}</b></div>` : '';
+        <em class="mot"></em><div class="vie" role="img"><i></i></div><span>${esc(aventure.monstre.nom)}${ELEMENTS[aventure.monstre.faiblesse] ? ` <i class="crainte" title="Craint ${ELEMENTS[aventure.monstre.faiblesse][1]}">${ELEMENTS[aventure.monstre.faiblesse][0]}</i>` : ''}</span><b class="monstre">${imageDe(aventure.monstre.dessin) ? `<img src="${imageDe(aventure.monstre.dessin)}" alt="">` : esc(aventure.monstre.dessin)}</b></div>` : '';
   }
 
   constructor(racine, aventure) {
@@ -29,7 +29,12 @@ export class Arene {
     this.combat = combat;
     this.el.hidden = !combat;
     this.el.className = `arene ${combat?.feroce ? 'feroce' : ''}`;
-    this.$('.mot').textContent = '';
+    // Avant la première note : ce que le monstre craint, et si les notes du héros ont cet élément.
+    const crainte = ELEMENTS[this.aventure.monstre.faiblesse];
+    const faible = !!combat?.feroce && !!combat.pouvoirs.faiblesse;
+    this.el.classList.toggle('faible', faible);
+    this.$('.mot').textContent = !combat || !crainte ? '' : faible ? `${crainte[0]} Point faible !` : `Craint ${crainte[0]}`;
+    this.$('.mot').dataset.genre = faible ? 'special' : '';
     this.el.querySelectorAll('.degats').forEach((u) => u.remove());
     this.calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.montrerVie();
@@ -93,9 +98,10 @@ export class Arene {
     this.montrerVie();
     this.el.classList.add('vaincu');
     const { monstre, suivant, gagner } = this.aventure;
-    const { or, monte } = gagner(etoiles, this.combat.feroce, trace);
+    const { or, monte, tresor } = gagner(etoiles, this.combat.feroce, trace);
     const ajout = duel();
     return `<p class="butin">${esc(monstre.dessin)} battu !${or ? ` <b>💰 +${or}</b>` : ''}${this.combat.meilleure >= 8 ? ` <span>Série de ${this.combat.meilleure}</span>` : ''}</p>
+      ${tresor ? `<p class="tresor-rare">💎 Trésor rare : ${esc(tresor.nom)} !</p>` : ''}
       ${monte ? `<p class="promotion">${esc(monte.dessin)} Te voilà ${esc(monte.nom)} !</p>` : ''}
       ${ajout}${suivant ? `<p class="prochain">Prochain monstre : ${esc(suivant.dessin)} ${esc(suivant.nom)}</p>` : ''}`;
   }

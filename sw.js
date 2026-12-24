@@ -1,8 +1,9 @@
 // Fonctionnement hors ligne. Changer VERSION à chaque publication.
-const VERSION = 'piano-man-39';
+const VERSION = 'piano-man-40';
 const FICHIERS = [
   './', 'index.html', 'styles.css', 'test-midi.html', 'chant/', 'chant/page.js', 'chant/phrase.js', 'manifest.webmanifest',
-  ...['champignon', 'chauve-souris', 'gobelin', 'limace', 'loup', 'rat', 'scorpion', 'squelette'].map((n) => `images/monstres/${n}.webp`),
+  ...['champignon', 'chauve-souris', 'croco', 'dragon', 'fantome', 'gobelin', 'kraken', 'limace', 'loup', 'ogre', 'rat', 'scorpion', 'squelette', 'troll', 'tyran', 'vampire', 'zombi'].map((n) => `images/monstres/${n}.webp`),
+  ...['souris'].map((n) => `images/objets/${n}.webp`),
   'fonts/baloo2.woff2', 'fonts/bravura.woff2', 'icons/icone.svg', 'icons/icone-192.png', 'icons/icone-512.png',
   ...['air-voix', 'app', 'arene', 'aventure', 'chansons', 'chant', 'dessins', 'disposition', 'essai', 'fichier-midi', 'grilles', 'importation', 'messages', 'recherche', 'lecon-maison', 'lecons', 'lecteur', 'liaison', 'midi', 'moteur', 'musicxml', 'musique', 'paroles', 'partition-texte', 'quatre-mains', 'repertoire', 'reseau', 'scene', 'seance', 'son', 'stockage', 'studio', 'synchro', 'transcrire', 'version', 'voix'].map((n) => `src/${n}.js`),
 ];

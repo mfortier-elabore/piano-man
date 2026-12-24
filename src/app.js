@@ -352,11 +352,12 @@ function ecranAventure() {
       <div class="duel"><b>${esc(profil.avatar)}<small>${attirail()}</small></b><span>⚔️</span><b>🐉</b></div>
       ${fiche}
       <div class="rang"><button class="simple" data-a="accueil">Retour</button>
-      ${h.actif ? `<button class="simple" data-a="basculer">Quitter l’aventure</button>${profil.petit ? '' : '<button class="simple" data-a="defis">👻 Défis</button>'}<button class="principal" data-a="boutique">🛒 Boutique</button>`
+      ${h.actif ? `<button class="simple" data-a="basculer">Quitter l’aventure</button>${profil.petit ? '' : '<button class="simple" data-a="defis">👻 Défis</button>'}<button class="simple" data-a="bestiaire">📖 Bestiaire</button><button class="principal" data-a="boutique">🛒 Boutique</button>`
     : '<button class="principal" data-a="basculer">Partir à l’aventure</button>'}</div>
     </div></main>`, {
     ...navigation,
     boutique: () => ecranBoutique(),
+    bestiaire: () => ecranBestiaire(),
     defis: () => ecranDefis(),
     basculer: () => { aventure.activer(profil, !h.actif); stock.sauver(); if (h.actif) ecranAccueil(); else ecranAventure(); },
   });
@@ -586,6 +587,28 @@ function lancerDirect(departCommun) {
   jouerMorceau(m, { de: avec, vitesse: d.vitesse, direct: etat, finDuel: (score) => { finir(score); return `<p class="promotion" data-direct>${resultat()}</p>`; } });
 }
 
+/** Le bestiaire : les monstres déjà battus, ce qu'ils craignent et les trésors rares qu'ils ont laissés. */
+function ecranBestiaire() {
+  const h = aventure.heros(profil);
+  const element = aventure.attirail(profil).element;
+  const rangees = aventure.bestiaire();
+  const tous = rangees.flat();
+  const [vus, tresors] = [tous.filter((m) => h.vus[m.dessin]).length, tous.filter((m) => h.vus[m.dessin] === 2).length];
+  const fiche = (m) => {
+    const etat = h.vus[m.dessin] ?? 0;
+    if (!etat) return '<div class="bete inconnue"><b>❓</b><span>???</span><i>Pas encore rencontré</i></div>';
+    const [signe, nom] = aventure.ELEMENTS[m.faiblesse];
+    return `<div class="bete ${etat === 2 ? 'complete' : ''}"><b>${m.image ? `<img src="${m.image}" alt="">` : m.dessin}</b><span>${esc(m.nom)}</span>
+      <i>Craint ${signe} ${nom}</i><small>${etat === 2 ? `💎 ${esc(m.tresor)}` : '💎 Trésor : 3 étoiles en vrai combat'}</small></div>`;
+  };
+  const titres = ['Petites bêtes', 'Rôdeurs', 'Terreurs'];
+  ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="aventure" aria-label="Retour">${ICONES.retour}</button><h1>Bestiaire</h1>
+      <strong class="bourse-boutique">📖 ${vus} sur ${tous.length} · 💎 ${tresors}</strong></header>
+    <p class="aide-bestiaire">${element ? `Tes notes sont ${aventure.ELEMENTS[element][0]} : elles frappent plus fort les monstres qui craignent ${aventure.ELEMENTS[element][1]}.` : 'Les couleurs de notes de la boutique sont des éléments : choisis celui que le monstre craint pour frapper plus fort.'}${profil.petit ? '' : ' Un monstre battu avec 3 étoiles en vrai combat laisse un trésor rare, une seule fois.'}</p>
+    ${rangees.map((r, i) => `<section class="unite"><h2>${titres[i] ?? `Rangée ${i + 1}`}</h2><div class="tuiles">${r.map(fiche).join('')}</div></section>`).join('')}
+    </main>`, { ...navigation });
+}
+
 /** Dépenser son or : un objet acheté est mis tout de suite ; toucher un objet déjà acheté le met ou l'enlève. */
 function ecranBoutique() {
   const h = aventure.heros(profil);
@@ -595,7 +618,7 @@ function ecranBoutique() {
     const v = achete ? null : aventure.verrou(h, o);
     const etat = mis ? 'Porté' : achete ? 'Mettre' : v?.apres ? `🔒 Après : ${esc(v.apres.nom)}` : v?.rang ? `🔒 ${v.rang.dessin} ${esc(v.rang.nom)}` : `💰 ${o.prix}`;
     return `<button class="article ${achete ? 'achete' : ''} ${v ? 'verrou' : ''}" data-a="article" data-id="${o.id}" aria-pressed="${mis}" ${achete || (!v && h.or >= o.prix) ? '' : 'disabled'}>
-      <b>${o.dessin}</b><span>${o.nom}</span><i>${esc(o.effet ?? '')}</i><small>${etat}</small></button>`;
+      <b>${aventure.imageObjet(o) ? `<img src="${aventure.imageObjet(o)}" alt="">` : o.dessin}</b><span>${o.nom}</span><i>${esc(o.effet ?? '')}</i><small>${etat}</small></button>`;
   };
   // Un arbre par genre : le tronc, puis une ligne par voie. Chaque objet ouvre le suivant.
   const voies = (genre) => {
@@ -813,13 +836,16 @@ const optionsJeu = () => ({ profil, piano, son, reglages, essai });
  */
 function combat(id, niveau = 1, suivant = null, tracer = false) {
   if (!aventure.heros(profil).actif) return {};
-  const { dessins, bonus, teintes, pouvoirs, aides } = aventure.attirail(profil);
+  const { dessins, bonus, teintes, pouvoirs, aides, element } = aventure.attirail(profil);
+  const monstre = aventure.monstreDe(id, niveau);
+  // Des notes de l'élément que le monstre craint frappent plus fort.
+  const touche = element === monstre.faiblesse;
   return { aventure: {
-    attirail: dessins, bonus, teintes, pouvoirs, aides, rage: aventure.rageDe(niveau),
-    monstre: aventure.monstreDe(id, niveau),
+    attirail: dessins, bonus, teintes, aides, rage: aventure.rageDe(niveau), monstre, element,
+    pouvoirs: touche ? { ...pouvoirs, faiblesse: aventure.FAIBLESSE } : pouvoirs,
     suivant: suivant && aventure.monstreDe(suivant.id, suivant.niveau),
     gagner: (gagnees, feroce, trace) => {
-      const butin = aventure.butin(profil, id, gagnees, feroce || profil.petit);
+      const butin = aventure.butin(profil, id, gagnees, feroce || profil.petit, Date.now(), monstre);
       // Le meilleur combat sur un morceau devient un fantôme que la famille peut défier.
       if (trace && tracer) aventure.garderTrace(profil, id, trace.s, trace.v);
       stock.sauver();
