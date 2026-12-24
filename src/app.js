@@ -5,9 +5,9 @@ import { INSTRUMENTS, PianoMidi, VOIES } from './midi.js';
 import { Son } from './son.js';
 import { LecteurMorceau, touchDo } from './lecteur.js';
 import { Studio } from './studio.js';
+import { gagnerImpro, prevoirImpro } from './or-impro.js';
 import { EcranBoss } from './ecran-boss.js';
 import { carteMonde, carteRegion } from './carte.js';
-import { BOSS, GRILLES_COMBAT } from './boss-impro.js';
 import { EMOTIONS, GRILLES, partie } from './grilles.js';
 import { CHANSONS, GROUPES_CHANT, VOIES_CHANT, chansonDe, chansonMaison, melodieChantable, voiesDe } from './chansons.js';
 import { couperParoles, lireParoles } from './paroles.js';
@@ -1392,7 +1392,10 @@ async function ecranImproviser(jete = null) {
   const nbJetes = (await stock.corbeille(profil.id).catch(() => [])).filter((x) => x.genre === 'seance').length;
   const gardees = await stock.seances(profil.id).catch(() => []);
   const grille = (id) => GRILLES.find((g) => g.id === id) ?? null;
-  const tuile = (g) => `<button class="tuile" data-a="grille" data-id="${g.id}"><b>${g.icone}</b><span>${g.titre}</span><small>${g.ton}</small></button>`;
+  const tuile = (g) => `<div class="cadre"><button class="tuile" data-a="grille" data-id="${g.id}"><b>${g.icone}</b><span>${g.titre}</span><small>${g.ton}</small></button>
+    ${profil.petit ? '' : `<button class="defier" data-a="combat-impro" data-id="${g.id}" aria-label="Combat d’impro : ${g.titre}">⚔️<span>Combat</span>${prime(g)}</button>`}</div>`;
+  // En aventure : l'or que la grille peut encore donner.
+  const prime = (g) => { const or = prevoirImpro(profil, g, 1); return or ? `<small>💰 ${or}</small>` : ''; };
   const enregistrement = (s) => {
     const g = grille(s.grille);
     const n = s.pistes.filter(Boolean).length;
@@ -1404,8 +1407,6 @@ async function ecranImproviser(jete = null) {
     <div class="emotions" role="group" aria-label="Émotion">${EMOTIONS.map((e) => `<button class="${e.couleur}" data-a="emotion" data-e="${e.cle}"><b>${e.icone}</b><span>${e.titre}</span></button>`).join('')}
       <button data-a="surprise"><b>🎲</b><span>Surprise</span></button></div>
     <section class="unite" id="emotion"></section>
-    ${profil.petit ? '' : `<section class="unite violet" data-combat-impro><h2>Combat d’impro ${BOSS.dessin}</h2><div class="tuiles">
-      ${GRILLES_COMBAT.map(grille).map((g) => `<button class="tuile" data-a="combat-impro" data-id="${g.id}"><b>${g.icone}</b><span>${g.titre}</span><small>${g.ton}</small></button>`).join('')}</div></section>`}
     <section class="unite corail"><h2>Mes enregistrements</h2><div class="tuiles">
       <button class="tuile" data-a="libre"><b>🎙️</b><span>Page blanche</span><small>Enregistrer sans accords</small></button>
       ${gardees.map(enregistrement).join('')}</div>${boutonCorbeille(nbJetes)}</section></main>`, {
@@ -1444,7 +1445,12 @@ async function ecranImproviser(jete = null) {
 function ouvrirCombatImpro(grille) {
   let combatImpro = null;
   ecran('', {}, () => combatImpro?.fermer());
-  combatImpro = new EcranBoss(racine, { ...optionsJeu(), grille, garderReglages: () => stock.sauver(), surRetour: () => ecranImproviser(), surRejouer: () => ouvrirCombatImpro(grille) });
+  const or = aventure.heros(profil).actif ? {
+    prevoir: (equilibre, oreille) => prevoirImpro(profil, grille, equilibre, oreille),
+    gagner: (equilibre, oreille) => { const b = gagnerImpro(profil, grille, equilibre, oreille); stock.sauver(); return b; },
+    bourse: () => aventure.heros(profil).or,
+  } : null;
+  combatImpro = new EcranBoss(racine, { ...optionsJeu(), grille, or, garderReglages: () => stock.sauver(), surRetour: () => ecranImproviser(), surRejouer: () => ouvrirCombatImpro(grille) });
 }
 
 function ouvrirStudio(grille, sauvegarde = null, retour = ecranImproviser) {

@@ -924,6 +924,7 @@ const joueurImpro = () => {
 };
 essai('combat d’impro : parer, improviser, voir le boss essayer et le compagnon bondir, gagner', async (page) => {
   await page.click('[data-a=improviser]');
+  await page.click('[data-e=epique]');
   await page.click('[data-a=combat-impro][data-id=conquete]');
   await attendre(300);
   await page.screenshot({ path: '/tmp/impro-invite.png' });
@@ -949,12 +950,20 @@ essai('combat d’impro : parer, improviser, voir le boss essayer et le compagno
   await page.waitForSelector('.resultat', { timeout: 150000 });
   await page.screenshot({ path: '/tmp/impro-victoire.png' });
   assert.match(await page.textContent('.resultat'), /est battu/);
+  // Le tas, l'annonce de la fin et la bourse disent le même montant.
+  const verse = (await etat(page)).profils[0].heros.gagne - 500;
+  assert.ok(verse > 0, 'la victoire rapporte de l’or');
+  const montre = Number(/💰 (\d+)/.exec(await page.textContent('.or-impro'))[1]);
+  const total = await page.evaluate(() => { const { butin } = document.querySelector('.combat-impro').ecran; return [butin.combat, butin.or]; });
+  assert.deepEqual([montre, verse], total);
+  assert.match(await page.textContent('.butin'), new RegExp(`\\+${montre}$`));
   const annonces = await page.evaluate(() => window.annonces);
   assert.ok(annonces.includes('Le boss essaie ton impro…'), annonces.join(' | '));
   assert.ok(annonces.includes('Impro : 4 mesures !'), annonces.join(' | '));
   await page.click('[data-a=fini]');
   await attendre(300);
-  await page.waitForSelector('[data-combat-impro]');
+  await page.waitForSelector('[data-a=combat-impro][data-id=conquete]');
+  await page.screenshot({ path: '/tmp/impro-grilles.png' });
   const tenues = await page.evaluate(() => {
     const s = new Set();
     for (const { d } of fauxPiano.envois) { const c = `${d[0] & 15}:${d[1]}`; if ((d[0] & 0xf0) === 0x90 && d[2]) s.add(c); else if ((d[0] & 0xe0) === 0x80) s.delete(c); }
@@ -965,6 +974,7 @@ essai('combat d’impro : parer, improviser, voir le boss essayer et le compagno
 
 essai('combat d’impro : à l’oreille, pause, câble débranché et défaite', async (page) => {
   await page.click('[data-a=improviser]');
+  await page.click('[data-e=epique]');
   await page.click('[data-a=combat-impro][data-id=bataille]');
   await page.click('[data-a=oreille]');
   assert.equal((await etat(page)).reglages.combatOreille, true);
@@ -994,6 +1004,7 @@ essai('combat d’impro : à l’oreille, pause, câble débranché et défaite'
 
 essai('combat d’impro : marteler do ré, le boss esquive et riposte', async (page) => {
   await page.click('[data-a=improviser]');
+  await page.click('[data-e=epique]');
   await page.click('[data-a=combat-impro][data-id=conquete]');
   await enfoncer(page, 60);
   await page.waitForSelector('[data-phase=impro]', { timeout: 20000 });
@@ -1004,15 +1015,30 @@ essai('combat d’impro : marteler do ré, le boss esquive et riposte', async (p
   await page.evaluate(() => clearInterval(window.martele));
 });
 
+essai('combat d’impro : chaque grille a son bouton, même en cherchant', async (page) => {
+  await page.click('[data-a=improviser]');
+  for (const e of await page.$$eval('[data-e]', (l) => l.map((b) => b.dataset.e))) {
+    await page.click(`[data-e=${e}]`);
+    const [grilles, combats] = await page.evaluate(() => ['grille', 'combat-impro'].map((a) => document.querySelectorAll(`#emotion [data-a=${a}]`).length));
+    assert.ok(grilles > 0 && grilles === combats, `${e} : ${grilles} ${combats}`);
+  }
+  await page.fill('.recherche', 'mission');
+  await page.click('#emotion [data-a=combat-impro][data-id=mission]');
+  assert.doesNotMatch(await page.textContent('.voile'), /💰/, 'pas d’or hors de l’aventure');
+  await enfoncer(page, 62);
+  await page.waitForSelector('[data-phase=parade]', { timeout: 20000 });
+});
+
 essai('combat d’impro : pas offert aux petits', async (page) => {
   await page.click('[data-a=improviser]');
   await page.waitForSelector('#emotion .tuile');
-  assert.equal(await page.locator('[data-combat-impro]').count(), 0);
+  assert.equal(await page.locator('[data-a=combat-impro]').count(), 0);
 }, { profil: { petit: true } });
 
 for (const viewport of [{ width: 800, height: 1100 }, { width: 915, height: 412 }]) {
   essai(`combat d’impro : tout tient à l’écran (${viewport.width})`, async (page) => {
     await page.click('[data-a=improviser]');
+    await page.click('[data-e=epique]');
     await page.click('[data-a=combat-impro][data-id=dragon]');
     await attendre(300);
     await page.screenshot({ path: `/tmp/impro-invite-${viewport.width}.png` });
