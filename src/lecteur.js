@@ -5,7 +5,7 @@ import { Scene } from './scene.js';
 import { ICONES, cable, etoiles } from './dessins.js';
 import { VOIES } from './midi.js';
 import { Arene } from './arene.js';
-import { Combat, etaler } from './aventure.js';
+import { Combat, etaler, etoilesContinues } from './aventure.js';
 import { Dormeur, Ruban, mesurer, reperesDe, reprendreA } from './toucher.js';
 import { monstreEndormi } from './dessins.js';
 
@@ -176,7 +176,7 @@ export class LecteurMorceau {
     const enCombat = this.aventure && this.mode !== 'ecoute' && !this.boucle;
     return {
       vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit, zone: this.zone,
-      teintes: this.aventure?.teintes, monstre: enCombat ? this.aventure.monstre.dessin : null,
+      teintes: this.aventure?.teintes, ambiance: this.aventure?.element, monstre: enCombat ? this.aventure.monstre.dessin : null,
     };
   }
 
@@ -243,7 +243,7 @@ export class LecteurMorceau {
     this.suiteCritiques = 0;
     if (!this.aventure) return;
     this.combat = this.mode === 'ecoute' || this.boucle ? null : new Combat(this.moteur.eleve.length, this.mode === 'tempo' && !this.profil.petit, this.aventure.bonus ?? 0, this.aventure.pouvoirs ?? {}, this.aventure.rage ?? 1);
-    this.arene.preparer(this.combat);
+    this.arene.preparer(this.combat, () => ({ etoiles: etoilesContinues(this.moteur.bilan().precision), vitesse: this.toutJoue ? this.vitesse : null }));
     this.preparerDuel();
   }
 
@@ -283,9 +283,12 @@ export class LecteurMorceau {
     this.$('.pointage').classList.toggle('devant', moi > lui);
   }
 
+  /** Vrai combat sur le morceau au complet. */
+  get toutJoue() { return this.combat.feroce && this.mains === this.presentes && this.morceau === this.complet; }
+
   /** Une trace ne sert de fantôme que pour un vrai combat sur tout le morceau, les deux mains s'il y en a deux. */
   traceDuCombat() {
-    if (!this.combat.feroce || this.mains !== this.presentes || this.morceau !== this.complet) return null;
+    if (!this.toutJoue) return null;
     return { s: this.combat.trace(this.moteur.eleve), v: Math.round(this.vitesse * 100) };
   }
 
@@ -508,6 +511,8 @@ export class LecteurMorceau {
     if (this.ecouteurs.signal.aborted) return;
     this.fini = performance.now();
     // Avant de noter les étoiles : le butin dépend de celles qu'on avait déjà.
+    // Le ruban est payé d'abord, pour que la bourse montrée à la fin du combat soit la vraie.
+    const ruban = this.mode === 'ecoute' ? '' : this.finirRuban();
     const butin = this.mode === 'ecoute' ? '' : this.finirCombat(bilan);
     const dormeur = this.dormeur ? this.finirDormeur() : '';
     this.surFin?.(bilan, this.mode);
@@ -522,7 +527,7 @@ export class LecteurMorceau {
     this.montrerVoile(`<div class="resultat">
       ${dormeur || bilan.etoiles ? dormeur || etoiles(bilan.etoiles) : '<button class="ligne" data-a="ralentir"><b>🐢</b> Plus lentement</button>'}
       ${butin}
-      ${this.finirRuban()}
+      ${ruban}
       ${this.profil.petit || dormeur ? '' : `<p>${Math.round(bilan.precision * 100)} % des notes ${this.mode === 'attente' ? 'justes du premier coup' : 'jouées à temps'}</p>`}
       ${bilan.etoiles && this.combat?.feroce && this.aventure?.surDefier ? '<button class="ligne" data-a="lancer-defi"><b>✉️</b> Défier quelqu’un sur ce morceau</button>' : ''}
       ${!this.profil.petit && !dormeur && faibles ? `<button class="ligne" data-a="revoir">${ICONES.boucle} Revoir ${faibles.nom}</button>` : ''}

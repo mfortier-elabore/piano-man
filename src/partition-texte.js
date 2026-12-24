@@ -63,19 +63,17 @@ function basseEtAccords(symbole, debut, duree, { num, den, levee }) {
 /**
  * D = main droite, G = main gauche, accords = accompagnement (« C:4 G:4 »).
  * A = mélodie jouée par le piano pendant que l'étudiant joue autre chose.
- * D2 = notes tenues par la main droite pendant qu'elle joue D (mélodie au-dessus d'un arpège).
  * accordsMuets : les accords sont seulement écrits (utile quand la main gauche joue).
  * rythme : l'accompagnement alterne basse et accord au lieu de tenir l'accord.
  * histoire : une phrase sur l'origine de l'air, montrée sous son titre.
  * posD et posG donnent la touche la plus basse de la position de la main.
  */
 export function ecrire({ id, titre, auteur, histoire, groupe, niveau, icone, tempo = 80, quintes = 0, mesure = [4, 4], levee = 0,
-  D, D2, G, A, accords, accordsMuets = false, rythme = false, posD, posG, basAccords = 48 }) {
+  D, G, A, accords, accordsMuets = false, rythme = false, posD, posG, basAccords = 48 }) {
   const [num, den] = mesure;
   const options = { num, den, levee, titre };
   const voix = [];
   if (D) voix.push(lireVoix(D, { ...options, main: 'D', doigts: posD && position(posD, 'D') }));
-  if (D2) voix.push(lireVoix(D2, { ...options, main: 'D' }));
   if (G) voix.push(lireVoix(G, { ...options, main: 'G', doigts: posG && position(posG, 'G') }));
   if (A) voix.push(lireVoix(A, { ...options, main: 'A' }));
   const longueur = Math.max(...voix.map((v) => v.fin));

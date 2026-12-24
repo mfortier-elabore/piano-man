@@ -1,5 +1,6 @@
 // Dessin de la musique sur canvas : notes qui tombent ou portée, avec le clavier au bas.
 
+import { Ambiance } from './ambiance.js';
 import { Geant } from './arene.js';
 import { armure, estNoire, nomNote } from './musique.js';
 import { disposer } from './disposition.js';
@@ -28,7 +29,7 @@ export function etendue(notes, min = 12) {
 }
 
 export class Scene {
-  constructor(canvas, morceau, { vue = 'chute', noms = 'solfege', mains = 'DG', grandes = false, zone = null, teintes = null, monstre = null, points = [], temps = null, mini = true } = {}) {
+  constructor(canvas, morceau, { vue = 'chute', noms = 'solfege', mains = 'DG', grandes = false, zone = null, teintes = null, monstre = null, points = [], temps = null, mini = true, ambiance = null } = {}) {
     // monstre : dessin du monstre d'aventure, montré en grand et en pâle derrière les notes.
     this.geant = monstre ? new Geant(monstre, grandes) : null;
     this.couleurs = { ...COULEURS, ...teintes }; // teintes : couleurs des notes achetées en aventure
@@ -41,6 +42,7 @@ export class Scene {
     this.eclats = [];
     this.fleche = null;
     this.calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.ambiance = Ambiance.pour(ambiance, { calme: this.calme }); // l'effet acheté en aventure
     this.portee = disposer(morceau);
     const durees = Object.values(this.portee.portees).flat().filter((e) => !e.silence).map((e) => e.valeur);
     this.plusCourte = Math.max(0.25, Math.min(1, ...durees));
@@ -108,7 +110,7 @@ export class Scene {
     if (moteur.enAttente) this.attenteDepuis ??= maintenant; else this.attenteDepuis = null;
     // Sur la portée, on laisse lire : la touche ne s'éclaire qu'après trois secondes d'hésitation.
     const aider = aJouer || this.vue === 'chute' || (this.attenteDepuis && maintenant - this.attenteDepuis > 3000);
-    if (this.vue === 'chute') { this.geant?.dessiner(this.c, this.placeMonstre(), maintenant, 0.24); this.chute(moteur, maintenant); } else this.partition(moteur, maintenant);
+    if (this.vue === 'chute') { this.ambiance?.dessiner(c, this.cadre(), maintenant); this.geant?.dessiner(this.c, this.placeMonstre(), maintenant, 0.24); this.chute(moteur, maintenant); } else this.partition(moteur, maintenant);
     this.clavier(moteur, aider ? attendues : [], maintenant);
     if (this.mini) this.apercu();
     if (this.ruban) this.dessinerRuban(maintenant);
@@ -116,6 +118,7 @@ export class Scene {
   }
 
   yHaut() { return this.mini ? 44 : 0; }
+  cadre() { return { x: 0, y: this.yHaut(), l: this.L, h: this.yClavier - this.yHaut() }; }
 
   chute(moteur, maintenant) {
     const { c, L, yClavier, morceau } = this;
@@ -215,6 +218,7 @@ export class Scene {
 
     c.fillStyle = COULEURS.ivoire;
     c.fillRect(0, haut, L, place);
+    this.ambiance?.dessiner(c, this.cadre(), maintenant, true);
     c.fillStyle = 'rgba(255,185,56,.32)';
     c.beginPath(); c.roundRect(x0 - sp * 0.9, haut + 8, sp * 3, place - 16, sp); c.fill();
     this.geant?.dessiner(c, this.placeMonstre(), maintenant, 0.15);
