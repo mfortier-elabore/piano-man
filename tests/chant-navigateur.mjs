@@ -390,9 +390,9 @@ await Promise.all([
     await apercu(page, 'combat-victoire');
     assert.ok(await page.locator('.arene.vaincu').count(), 'monstre battu');
     assert.equal(await page.locator('.resultat .pleine').count(), 3);
-    assert.equal(await page.textContent('.butin b'), '💰 +50');
+    assert.equal(await page.textContent('.butin b'), '💰 +17');
     const p = (await etat(page)).profils[0];
-    assert.deepEqual([p.heros.or, p.heros.pleins['chant-clair'], p.morceaux['chant-clair']], [50, 3, 3]);
+    assert.deepEqual([p.heros.or, p.heros.pleins['chant-clair'], p.morceaux['chant-clair']], [17, 3, 3]);
     assert.deepEqual(Object.keys(p.heros.traces), ['chant-clair'], 'le combat chanté laisse son propre fantôme, à part du piano');
     assert.equal(p.heros.traces['chant-clair'].v, 100);
     await page.click('.resultat [data-a=suite]');
@@ -498,12 +498,13 @@ await Promise.all([
     await page.click('.carte-aventure');
     await page.click('[data-a=carte]');
     await apercu(page, 'voix-carte');
+    await page.click('.nom-region[data-cle=comptines]');
     await page.click('[data-a=boss]');
     await page.waitForSelector('.jeu.chant');
     await page.check('[name=ecouteurs]');
     assert.match(await page.textContent('.annonce-combat'), /Roi Crapaud/);
     await page.click('[data-a=retour]');
-    await page.waitForSelector('.region');
+    await page.waitForSelector('.campagne');
   }, { profil: { voix: 62, chante: true, heros: { actif: true, demis: Object.fromEntries(CHANSONS.filter((c) => c.groupe === 'comptines').map((c) => [`chant-${c.id}`, 1])) } }, viewport: { width: 390, height: 780 } }),
   lancer('application, petite tablette : écouter, écran caché, retour', async (page) => {
     assert.ok(!await debordement(page), 'liste');

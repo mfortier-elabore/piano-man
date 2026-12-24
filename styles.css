@@ -323,12 +323,27 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .arene .crainte { font-style: normal; font-size: .8em; }
 .tresor-rare { font-size: 26px; color: #2f7fb0; } @media (max-height: 520px) { .tresor-rare { font-size: 20px; } }
 .unite .tuiles:has(.bete) { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
-/* Carte : régions, boss et missions */
-.carte { display: grid; gap: 0; margin-top: 18px; }
-.region { display: flex; align-items: center; gap: 22px; padding: 18px 22px; border-radius: 26px; background: #fff; box-shadow: 0 4px 0 #d5dfd6; }
-.region > b { font-size: 72px; line-height: 1; } .region > div { flex: 1; display: grid; gap: 8px; justify-items: start; } .region h2 { margin: 0; } .region p { margin: 0; font-weight: 600; }
-.region .palier.grande { width: min(520px, 100%); } .region .chef { font-size: 20px; font-weight: 700; } .region.libre { background: #fff6dc; box-shadow: 0 4px 0 #e5c36d; } .region .chef.libre { color: #a8690a; }
-.sentier { justify-self: center; width: 6px; height: 26px; border-left: 6px dotted #b9c9bf; }
+/* Carte : le royaume, le chemin d'une région, les missions */
+.carte-monde { margin-top: 18px; overflow-x: auto; border-radius: 26px; box-shadow: 0 6px 0 #6b4a22; }
+.parchemin { position: relative; min-width: 820px; border: 10px solid #8a6231; border-radius: 26px; overflow: hidden; background: #8fc1c9; } .parchemin svg { display: block; width: 100%; height: auto; }
+.vagues path { fill: none; stroke: #fff; stroke-opacity: .5; stroke-width: 2.5; stroke-linecap: round; } .bas-fond { fill: none; stroke: #b9dde0; stroke-width: 34; stroke-linejoin: round; } .cote { fill: none; stroke: #6b4a22; stroke-width: 9; stroke-linejoin: round; }
+.terre { cursor: pointer; } .terre .frontiere { fill: none; stroke: #6b4a22; stroke-width: 3; stroke-dasharray: 10 7; stroke-linejoin: round; } .terre > path:first-child { transition: filter .2s; } .terre:hover > path:first-child { filter: brightness(1.07); }
+.terre.inconnue > path:first-child { filter: saturate(.35) brightness(.94); } .terre.inconnue .decor { opacity: .45; } .terre.libre .frontiere { stroke: #c78312; stroke-width: 4.5; stroke-dasharray: none; }
+.parchemin .decor text { font-size: 30px; text-anchor: middle; } .parchemin .decor .rose { font-size: 44px; }
+.route { fill: none; stroke: #a3271f; stroke-width: 5; stroke-dasharray: 3 13; stroke-linecap: round; pointer-events: none; } .route.mer { stroke: #fff; }
+.nom-region { position: absolute; translate: -50% -50%; display: grid; justify-items: center; padding: 6px 16px; min-height: 0; border-radius: 14px; border: 2px solid #8a6231; background: #fdf3d9; line-height: 1.15; } .nom-region b { font-size: 20px; white-space: nowrap; } .nom-region small { font-size: 15px; font-weight: 700; color: #7a5a2d; } .nom-region.libre { background: #ffd97a; }
+.heros-carte { position: absolute; bottom: 100%; font-style: normal; font-size: 46px; line-height: 1; animation: marche 1.2s infinite alternate ease-in-out; } @keyframes marche { to { transform: translateY(-7px); } }
+.repaire { position: absolute; translate: -50% -50%; padding: 0; min-height: 0; background: none; font-size: 46px; line-height: 1; filter: drop-shadow(0 3px 2px rgba(60, 40, 10, .45)); } .repaire.ouvert { width: 74px; height: 74px; border-radius: 50%; background: #fdf3d9; border: 4px solid #a3271f; }
+.campagne { position: relative; margin-top: 18px; border: 10px solid #8a6231; border-radius: 26px; box-shadow: 0 6px 0 #6b4a22; box-sizing: content-box; overflow: hidden; } .chemin { position: relative; margin: 26px 0 6px; } .campagne svg { position: absolute; inset: 0; width: 100%; height: 100%; } .campagne svg path { fill: none; stroke: #a3271f; stroke-width: 6; stroke-dasharray: 2 14; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.flore i { position: absolute; font-style: normal; font-size: 26px; opacity: .55; }
+.halte { position: absolute; translate: -50% -50%; display: grid; justify-items: center; width: 150px; padding: 0; min-height: 0; background: none; font-weight: 800; line-height: 1.12; color: var(--encre); }
+.halte b { display: grid; place-items: center; width: 82px; height: 82px; border-radius: 50%; border: 4px solid #8a6231; background: #fdf3d9; font-size: 44px; box-shadow: 0 4px 0 #6b4a22; } .halte b img { max-width: 66px; max-height: 66px; }
+.halte span { margin-top: 7px; padding: 2px 8px; border-radius: 9px; background: rgba(253, 243, 217, .92); font-size: 15px; } .halte small { padding: 0 8px; border-radius: 9px; background: rgba(253, 243, 217, .92); font-size: 14px; font-weight: 800; color: #8a5205; } .halte small:empty { display: none; } .halte u { text-decoration: none; color: #c78312; }
+.halte.cachee b { background: #cdbf9f; } .halte.cachee img { filter: brightness(0) opacity(.62); } .halte.faite b { background: #ffd97a; border-color: #c78312; }
+.halte.prochaine b { border-color: #a3271f; animation: appel 1.3s infinite; } @keyframes appel { 50% { box-shadow: 0 4px 0 #6b4a22, 0 0 0 11px rgba(163, 39, 31, .22); } } .halte em { position: absolute; top: -20px; left: 12px; font-style: normal; font-size: 40px; }
+.halte.chef b { width: 104px; height: 104px; margin-top: -14px; font-size: 60px; border-color: #a3271f; } .halte.chef.libre b { background: #ffd97a; border-color: #c78312; } .halte.chef.cache { opacity: .85; }
+.titre-region i { font-style: normal; } @media (max-width: 700px) { .barre .titre-region { font-size: 21px; white-space: normal; line-height: 1.1; } .titre-region i { display: none; } }
+@media (prefers-reduced-motion: reduce) { .heros-carte, .halte.prochaine b { animation: none; } }
 .missions { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
 .missions li { display: grid; gap: 6px; padding: 14px 18px; border-radius: 20px; background: #fff; font-weight: 700; box-shadow: 0 4px 0 #d5dfd6; }
 .missions li.reussie { background: #eaf6ec; } .missions small { font-size: 17px; color: var(--texte-doux); }
@@ -365,6 +380,7 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 @media (max-height: 520px) { .annonce { font-size: 24px; } .motif { height: 48px; } .motif b { top: 5px; height: 38px; font-size: 17px; } .ensuite { font-size: 17px; height: 20px; line-height: 20px; } .tour-impro { gap: 4px; } .combat-impro .depart { font-size: 16px; gap: 4px; line-height: 1.2; padding: 0; } .combat-impro .depart ol { line-height: 1.2; } .combat-impro .choix button { min-height: 48px; } .combat-impro .depart p { font-size: 20px; } .combat-impro .depart small { display: none; } .combat-impro .voile { padding: 0; } }
 @media (max-width: 700px) { .boss { display: none; } }
 @media (prefers-reduced-motion: reduce) { .annonce.pop, .boss.frappe, .boss.encaisse { animation: none; } }
+.tuile .gain { color: #a8690a; font-weight: 800; }
 /* Le toucher : ruban des notes liées et monstre endormi */
 .scene .longueur-ruban { position: absolute; right: 14px; top: 52px; padding: 2px 14px; border-radius: 16px; background: var(--encre); color: #ff9be0; font-size: 24px; pointer-events: none; }
 .bilan-ruban { font-size: 24px; font-weight: 700; color: #ff9be0; } .bilan-ruban b { color: var(--ambre); }

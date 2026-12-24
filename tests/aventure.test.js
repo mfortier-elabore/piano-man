@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOUTIQUE, Combat, GENRES, MONSTRES, OR_DOUX, OR_PAR_ETOILE, OR_REJOUER, PARFAIT_MS, SERIE_SPECIALE, TENUE_MIN_MS, acheter, activer, attirail, butin, fusionnerHeros, heros, monstreDe, objet, porter, rang, OR_DUEL, defis, duel, ecrireTrace, garderTrace, lireTrace, scoreTrace, cleChant, etaler, etatRegion, partGagnee } from '../src/aventure.js';
+import { BOUTIQUE, Combat, GENRES, MONSTRES, OR_ETOILE, OR_REJOUER, PARFAIT_MS, SERIE_SPECIALE, TENUE_MIN_MS, acheter, activer, attirail, butin, fusionnerHeros, heros, monstreDe, objet, porter, rang, OR_DUEL, defis, duel, ecrireTrace, garderTrace, lireTrace, scoreTrace, cleChant, etaler, etatRegion, partGagnee } from '../src/aventure.js';
 import { fusionner, canonique } from '../src/synchro.js';
 
 const joueur = (h) => ({ id: 'a', nom: 'Léa', avatar: '🦊', lecons: {}, morceaux: {}, ...(h ? { heros: h } : {}) });
@@ -104,40 +104,40 @@ test('butin : rien sans le mode, chaque nouvelle étoile rapporte, rejouer rappo
   assert.equal(p.heros, undefined);
   activer(p, true, MIDI);
   assert.equal(butin(p, 'clair', 0, true, MIDI).or, 0);
-  assert.equal(butin(p, 'clair', 2, true, MIDI).or, 2 * OR_PAR_ETOILE);
+  assert.equal(butin(p, 'clair', 2, true, MIDI).or, 2 * OR_ETOILE[0]);
   assert.equal(butin(p, 'clair', 2, true, MIDI).or, 0, 'déjà battu aujourd’hui');
-  assert.equal(butin(p, 'clair', 3, true, MIDI).or, OR_PAR_ETOILE);
-  assert.equal(butin(p, 'clair', 1, true, MIDI + JOUR).or, OR_REJOUER);
-  assert.deepEqual([p.heros.or, p.heros.gagne, p.heros.pleins.clair], [32, 32, 3]);
+  assert.equal(butin(p, 'clair', 3, true, MIDI).or, OR_ETOILE[0]);
+  assert.equal(butin(p, 'clair', 1, true, MIDI + JOUR).or, OR_REJOUER[0]);
+  assert.deepEqual([p.heros.or, p.heros.gagne, p.heros.pleins.clair], [14, 14, 3]);
 });
 
 test('butin : le combat doux rapporte la moitié, compté à part du combat féroce', () => {
   const p = joueur({ actif: true });
-  assert.equal(butin(p, 'joie', 3, false, MIDI).or, 3 * OR_DOUX);
-  assert.equal(butin(p, 'joie', 2, true, MIDI).or, 2 * OR_PAR_ETOILE, 'le combat féroce reste à gagner');
+  assert.equal(butin(p, 'joie', 3, false, MIDI).or, 1.5 * OR_ETOILE[0]);
+  assert.equal(butin(p, 'joie', 2, true, MIDI).or, 2 * OR_ETOILE[0], 'le combat féroce reste à gagner');
   assert.equal(butin(p, 'joie', 3, false, MIDI).or, 0);
-  assert.deepEqual([p.heros.demis, p.heros.pleins, p.heros.or], [{ joie: 3 }, { joie: 2 }, 35]);
+  assert.deepEqual([p.heros.demis, p.heros.pleins, p.heros.or], [{ joie: 3 }, { joie: 2 }, 14]);
 });
 
 test('rang : monte avec l’or gagné, et le butin l’annonce', () => {
   assert.equal(rang(0).nom, 'Apprenti');
   assert.deepEqual([rang(50).suivant.manque, rang(50).suivant.part], [50, 0.5]);
-  assert.equal(rang(5000).suivant, null);
-  const p = joueur({ actif: true, or: 5, gagne: 95 });
+  assert.equal(rang(10000, 6).suivant, null);
+  const p = joueur({ actif: true, or: 5, gagne: 97 });
   assert.equal(butin(p, 'a', 1, true, MIDI).monte.nom, 'Aventurier');
   assert.equal(butin(p, 'b', 1, true, MIDI).monte, null);
 });
 
 test('aventure reçue d’ailleurs : ce qui est étrange est corrigé', () => {
-  assert.deepEqual(heros(joueur({ actif: 'oui', or: -4, gagne: 'x', objets: ['dague', 'licorne'], porte: { arme: 'dague' }, battus: { a: 1, b: 'z' }, modif: 3.7 })), { actif: false, or: 0, gagne: 0, battus: { a: 1 }, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, vus: {}, boss: {}, quetes: {}, modif: 3 });
-  assert.deepEqual(heros({}), { actif: false, or: 0, gagne: 0, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, vus: {}, boss: {}, quetes: {}, modif: 0 });
+  assert.deepEqual(heros(joueur({ actif: 'oui', or: -4, gagne: 'x', objets: ['dague', 'licorne'], porte: { arme: 'dague' }, battus: { a: 1, b: 'z' }, modif: 3.7 })), { actif: false, or: 0, gagne: 0, battus: { a: 1 }, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, vus: {}, boss: {}, quetes: {}, fois: {}, modif: 3 });
+  assert.deepEqual(heros({}), { actif: false, or: 0, gagne: 0, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, vus: {}, boss: {}, quetes: {}, fois: {}, modif: 0 });
 });
 
 test('deux appareils : l’or ne se perd pas, le dernier choix d’activer gagne, l’ordre ne compte pas', () => {
   const ici = joueur({ actif: true, or: 30, gagne: 50, battus: { a: 20261224 }, pleins: { a: 2 }, demis: { a: 3 }, modif: 10 });
   const ailleurs = joueur({ actif: false, or: 10, gagne: 10, battus: { a: 20261223, b: 20261222 }, pleins: { a: 3, b: 1 }, modif: 20 });
   const f = fusionnerHeros(ici, ailleurs).heros;
-  assert.deepEqual(f, { actif: false, or: 50, gagne: 50, battus: { a: 20261224, b: 20261222 }, pleins: { a: 3, b: 1 }, demis: { a: 3 }, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, vus: {}, boss: {}, quetes: {}, modif: 20 });
+  assert.deepEqual(f, { actif: false, or: 50, gagne: 50, battus: { a: 20261224, b: 20261222 }, pleins: { a: 3, b: 1 }, demis: { a: 3 }, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, vus: {}, boss: {}, quetes: {}, fois: {}, modif: 20 });
   assert.deepEqual(fusionnerHeros(ailleurs, ici).heros, f);
   assert.deepEqual(fusionnerHeros(joueur(), joueur()), {});
   assert.equal(fusionnerHeros(joueur(), ici).heros.or, 50);
@@ -150,7 +150,7 @@ test('deux appareils : l’or ne se perd pas, le dernier choix d’activer gagne
 
 test('aventure venue du réseau : vérifiée avant d’être gardée', async () => {
   const { verifier } = await import('../src/synchro.js');
-  assert.deepEqual(verifier('profil', 'a', JSON.stringify(joueur({ actif: true, or: 'beaucoup', gagne: 12 }))).heros, { actif: true, or: 12, gagne: 12, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, vus: {}, boss: {}, quetes: {}, modif: 0 });
+  assert.deepEqual(verifier('profil', 'a', JSON.stringify(joueur({ actif: true, or: 'beaucoup', gagne: 12 }))).heros, { actif: true, or: 12, gagne: 12, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, vus: {}, boss: {}, quetes: {}, fois: {}, modif: 0 });
   assert.equal('heros' in verifier('profil', 'a', JSON.stringify(joueur())), false);
 });
 
@@ -179,9 +179,9 @@ test('boutique : acheter dépense l’or sans faire perdre de rang, l’objet es
   assert.deepEqual(attirail(p), { dessins: [], bonus: 0, teintes: null, element: null, pouvoirs: {}, aides: { pare: '🐾', releve: '🐾' } });
   assert.equal(porter(p, 'arc'), false, 'pas achetée');
   assert.equal(new Combat(8, true, 3).coup(0, 0).degats, 20);
-  // Le butin suivant s'ajoute à l'or qui reste ; un Aventurier gagne un quart de plus.
-  assert.equal(butin(p, 'x', 3, true, MIDI).or, 38);
-  assert.deepEqual([p.heros.or, p.heros.gagne], [48, 158]);
+  // Le butin suivant s'ajoute à l'or qui reste ; le rang ne multiplie pas les morceaux faciles.
+  assert.equal(butin(p, 'x', 3, true, MIDI).or, 12);
+  assert.deepEqual([p.heros.or, p.heros.gagne], [22, 132]);
 });
 
 test('boutique entre deux appareils : les achats s’additionnent, l’or reste juste, rien de louche n’est gardé', () => {
@@ -294,11 +294,11 @@ test('pouvoirs des objets : ils changent le combat contre le monstre, pas le poi
   assert.equal(a.score, b.score);
   // Souris : une pièce de plus par nouvelle étoile, en vrai combat seulement.
   const p = { id: 'x', heros: { actif: true, gagne: 280, objets: ['bouclier', 'casque', 'chapeau'], porte: { armure: 'chapeau' } } };
-  assert.equal(butin(p, 'clair', 2, true, 1).or, Math.round(2 * (OR_PAR_ETOILE + 1) * 1.25), 'le chapeau de barde trouve une pièce de plus par étoile');
-  assert.equal(butin(p, 'joie', 2, false, 1).or, Math.round(2 * OR_DOUX * 1.5), 'devenu Chevalier entre-temps');
+  assert.equal(butin(p, 'clair', 2, true, 1).or, 2 * (OR_ETOILE[0] + 1), 'le chapeau de barde trouve une pièce de plus par étoile');
+  assert.equal(butin(p, 'joie', 2, false, 1).or, OR_ETOILE[0], 'un morceau facile ne suit pas le rang');
   // Le rang multiplie l'or : Apprenti 1, Aventurier 1,25, Chevalier 1,5, Légende 2.
-  const or = (gagne) => butin({ id: 'y', heros: { actif: true, gagne } }, 'clair', 2, true, 1).or;
-  assert.deepEqual([or(0), or(100), or(300), or(700)], [20, 25, 30, 40]);
+  const or = (gagne) => butin({ id: 'y', heros: { actif: true, gagne } }, 'clair', 2, true, 1, { ...monstreDe('clair', 2), rangee: 1 }).or;
+  assert.deepEqual([or(0), or(100), or(300), or(700)], [24, 30, 36, 48]);
   // Arbres : un objet ouvre le suivant, les meilleurs demandent un rang.
   const { verrou } = await import('../src/aventure.js');
   for (const o of BOUTIQUE) if (o.apres) { const avant = objet(o.apres); assert.ok(avant && avant.genre === o.genre && avant.prix < o.prix, o.id); }
@@ -360,7 +360,7 @@ test('trésor rare : trois étoiles en vrai combat, une seule fois par monstre, 
   const avant = heros(p).gagne;
   const b = butin(p, 'clair', 3, true, MIDI, m);
   assert.deepEqual(b.tresor, { nom: m.tresor, or: OR_TRESOR[0] });
-  assert.equal(b.or, OR_PAR_ETOILE + OR_TRESOR[0]);
+  assert.equal(b.or, OR_ETOILE[0] + OR_TRESOR[0]);
   assert.equal(heros(p).gagne, avant + b.or);
   assert.equal(heros(p).vus[m.dessin], 2);
   // Le même monstre sur un autre morceau ne redonne pas son trésor.
@@ -416,7 +416,7 @@ test('missions : la chasse du jour et les quêtes sont payées une fois, dès qu
   assert.equal(missions(p, MIDI)[0].fait, 2);
   const b = butin(p, 'm3', 1, true, MIDI);
   assert.deepEqual(b.missions, [{ nom: 'Chasse du jour', or: OR_CHASSE }]);
-  assert.equal(b.or, OR_PAR_ETOILE + OR_CHASSE);
+  assert.equal(b.or, OR_ETOILE[0] + OR_CHASSE);
   assert.equal(missions(p, MIDI)[0].reussie, true);
   // Pas deux fois le même jour, mais de nouveau le lendemain.
   assert.deepEqual(butin(p, 'm4', 1, true, MIDI).missions, []);
@@ -450,4 +450,41 @@ test('voix contre piano : le combat s’étale sur un autre nombre de notes sans
 test('carte : un monstre battu en chantant compte pour sa région, une seule fois', () => {
   const p = joueur({ actif: true, pleins: { clair: 2, [cleChant('clair')]: 3 }, demis: { [cleChant('jacques')]: 1 } });
   assert.equal(etatRegion(p, 'comptines', ['clair', 'jacques', 'maman']).battus, 2);
+});
+
+test('or : la difficulté et la vitesse paient, rejouer rapporte de moins en moins', () => {
+  const p = joueur();
+  activer(p, true, MIDI);
+  const [facile, moyen, avance] = [1, 2, 3].map((n) => ({ ...monstreDe('clair', n), rangee: n - 1 }));
+  assert.ok(OR_ETOILE[2] >= 6 * OR_ETOILE[0], 'un morceau avancé vaut bien plus');
+  assert.equal(butin(p, 'f', 1, true, MIDI, facile).or, OR_ETOILE[0]);
+  assert.equal(butin(p, 'm', 1, true, MIDI, moyen).or, OR_ETOILE[1]);
+  // À moitié vitesse, la moitié de l'or ; le reste vient en le refaisant au tempo, et un peu plus au-delà.
+  const q = joueur();
+  activer(q, true, MIDI);
+  assert.equal(butin(q, 'a', 2, true, MIDI, avance, 0.5).or, OR_ETOILE[2]);
+  assert.equal(butin(q, 'a', 2, true, MIDI, avance, 1).or, OR_ETOILE[2]);
+  assert.equal(butin(q, 'a', 2, true, MIDI, avance, 1.2).or, 0.4 * OR_ETOILE[2]);
+  assert.equal(butin(q, 'a', 2, true, MIDI, avance, 3).or, 0, 'pas plus que la vitesse maximale');
+  // Cinquante jours sur le même morceau : presque rien, puis rien.
+  const paies = Array.from({ length: 50 }, (_, i) => butin(q, 'a', 2, true, MIDI + (i + 1) * JOUR, avance, 1).or);
+  assert.deepEqual(paies.slice(0, 5), [12, 6, 3, 1, 0]);
+  assert.ok(paies.slice(4).every((or) => or === 0));
+});
+
+test('rangs : au-dessus de Légende il faut aussi libérer des régions ; le gain possible est annoncé', async () => {
+  const { gainPossible, rangDe, RANGS, OR_TRESOR } = await import('../src/aventure.js');
+  assert.equal(rang(2500).nom, 'Légende');
+  assert.deepEqual([rang(2500).suivant.nom, rang(2500).suivant.manque, rang(2500).suivant.regions, rang(2500).suivant.part], ['Champion', 0, 1, 1]);
+  assert.equal(rang(2500, 1).nom, 'Champion');
+  assert.equal(rang(100000, 2).nom, 'Champion');
+  assert.equal(rang(10000, 6).nom, 'Mythe');
+  assert.equal(rangDe(heros(joueur({ gagne: 3000, boss: { ici: 1, noel: 1, ailleurs: 1 } }))).nom, 'Paladin');
+  for (const o of BOUTIQUE) assert.ok((o.rang ?? 0) < RANGS.length, o.nom);
+  const p = joueur();
+  activer(p, true, MIDI);
+  const annonce = gainPossible(p, 'clair', 3);
+  assert.equal(annonce, Math.round(3.6 * OR_ETOILE[2]) + OR_TRESOR[2]);
+  assert.equal(butin(p, 'clair', 3, true, MIDI, monstreDe('clair', 3), 1.2).or, annonce);
+  assert.equal(gainPossible(p, 'clair', 3), 0);
 });

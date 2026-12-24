@@ -6,6 +6,7 @@ import { Son } from './son.js';
 import { LecteurMorceau, touchDo } from './lecteur.js';
 import { Studio } from './studio.js';
 import { EcranBoss } from './ecran-boss.js';
+import { carteMonde, carteRegion } from './carte.js';
 import { BOSS, GRILLES_COMBAT } from './boss-impro.js';
 import { EMOTIONS, GRILLES, partie } from './grilles.js';
 import { CHANSONS, GROUPES_CHANT, VOIES_CHANT, chansonDe, chansonMaison, melodieChantable, voiesDe } from './chansons.js';
@@ -358,18 +359,18 @@ const attirail = () => esc(aventure.attirail(profil).dessins.join(''));
 function carteAventure() {
   const h = aventure.heros(profil);
   if (!h.actif) return '<button class="carte-aventure discrete" data-a="aventure"><b>⚔️</b><span>Partir à l’aventure</span></button>';
-  const r = aventure.rang(h.gagne);
+  const r = aventure.rangDe(h);
   return `<button class="carte-aventure" data-a="aventure"><b>${esc(profil.avatar)}<small>${attirail()}</small></b>
     <span>${r.dessin} ${r.nom}<i class="palier"><i data-part="${r.suivant?.part ?? 1}"></i></i></span><strong>💰 ${h.or}</strong></button>`;
 }
 
 function ecranAventure() {
   const h = aventure.heros(profil);
-  const r = aventure.rang(h.gagne);
+  const r = aventure.rangDe(h);
   const battus = Object.keys(h.battus).length;
   const fiche = h.actif ? `<p class="titre-heros">${r.dessin} ${r.nom}</p>
       <div class="palier grande"><i data-part="${r.suivant?.part ?? 1}"></i></div>
-      <p>${r.suivant ? `Encore ${r.suivant.manque} pièces d’or pour devenir ${r.suivant.nom}.` : 'Tu as atteint le plus haut rang !'}${aventure.PRIMES[r.numero] > 1 ? ` Ton rang multiplie l’or des monstres par ${String(aventure.PRIMES[r.numero]).replace('.', ',')}.` : ' Chaque rang fait gagner plus d’or.'}</p>
+      <p>${r.suivant ? `Pour devenir ${r.suivant.nom}, il te faut encore ${[r.suivant.manque && `${r.suivant.manque} pièces d’or`, r.suivant.regions && `${r.suivant.regions} région${r.suivant.regions > 1 ? 's' : ''} à libérer`].filter(Boolean).join(' et ')}.` : 'Tu as atteint le plus haut rang !'}${aventure.PRIMES[r.numero] > 1 ? ` Ton rang multiplie l’or des morceaux moyens et avancés par ${String(aventure.PRIMES[r.numero]).replace('.', ',')}.` : ' Chaque rang fait gagner plus d’or.'}</p>
       <p class="tresor"><b>💰 ${h.or}</b><span>${battus} monstre${battus > 1 ? 's' : ''} battu${battus > 1 ? 's' : ''}</span></p>`
     : `<p>Chaque morceau cache un monstre. Tes bonnes notes le frappent, et tes étoiles rapportent de l’or.</p>${profil.petit ? '' : '<p>La musique n’attend pas : joue au bon moment, sinon le monstre riposte.</p>'}
       ${h.gagne ? `<p class="tresor"><b>💰 ${h.or}</b><span>Ton or t’attend.</span></p>` : ''}`;
@@ -619,32 +620,54 @@ function lancerDirect(departCommun) {
 /** Le morceau où se cache le boss d'une région : le dernier de ses morceaux les plus difficiles. */
 const morceauDuBoss = (cle) => { const l = REPERTOIRE.filter((m) => m.groupe === cle); const haut = Math.max(...l.map((m) => m.niveau)); return l.findLast((m) => m.niveau === haut); };
 
-/** La carte : les régions à libérer, leur boss, et les missions en cours. */
+/** Les étapes d'une région, des morceaux les plus faciles aux plus difficiles. */
+const etapesDe = (cle) => REPERTOIRE.filter((m) => m.groupe === cle).sort((a, b) => a.niveau - b.niveau);
+const regionsJouables = () => aventure.REGIONS.map((r) => ({ ...r, etat: aventure.etatRegion(profil, r.cle, etapesDe(r.cle).map((m) => m.id)), chef: aventure.bossDe(r.cle) })).filter((r) => r.etat.total);
+/** L'or qu'un vrai combat peut encore donner sur ce morceau, à la voix ou au piano. */
+const gainDe = (m) => aventure.gainPossible(profil, profil.chante ? aventure.cleChant(m.id) : m.id, m.niveau);
+
+/** La carte du royaume : ses régions à libérer, et les missions en cours. */
 function ecranCarte() {
-  const regions = aventure.REGIONS.map((r) => ({ ...r, etat: aventure.etatRegion(profil, r.cle, REPERTOIRE.filter((m) => m.groupe === r.cle).map((m) => m.id)), chef: aventure.bossDe(r.cle) })).filter((r) => r.etat.total);
+  const regions = regionsJouables();
   const liberees = regions.filter((r) => r.etat.libere).length;
-  const region = (r) => {
-    const { battus, total, seuil, ouvert, libere } = r.etat;
-    const [signe] = aventure.ELEMENTS[r.chef.faiblesse];
-    const boss = libere ? `<p class="chef libre">🏆 ${esc(r.chef.nom)} est vaincu : région libérée !</p><button class="simple" data-a="boss" data-cle="${r.cle}">Le défier encore</button>`
-      : ouvert ? `<p class="chef">${esc(r.chef.dessin)} ${esc(r.chef.nom)} t’attend. Il craint ${signe}.</p><button class="principal" data-a="boss" data-cle="${r.cle}">⚔️ Affronter le boss</button>`
-        : `<p class="chef">🔒 Boss caché : encore ${seuil - battus} monstre${seuil - battus > 1 ? 's' : ''} à battre ici.</p>`;
-    return `<section class="region ${libere ? 'libre' : ''}"><b>${r.dessin}</b><div><h2>${esc(r.nom)}</h2>
-      <p>${battus} monstre${battus > 1 ? 's' : ''} battu${battus > 1 ? 's' : ''} sur ${total}</p><div class="palier grande"><i data-part="${battus / total}"></i></div>${boss}</div></section>`;
-  };
+  // Le héros se tient dans la première région qui n'est pas libérée.
+  const ici = (regions.find((r) => !r.etat.libere) ?? regions.at(-1)).cle;
   const mission = (m) => `<li class="${m.reussie ? 'reussie' : ''}"><span>${m.reussie ? '✅' : '📜'} ${esc(m.nom)}</span><div class="palier grande"><i data-part="${m.fait / m.sur}"></i></div><small>${m.reussie ? 'Réussie' : m.fait >= m.sur ? 'Payée à ta prochaine victoire' : `${m.fait} sur ${m.sur}`} · 💰 ${m.or}</small></li>`;
-  ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="aventure" aria-label="Retour">${ICONES.retour}</button><h1>Carte</h1>
-      <strong class="bourse-boutique">🏆 ${liberees} sur ${regions.length}</strong></header>
-    <p class="aide-bestiaire">Chaque région cache un boss. Bats la moitié de ses monstres pour le faire sortir, puis bats-le${profil.petit ? '' : ' en vrai combat'} pour libérer la région et gagner ${aventure.OR_BOSS} pièces.</p>
-    ${choixInstrument()}
-    <div class="carte">${regions.map(region).join('<i class="sentier" aria-hidden="true"></i>')}</div>
+  ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="aventure" aria-label="Retour">${ICONES.retour}</button><h1>Le royaume</h1>
+      <strong class="bourse-boutique">🚩 ${liberees} sur ${regions.length}</strong></header>
+    ${carteMonde(regions, ici, profil.avatar)}
     <section class="unite"><h2>Missions</h2><ul class="missions">${aventure.missions(profil).map(mission).join('')}</ul></section>
-    </main>`, {
-    ...navigation,
-    instrument: changerInstrument(ecranCarte),
-    boss: (b) => jouerMorceau(morceauDuBoss(b.dataset.cle), null, b.dataset.cle),
-  });
+    </main>`, { ...navigation, region: (b) => ecranRegion(b.dataset.cle) });
   remplirPaliers();
+}
+
+/** La campagne dans une région : un chemin d'étapes, un monstre à chacune, et le repaire du boss au bout. */
+function ecranRegion(cle) {
+  const r = regionsJouables().find((x) => x.cle === cle);
+  if (!r) return ecranCarte();
+  const h = aventure.heros(profil);
+  const { battus, seuil, ouvert, libere } = r.etat;
+  const morceaux = etapesDe(cle);
+  const gagne = (m) => [m.id, aventure.cleChant(m.id)].some((id) => h.pleins[id] || h.demis[id]);
+  const etapes = morceaux.map((m) => {
+    const monstre = aventure.monstreDe(m.id, m.niveau);
+    return { id: m.id, titre: m.titre, monstre: monstre.dessin, image: monstre.image, connu: gagne(m), etoiles: gagne(m) ? Math.max(1, profil.morceaux[m.id] ?? 0, profil.morceaux[aventure.cleChant(m.id)] ?? 0) : 0, gain: gainDe(m) };
+  });
+  const [signe, element] = aventure.ELEMENTS[r.chef.faiblesse];
+  const boss = { dessin: r.chef.dessin, nom: r.chef.nom, etat: libere ? 'libre' : ouvert ? 'ouvert' : 'cache', texte: libere ? '🚩 Vaincu' : ouvert ? '⚔️ T’attend' : `🔒 Encore ${seuil - battus}` };
+  const phrase = libere ? `${r.chef.nom} est vaincu : région libérée !` : ouvert ? `${r.chef.nom} est sorti de son repaire. Il craint ${element} ${signe}.`
+    : `Bats encore ${seuil - battus} monstre${seuil - battus > 1 ? 's' : ''} pour faire sortir le boss de son repaire.`;
+  ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="carte" aria-label="Retour à la carte">${ICONES.retour}</button><h1 class="titre-region"><i>${r.dessin} </i>${esc(r.nom)}</h1>
+      <strong class="bourse-boutique">${battus} sur ${morceaux.length}</strong></header>
+    <p class="aide-bestiaire">${esc(phrase)}</p>
+    ${choixInstrument()}
+    ${carteRegion(cle, etapes, etapes.findIndex((e) => !e.etoiles), boss, profil.avatar, Math.max(2, Math.min(7, Math.floor(window.innerWidth / 170))))}
+    </main>`, {
+    ...navigation, carte: () => ecranCarte(), instrument: changerInstrument(() => ecranRegion(cle)),
+    halte: (b) => jouerMorceau(MORCEAUX[b.dataset.id], null, null, cle),
+    boss: () => jouerMorceau(morceauDuBoss(cle), null, cle),
+  });
+  return undefined;
 }
 
 /** Le bestiaire : les monstres déjà battus, ce qu'ils craignent et les trésors rares qu'ils ont laissés. */
@@ -910,7 +933,7 @@ function combat(id, niveau = 1, suivant = null, tracer = false, boss = null) {
     pouvoirs: touche ? { ...pouvoirs, faiblesse: aventure.FAIBLESSE } : pouvoirs,
     suivant: suivant && aventure.monstreDe(suivant.id, suivant.niveau),
     gagner: (gagnees, feroce, trace) => {
-      const butin = aventure.butin(profil, id, gagnees, feroce || profil.petit, Date.now(), monstre);
+      const butin = aventure.butin(profil, id, gagnees, feroce || profil.petit, Date.now(), monstre, trace ? trace.v / 100 : feroce ? aventure.PART_SIMPLE : 1);
       // Le meilleur combat sur un morceau devient un fantôme que la famille peut défier.
       if (trace && tracer) aventure.garderTrace(profil, id, trace.s, trace.v);
       stock.sauver();
@@ -1120,19 +1143,23 @@ const envoiDepuis = (m, revenir) => (autres().length && !m.horsPartage ? { surEn
 /** Un morceau choisi dans une liste. Au piano, une leçon maison se joue par étapes ; en chantant, on la chante au complet. */
 const ouvrirMorceau = (m) => (m.maison && !profil.chante ? lancerMaison(m) : jouerMorceau(m));
 
-/** defi : un combat d'un autre joueur à affronter (voir aventure.defis). boss : la région dont ce morceau cache le boss. */
-function jouerMorceau(m, defi = null, boss = null) {
+/** Le morceau d'après : dans la région qu'on traverse, ou dans tout le répertoire. */
+const suivantDe = (m, region) => { const liste = region ? etapesDe(region) : REPERTOIRE; return liste.includes(m) ? liste[liste.indexOf(m) + 1] ?? null : null; };
+
+/** defi : un combat d'un autre joueur à affronter (voir aventure.defis). boss : la région dont ce morceau cache le boss. region : celle dont on suit le chemin. */
+function jouerMorceau(m, defi = null, boss = null, region = null) {
   ouvert(m);
   // Le jeu en direct se fait encore au piano.
-  if (profil.chante && !defi?.direct) return chanterMorceau(m, defi, boss);
+  if (profil.chante && !defi?.direct) return chanterMorceau(m, defi, boss, region);
   let lecteur = null;
   // En aventure : la musique n'attend pas (sauf pour les petits), et le monstre suivant attend après la victoire.
-  const suivant = defi || boss ? null : REPERTOIRE[REPERTOIRE.indexOf(m) + 1 || -1] ?? null;
+  const suivant = defi || boss ? null : suivantDe(m, region);
   const enAventure = combat(boss ? aventure.idBoss(boss) : m.id, m.niveau, suivant, !boss, boss);
   if (boss && !enAventure.aventure) return ecranAventure();
-  if (enAventure.aventure) Object.assign(enAventure, { ...(profil.petit ? {} : { mode: 'tempo' }), ...(suivant ? { surSuite: () => jouerMorceau(suivant) } : {}) });
+  if (enAventure.aventure) Object.assign(enAventure, { ...(profil.petit ? {} : { mode: 'tempo' }), ...(suivant ? { surSuite: () => jouerMorceau(suivant, null, null, region) } : {}) });
   // Après une victoire, le combat qui vient d'être gardé peut partir en défi.
   if (boss) enAventure.surSuite = () => ecranCarte();
+  else if (region && !suivant) enAventure.surSuite = () => ecranRegion(region);
   if (enAventure.aventure && !boss && !profil.petit && autres().some((p) => !p.petit)) {
     enAventure.aventure.surDefier = () => ecranEnvoyer({ quoi: 'defi', id: m.id, titre: m.titre, icone: '⚔️' }, () => ecranDefis());
   }
@@ -1143,13 +1170,13 @@ function jouerMorceau(m, defi = null, boss = null) {
   }
   ecran('', {}, () => { lecteur?.fermer(); if (defi?.direct) fermerDirect(); });
   lecteur = new LecteurMorceau(racine, {
-    ...optionsJeu(), ...enAventure, ...(defi?.direct ? {} : envoiDepuis(m, () => jouerMorceau(m, null, boss))), morceau: m, vue: profil.petit ? 'chute' : 'portee',
+    ...optionsJeu(), ...enAventure, ...(defi?.direct ? {} : envoiDepuis(m, () => jouerMorceau(m, null, boss, region))), morceau: m, vue: profil.petit ? 'chute' : 'portee',
     surFin: (bilan, mode) => { 
       if (mode === 'ecoute') return;
       courrier.noterEssai(profil, m.id, { reussi: bilan.etoiles > 0 });
       stock.noter(profil, 'morceaux', m.id, bilan.etoiles);
     },
-    surRetour: defi ? () => ecranDefis() : boss ? () => ecranCarte() : ecranMorceaux,
+    surRetour: defi ? () => ecranDefis() : boss || region ? () => ecranRegion(boss ?? region) : ecranMorceaux,
   });
   return undefined;
 }
@@ -1161,15 +1188,15 @@ const contreFantome = (defi) => ({
 });
 
 /** Le même morceau, à la voix : on chante la mélodie et l'application joue le reste. */
-function chanterMorceau(m, defi, boss) {
+function chanterMorceau(m, defi, boss, region = null) {
   const importe = !MORCEAUX[m.id];
   const choix = importe ? voiesDe(m) : ['haut'];
   const voie = choix.includes(reglages.melodies?.[m.id]) ? reglages.melodies[m.id] : 'haut';
-  const suivant = defi || boss ? null : REPERTOIRE[REPERTOIRE.indexOf(m) + 1 || -1] ?? null;
+  const suivant = defi || boss ? null : suivantDe(m, region);
   return ouvrirChanson(chansonDe(m, voie), {
-    defi, boss, suivant, suivre: suivant && (() => jouerMorceau(suivant)),
-    retour: defi ? () => ecranDefis() : boss ? () => ecranCarte() : () => ecranMorceaux(),
-    melodies: { voie, choix: VOIES_CHANT.filter(([v]) => choix.includes(v)), changer: (v) => { reglages.melodies = { ...reglages.melodies, [m.id]: v }; stock.sauver(); chanterMorceau(m, defi, boss); } },
+    defi, boss, suivant, suivre: suivant && (() => jouerMorceau(suivant, null, null, region)),
+    retour: defi ? () => ecranDefis() : boss || region ? () => ecranRegion(boss ?? region) : () => ecranMorceaux(),
+    melodies: { voie, choix: VOIES_CHANT.filter(([v]) => choix.includes(v)), changer: (v) => { reglages.melodies = { ...reglages.melodies, [m.id]: v }; stock.sauver(); chanterMorceau(m, defi, boss, region); } },
   });
 }
 
@@ -1187,8 +1214,11 @@ async function ecranMorceaux(message = '', jete = null) {
   const aEcouter = courrier.recus(profil, stock.lire().profils).filter((r) => r.quoi === 'morceau' && !r.reussi);
   const recus = [...new Map(aEcouter.map((r) => [r.id, r])).values()].map((r) => ({ r, m: tous.find((m) => m.id === r.id) })).filter((x) => x.m);
   const nouveaux = courrier.nouveautes(profil, ajoutes).filter((m) => !recus.some((x) => x.m.id === m.id));
+  const enAventure = aventure.heros(profil).actif;
+  // En aventure : l'or qu'un vrai combat peut encore donner sur ce morceau.
+  const gain = (m) => { const or = enAventure ? gainDe(m) : 0; return or ? `<small class="gain">💰 jusqu’à ${or}</small>` : ''; };
   const tuile = (m, bouton) => `<div class="cadre"${m.niveau ? ` data-niveau="${m.niveau}"` : ''}><button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span>
-      ${m.auteur || m.histoire || m.par ? `<small>${esc(m.auteur ?? m.histoire ?? `Ajouté par ${m.par}`)}</small>` : ''}${m.horsPartage && synchro.active ? '<small>Sur cet appareil seulement</small>' : ''}${m.niveau ? `<i class="niveau" role="img" aria-label="${NIVEAUX[m.niveau - 1]}">${'<u></u>'.repeat(m.niveau)}</i>` : ''}${etoiles(etoilesDe(m.id))}</button>
+      ${m.auteur || m.histoire || m.par ? `<small>${esc(m.auteur ?? m.histoire ?? `Ajouté par ${m.par}`)}</small>` : ''}${m.horsPartage && synchro.active ? '<small>Sur cet appareil seulement</small>' : ''}${m.niveau ? `<i class="niveau" role="img" aria-label="${NIVEAUX[m.niveau - 1]}">${'<u></u>'.repeat(m.niveau)}</i>` : ''}${etoiles(etoilesDe(m.id))}${gain(m)}</button>
       ${bouton ? `<div class="sous">${autres().length && !m.horsPartage ? `<button class="oter" data-a="envoyer" data-id="${esc(m.id)}">Envoyer</button>` : ''}<button class="oter" data-a="${bouton}" data-id="${esc(m.id)}">${bouton === 'oublier' ? 'Supprimer' : 'Modifier'}</button></div>` : ''}</div>`;
   const signal = ecran(`${entete('morceaux')}<main class="page">
     ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}

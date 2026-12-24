@@ -150,9 +150,9 @@ essai('aventure : le joueur l’active ; combat doux sans défaite, moitié de l
   assert.equal(await vie(), 0);
   assert.equal(await page.evaluate(() => document.querySelector('.arene').classList.contains('vaincu')), true);
   const gagnees = await page.locator('.resultat .pleine').count();
-  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 5}`);
+  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 2}`);
   let p = (await etat(page)).profils[0];
-  assert.deepEqual([p.heros.or, p.heros.demis.clair, p.morceaux.clair], [gagnees * 5, gagnees, gagnees]);
+  assert.deepEqual([p.heros.or, p.heros.demis.clair, p.morceaux.clair], [gagnees * 2, gagnees, gagnees]);
   // Rejouer le même jour sans faire mieux ne rapporte rien.
   await page.click('.resultat [data-a=reprendre]');
   await toutJouer(page, 'clair');
@@ -169,11 +169,11 @@ essai('aventure : le joueur l’active ; combat doux sans défaite, moitié de l
   assert.equal(await page.locator('.arene').isVisible(), false);
   await page.click('[data-a=retour]');
   await page.click('nav [data-a=accueil]');
-  assert.equal(await page.textContent('.carte-aventure strong'), `💰 ${gagnees * 5}`);
+  assert.equal(await page.textContent('.carte-aventure strong'), `💰 ${gagnees * 2}`);
   await page.click('.carte-aventure');
   await page.click('[data-a=basculer]');
   p = (await etat(page)).profils[0];
-  assert.deepEqual([p.heros.actif, p.heros.or], [false, gagnees * 5]);
+  assert.deepEqual([p.heros.actif, p.heros.or], [false, gagnees * 2]);
   assert.equal(await page.locator('.bourse').count(), 0);
 }, { profil: { ruban: false } }); // on ne compte ici que l’or du combat
 
@@ -194,9 +194,9 @@ essai('aventure, combat féroce : les fausses notes font perdre, les notes bien 
   assert.equal(await page.evaluate(() => document.querySelector('.arene').classList.contains('vaincu')), true);
   const gagnees = await page.locator('.resultat .pleine').count();
   assert.ok(gagnees >= 2, `${gagnees} étoiles`);
-  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 10 + (gagnees === 3 ? 20 : 0)}`);
+  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 4 + (gagnees === 3 ? 5 : 0)}`);
   p = (await etat(page)).profils[0];
-  assert.deepEqual([p.heros.or, p.heros.pleins.clair], [gagnees * 10 + (gagnees === 3 ? 20 : 0), gagnees]);
+  assert.deepEqual([p.heros.or, p.heros.pleins.clair], [gagnees * 4 + (gagnees === 3 ? 5 : 0), gagnees]);
   // Après une défaite, on peut choisir le combat doux.
   await page.click('.resultat [data-a=reprendre]');
   await jouerAuTempo(page, 'clair', { fausses: true });
@@ -442,17 +442,33 @@ essai('aventure, 5 à 7 ans : la musique attend toujours, et rapporte tout l’o
   await toutJouer(page, 'clair');
   await page.waitForSelector('.resultat', { timeout: 30000 });
   const gagnees = await page.locator('.resultat .pleine').count();
-  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 10 + (gagnees === 3 ? 20 : 0)}`);
+  assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 4 + (gagnees === 3 ? 5 : 0)}`);
 }, { profil: { petit: true, heros: { actif: true } } });
 
 essai('aventure, carte : le boss sort quand la moitié des monstres sont battus, le vaincre libère la région', async (page) => {
   await page.click('[data-a=aventure]');
   await page.click('[data-a=carte]');
-  assert.equal(await page.locator('.region').count(), 6);
-  // La Forêt Boréale (8 morceaux) a déjà 4 monstres battus : son boss attend. Les autres sont cachés.
-  assert.equal(await page.locator('[data-a=boss]').count(), 1);
-  assert.match(await page.textContent('.region:has([data-a=boss])'), /Forêt Boréale.*4 monstres battus sur 8.*Orignal géant t’attend/s);
+  assert.equal(await page.locator('.terre').count(), 6);
+  assert.match(await page.textContent('.nom-region[data-cle=ici]'), /Forêt Boréale.*Le boss t’attend/s);
   assert.match(await page.textContent('.missions'), /Chasse du jour.*0 sur 3.*10 monstres battus.*4 sur 10/s);
+  // Une région sans victoire : son boss reste caché. On touche le territoire lui-même, pas seulement son nom.
+  await page.locator('.parchemin svg').scrollIntoViewIfNeeded();
+  const carte = await page.locator('.parchemin svg').boundingBox();
+  await page.mouse.click(carte.x + carte.width * (520 / 1200), carte.y + carte.height * (490 / 720));
+  await page.waitForSelector('.campagne');
+  assert.match(await page.textContent('h1'), /Ruines Anciennes/);
+  assert.equal(await page.locator('[data-a=boss]').isDisabled(), true);
+  assert.equal(await page.locator('.halte.cachee').count(), 6);
+  await page.click('[data-a=carte]');
+  // La Forêt Boréale (8 morceaux) a déjà 4 monstres battus : son boss attend au bout du chemin.
+  await page.click('.nom-region[data-cle=ici]');
+  assert.equal(await page.locator('.halte.faite').count(), 4);
+  assert.match(await page.textContent('.halte.chef'), /Orignal géant.*T’attend/s);
+  // Une étape s'ouvre, et en sortir ramène sur le chemin.
+  await page.click('.halte.prochaine');
+  await page.waitForSelector('canvas');
+  await page.click('[data-a=retour]');
+  await page.waitForSelector('.campagne');
   await page.click('[data-a=boss][data-cle=ici]');
   await page.waitForSelector('canvas');
   assert.match(await page.textContent('.arene'), /Orignal géant/);
@@ -464,8 +480,8 @@ essai('aventure, carte : le boss sort quand la moitié des monstres sont battus,
   assert.ok(p.heros.gagne >= 100 + 10);
   // Continuer ramène à la carte, où la région est libérée.
   await page.click('.resultat [data-a=suite]');
-  await page.waitForSelector('.region.libre');
-  assert.match(await page.textContent('.region.libre'), /Forêt Boréale.*région libérée/s);
+  await page.waitForSelector('.nom-region.libre');
+  assert.match(await page.textContent('.nom-region.libre'), /Forêt Boréale.*Région libérée/s);
   assert.match(await page.textContent('.bourse-boutique'), /1 sur 6/);
 }, { profil: { petit: true, heros: { actif: true, pleins: { alouette: 1, fontaine: 2, 'saint-malo': 1, aviron: 1 } } } });
 
