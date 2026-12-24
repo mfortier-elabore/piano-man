@@ -187,7 +187,7 @@ export class LecteurMorceau {
     this.tenues = new Map(); // notes justes encore enfoncées : touche → { debut, dureeMs, parfaite }
     this.suiteCritiques = 0;
     if (!this.aventure) return;
-    this.combat = this.mode === 'ecoute' || this.boucle ? null : new Combat(this.moteur.eleve.length, this.mode === 'tempo' && !this.profil.petit, this.aventure.bonus ?? 0);
+    this.combat = this.mode === 'ecoute' || this.boucle ? null : new Combat(this.moteur.eleve.length, this.mode === 'tempo' && !this.profil.petit, this.aventure.bonus ?? 0, this.aventure.pouvoirs ?? {}, this.aventure.rage ?? 1);
     this.arene.preparer(this.combat);
     this.preparerDuel();
   }
@@ -263,9 +263,11 @@ export class LecteurMorceau {
       if (tenir) this.tenues.set(e.note.midi, { debut: performance.now(), dureeMs, parfaite: mot === 'parfait', note: e.note });
     } else {
       const recus = this.combat.erreur();
-      this.arene.animer(feroce ? 'riposte' : 'esquive', !feroce ? '' : e.type === 'manquee' ? 'Manqué' : 'Fausse note');
+      const { aide } = this.combat;
+      const aides = this.aventure.aides ?? {};
+      this.arene.animer(!feroce ? 'esquive' : aide === 'pare' ? 'garde' : 'riposte', !feroce ? '' : aide === 'pare' ? `${aides.pare ?? '🐾'} arrête le coup !` : aide === 'releve' ? `${aides.releve ?? '🐾'} te relève !` : e.type === 'manquee' ? 'Manqué' : 'Fausse note');
       this.suiteCritiques = 0;
-      if (feroce) this.scene.reagir('riposte', performance.now());
+      if (feroce && aide !== 'pare') this.scene.reagir('riposte', performance.now());
       if (recus) this.arene.degats(recus, 'heros');
     }
     this.arene.montrerVie();

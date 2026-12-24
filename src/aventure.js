@@ -33,30 +33,57 @@ const TENUE = { de: 0.6, a: 1.4, graceMs: 250 };
  * teintes : couleurs des notes qui tombent, main droite et main gauche.
  */
 export const GENRES = [['arme', 'Armes'], ['armure', 'Armures'], ['compagnon', 'Compagnons'], ['notes', 'Couleurs des notes']];
+/**
+ * Chaque objet a un pouvoir, qui change le combat féroce, et un texte (effet) qui le dit dans la boutique.
+ * Les pouvoirs possibles :
+ *   force        force ajoutée à chaque bonne note
+ *   charge       notes parfaites en moins pour charger le coup critique (-1 : 3 au lieu de 4)
+ *   special      le coup spécial revient toutes les tant de bonnes notes (au lieu de 8)
+ *   critique     force ajoutée à chaque coup critique
+ *   tenue        part ajoutée aux notes longues bien tenues (0.5 : moitié plus)
+ *   specialFort  force ajoutée à chaque coup spécial
+ *   serie        force ajoutée à chaque note dès 8 bonnes notes de suite
+ *   pardons      coups du monstre que le compagnon arrête au début du combat
+ *   recul        part des coups du monstre qui passe (0.8 : un cinquième de moins)
+ *   chances      fois où le héros est relevé quand il allait perdre
+ *   or           pièces en plus par nouvelle étoile d'un vrai combat
+ * Les pouvoirs changent qui gagne contre le monstre, jamais les étoiles ni le pointage d'un duel.
+ * apres : l'objet qu'il faut déjà avoir pour acheter celui-ci. rang : le rang qu'il faut avoir atteint (0 Apprenti … 3 Légende).
+ */
 export const BOUTIQUE = [
-  { id: 'dague', genre: 'arme', dessin: '🗡️', nom: 'Dague', prix: 30, bonus: 1 },
-  { id: 'hache', genre: 'arme', dessin: '🪓', nom: 'Hache', prix: 80, bonus: 3 },
-  { id: 'arc', genre: 'arme', dessin: '🏹', nom: 'Arc', prix: 120, bonus: 4 },
-  { id: 'lames', genre: 'arme', dessin: '⚔️', nom: 'Lames jumelles', prix: 200, bonus: 6 },
-  { id: 'trident', genre: 'arme', dessin: '🔱', nom: 'Trident', prix: 350, bonus: 9 },
-  { id: 'baguette', genre: 'arme', dessin: '🪄', nom: 'Baguette magique', prix: 500, bonus: 12 },
-  { id: 'bouclier', genre: 'armure', dessin: '🛡️', nom: 'Bouclier', prix: 40 },
-  { id: 'casque', genre: 'armure', dessin: '🪖', nom: 'Casque', prix: 90 },
-  { id: 'chapeau', genre: 'armure', dessin: '🎩', nom: 'Chapeau de barde', prix: 150 },
-  { id: 'couronne', genre: 'armure', dessin: '👑', nom: 'Couronne', prix: 600 },
-  { id: 'souris', genre: 'compagnon', dessin: '🐭', nom: 'Souris', prix: 50 },
-  { id: 'chat', genre: 'compagnon', dessin: '🐱', nom: 'Chat', prix: 100 },
-  { id: 'perroquet', genre: 'compagnon', dessin: '🦜', nom: 'Perroquet', prix: 150 },
-  { id: 'louveteau', genre: 'compagnon', dessin: '🐺', nom: 'Louveteau', prix: 250 },
-  { id: 'dragonnet', genre: 'compagnon', dessin: '🐲', nom: 'Dragonnet', prix: 500 },
-  { id: 'feu', genre: 'notes', dessin: '🔥', nom: 'Feu', prix: 60, teintes: { D: '#ff8a5c', G: '#ffd24a' } },
-  { id: 'glace', genre: 'notes', dessin: '❄️', nom: 'Glace', prix: 60, teintes: { D: '#9fe8ff', G: '#b9a8ff' } },
-  { id: 'magie', genre: 'notes', dessin: '✨', nom: 'Magie', prix: 60, teintes: { D: '#d3a6ff', G: '#ff9bd2' } },
+  // Armes : chacune frappe plus fort que la précédente. Après la hache, deux voies : la force ou la finesse.
+  { id: 'dague', genre: 'arme', dessin: '🗡️', nom: 'Dague', prix: 30, bonus: 1, pouvoir: { force: 0.05, charge: -1 }, effet: 'Frappe un peu plus fort. Coup critique chargé en 3 notes parfaites au lieu de 4' },
+  { id: 'hache', genre: 'arme', dessin: '🪓', nom: 'Hache', prix: 80, bonus: 3, apres: 'dague', pouvoir: { force: 0.1, tenue: 0.5 }, effet: 'Frappe plus fort. Les notes longues bien tenues frappent moitié plus' },
+  { id: 'lames', genre: 'arme', dessin: '⚔️', nom: 'Lames jumelles', prix: 200, bonus: 6, apres: 'hache', pouvoir: { force: 0.2, charge: -2 }, effet: 'Voie de la force. Frappe fort, coup critique chargé en 2 notes parfaites' },
+  { id: 'trident', genre: 'arme', dessin: '🔱', nom: 'Trident', prix: 350, bonus: 9, apres: 'lames', pouvoir: { force: 0.3, charge: -2, critique: 1 }, effet: 'Frappe très fort. Les coups critiques sont dévastateurs' },
+  { id: 'marteau', genre: 'arme', dessin: '🔨', nom: 'Marteau du tonnerre', prix: 800, bonus: 15, apres: 'trident', rang: 2, pouvoir: { force: 0.45, charge: -2, critique: 1, specialFort: 2 }, effet: 'L’arme la plus forte. Le coup spécial tombe comme la foudre' },
+  { id: 'arc', genre: 'arme', dessin: '🏹', nom: 'Arc', prix: 120, bonus: 4, apres: 'hache', pouvoir: { force: 0.12, special: 6 }, effet: 'Voie de la finesse. Coup spécial toutes les 6 bonnes notes au lieu de 8' },
+  { id: 'baguette', genre: 'arme', dessin: '🪄', nom: 'Baguette magique', prix: 500, bonus: 12, apres: 'arc', pouvoir: { force: 0.2, special: 5, charge: -2 }, effet: 'Coup spécial toutes les 5 notes, coup critique chargé en 2 notes' },
+  { id: 'luth', genre: 'arme', dessin: '🪕', nom: 'Luth enchanté', prix: 800, bonus: 14, apres: 'baguette', rang: 2, pouvoir: { force: 0.25, special: 4, charge: -3, critique: 1 }, effet: 'L’arme des grands musiciens. Coup spécial toutes les 4 notes, critique presque toujours prêt' },
+  // Armures : les coups du monstre font de moins en moins mal.
+  { id: 'bouclier', genre: 'armure', dessin: '🛡️', nom: 'Bouclier', prix: 40, pouvoir: { recul: 0.92 }, effet: 'Les coups du monstre font un peu moins mal' },
+  { id: 'casque', genre: 'armure', dessin: '🪖', nom: 'Casque', prix: 90, apres: 'bouclier', pouvoir: { recul: 0.85 }, effet: 'Les coups du monstre font moins mal' },
+  { id: 'chapeau', genre: 'armure', dessin: '🎩', nom: 'Chapeau de barde', prix: 150, apres: 'casque', pouvoir: { recul: 0.85, or: 1 }, effet: 'Voie du barde. Protège comme le casque, et 1 pièce de plus par nouvelle étoile' },
+  { id: 'tunique', genre: 'armure', dessin: '🥋', nom: 'Tunique de maître', prix: 300, apres: 'casque', pouvoir: { recul: 0.75 }, effet: 'Voie du guerrier. Les coups du monstre font bien moins mal' },
+  { id: 'couronne', genre: 'armure', dessin: '👑', nom: 'Couronne', prix: 600, apres: 'tunique', rang: 2, pouvoir: { recul: 0.65, or: 2 }, effet: 'Les coups du monstre font un tiers moins mal, et 2 pièces de plus par nouvelle étoile' },
+  // Compagnons : ils se jettent devant les coups du monstre. Plus ils sont chers, plus ils en arrêtent.
+  { id: 'souris', genre: 'compagnon', dessin: '🐭', nom: 'Souris', prix: 50, pouvoir: { pardons: 1 }, effet: 'Se jette devant le premier coup du monstre' },
+  { id: 'chat', genre: 'compagnon', dessin: '🐱', nom: 'Chat', prix: 100, apres: 'souris', pouvoir: { pardons: 2 }, effet: 'Arrête les 2 premiers coups du monstre' },
+  { id: 'perroquet', genre: 'compagnon', dessin: '🦜', nom: 'Perroquet', prix: 150, apres: 'chat', pouvoir: { pardons: 2, serie: 0.25 }, effet: 'Voie de l’attaque. Arrête 2 coups, et attaque avec toi dès 8 bonnes notes de suite' },
+  { id: 'dragonnet', genre: 'compagnon', dessin: '🐲', nom: 'Dragonnet', prix: 500, apres: 'perroquet', rang: 1, pouvoir: { pardons: 3, serie: 0.5, specialFort: 1 }, effet: 'Arrête 3 coups, attaque pendant les séries et crache du feu sur le coup spécial' },
+  { id: 'louveteau', genre: 'compagnon', dessin: '🐺', nom: 'Louveteau', prix: 250, apres: 'chat', pouvoir: { pardons: 2, chances: 1 }, effet: 'Voie du gardien. Arrête 2 coups, et te relève une fois quand le monstre allait gagner' },
+  { id: 'ours', genre: 'compagnon', dessin: '🐻', nom: 'Ours', prix: 450, apres: 'louveteau', rang: 1, pouvoir: { pardons: 3, chances: 1, recul: 0.9 }, effet: 'Arrête 3 coups, te relève une fois, et amortit tous les autres coups' },
+  { id: 'feu', genre: 'notes', dessin: '🔥', nom: 'Feu', prix: 60, teintes: { D: '#ff8a5c', G: '#ffd24a' }, effet: 'Pour le style : change la couleur des notes' },
+  { id: 'glace', genre: 'notes', dessin: '❄️', nom: 'Glace', prix: 60, teintes: { D: '#9fe8ff', G: '#b9a8ff' }, effet: 'Pour le style : change la couleur des notes' },
+  { id: 'magie', genre: 'notes', dessin: '✨', nom: 'Magie', prix: 60, teintes: { D: '#d3a6ff', G: '#ff9bd2' }, effet: 'Pour le style : change la couleur des notes' },
 ];
 const ARTICLES = new Map(BOUTIQUE.map((o) => [o.id, o]));
 export const objet = (id) => ARTICLES.get(id) ?? null;
 
 /** Toujours le même monstre pour le même morceau. niveau : 1 à 3. */
+/** Force des coups du monstre selon le niveau du morceau : c'est là qu'un bon équipement compte. */
+export const rageDe = (niveau) => [1, 1, 1.15, 1.3][niveau] ?? 1;
+
 export function monstreDe(id, niveau = 1) {
   const rangee = MONSTRES[Math.min(3, Math.max(1, Math.round(niveau) || 1)) - 1];
   let h = 0;
@@ -132,10 +159,20 @@ export function heros(profil) {
 }
 
 /** Achète un objet et le met tout de suite. Renvoie false s'il manque de l'or ou s'il est déjà acheté. */
+/** Ce qui empêche d'acheter cet objet : { apres: l'objet à avoir d'abord } ou { rang: celui à atteindre }, sinon null. */
+export function verrou(h, o) {
+  if (o.apres && !h.objets.includes(o.apres)) return { apres: ARTICLES.get(o.apres) };
+  if ((o.rang ?? 0) > rang(h.gagne).numero) return { rang: { nom: RANGS[o.rang][1], dessin: RANGS[o.rang][2] } };
+  return null;
+}
+
+/** Plus le héros est gradé, plus un monstre battu rapporte. */
+export const PRIMES = [1, 1.25, 1.5, 2];
+
 export function acheter(profil, id, maintenant = Date.now()) {
   const h = heros(profil);
   const o = ARTICLES.get(id);
-  if (!o || h.objets.includes(id) || h.or < o.prix) return false;
+  if (!o || h.objets.includes(id) || h.or < o.prix || verrou(h, o)) return false;
   profil.heros = { ...h, or: h.or - o.prix, objets: [...h.objets, id], porte: { ...h.porte, [o.genre]: id }, modif: maintenant };
   return true;
 }
@@ -152,10 +189,27 @@ export function porter(profil, id, maintenant = Date.now()) {
 }
 
 /** Ce que le héros porte : { dessins: arme, armure et compagnon, bonus de l'arme, teintes des notes ou null }. */
+/** Réunit les pouvoirs de ce que porte le héros : la plupart s'ajoutent, le recul se multiplie, le coup spécial garde le plus court. */
+export function reunirPouvoirs(liste) {
+  const r = {};
+  for (const p of liste) {
+    for (const [k, v] of Object.entries(p)) {
+      if (!Number.isFinite(v)) continue;
+      r[k] = k === 'recul' ? (r[k] ?? 1) * v : k === 'special' ? Math.min(r[k] ?? SERIE_SPECIALE, v) : (r[k] ?? 0) + v;
+    }
+  }
+  return r;
+}
+
 export function attirail(profil) {
   const { porte } = heros(profil);
   const mis = ['arme', 'armure', 'compagnon'].map((g) => ARTICLES.get(porte[g])).filter(Boolean);
-  return { dessins: mis.map((o) => o.dessin), bonus: ARTICLES.get(porte.arme)?.bonus ?? 0, teintes: ARTICLES.get(porte.notes)?.teintes ?? null };
+  return {
+    dessins: mis.map((o) => o.dessin), bonus: ARTICLES.get(porte.arme)?.bonus ?? 0, teintes: ARTICLES.get(porte.notes)?.teintes ?? null,
+    pouvoirs: reunirPouvoirs(mis.map((o) => o.pouvoir ?? {})),
+    // Qui pare et qui relève, pour le dire pendant le combat.
+    aides: { pare: mis.find((o) => o.pouvoir?.pardons)?.dessin ?? '🐾', releve: mis.find((o) => o.pouvoir?.chances)?.dessin ?? '🐾' },
+  };
 }
 
 /** Rang selon tout l'or gagné, et ce qui manque pour le suivant. */
@@ -183,7 +237,9 @@ export function butin(profil, id, etoiles, plein = true, maintenant = Date.now()
   const carnet = plein ? h.pleins : h.demis;
   const neuves = Math.max(0, etoiles - (carnet[id] ?? 0));
   const aujourdhui = jour(maintenant);
-  const or = neuves ? neuves * (plein ? OR_PAR_ETOILE : OR_DOUX) : h.battus[id] === aujourdhui ? 0 : OR_REJOUER;
+  const trouvaille = plein ? attirail(profil).pouvoirs.or ?? 0 : 0; // ce que le compagnon déniche en plus
+  const prime = PRIMES[rang(h.gagne).numero] ?? 1;
+  const or = neuves ? Math.round(neuves * ((plein ? OR_PAR_ETOILE : OR_DOUX) + trouvaille) * prime) : h.battus[id] === aujourdhui ? 0 : OR_REJOUER;
   const ancien = rang(h.gagne);
   carnet[id] = Math.max(carnet[id] ?? 0, etoiles);
   h.battus[id] = aujourdhui;
@@ -265,8 +321,14 @@ export function duel(profil, adversaire, id, monScore, sonScore, maintenant = Da
  * les bonnes notes la poussent vers le monstre, les erreurs vers le héros, qui perd si elle arrive au bout.
  */
 export class Combat {
-  /** bonus : ce que l'arme du héros ajoute aux chiffres de dégâts. */
-  constructor(total, feroce = false, bonus = 0) {
+  /** bonus : ce que l'arme du héros ajoute aux chiffres de dégâts. pouvoirs : ceux de son attirail (voir BOUTIQUE). */
+  constructor(total, feroce = false, bonus = 0, pouvoirs = {}, rage = 1) {
+    this.pouvoirs = pouvoirs;
+    this.pardons = pouvoirs.pardons ?? 0;
+    this.chances = pouvoirs.chances ?? 0;
+    this.aide = null; // 'pare' ou 'releve' : ce que l'attirail vient de faire à la dernière faute
+    this.chargeNue = 0; // la charge sans pouvoir, pour le pointage des duels
+    this.pretesNues = new Set();
     this.forces = new Map(); // note → force de tous ses coups, pour garder la trace du combat
     this.somme = 0;
     this.total = Math.max(1, total);
@@ -282,7 +344,8 @@ export class Combat {
     // Des attaques parfaites acculent le monstre vers la fin du morceau ; bien tenir les notes y mène plus vite.
     this.poussee = 1 / (0.9 * this.total);
     // Du centre, environ une erreur sur quatre notes mène à la défaite, jamais moins de quatre erreurs.
-    this.recul = 1 / Math.max(4, Math.ceil(this.total * 0.25));
+    // rage : les monstres des morceaux plus difficiles frappent plus fort (voir rageDe).
+    this.recul = rage / Math.max(4, Math.ceil(this.total * 0.25));
   }
 
   /** Part de vie qui reste au monstre, de 1 à 0. */
@@ -290,11 +353,12 @@ export class Combat {
 
   get perdu() { return this.feroce && this.equilibre <= -1 + 1e-9; }
 
-  frapper(force, note = null) {
+  /** force : celle du geste seul, qui compte au pointage et dans la trace. extra : ce que les pouvoirs y ajoutent contre le monstre. */
+  frapper(force, note = null, extra = 0) {
     if (note) this.forces.set(note, (this.forces.get(note) ?? 0) + force);
     this.somme += force;
-    this.equilibre = Math.min(1, this.equilibre + force * this.poussee);
-    return Math.round(force * (10 + Math.min(10, this.serie))) + this.bonus;
+    this.equilibre = Math.min(1, this.equilibre + (force + extra) * this.poussee);
+    return Math.round((force + extra) * (10 + Math.min(10, this.serie))) + this.bonus;
   }
 
   /**
@@ -307,15 +371,23 @@ export class Combat {
     const parfait = !this.feroce || Math.abs(ecartMs) <= PARFAIT_MS;
     this.serie += 1;
     this.meilleure = Math.max(this.meilleure, this.serie);
-    const special = this.serie % SERIE_SPECIALE === 0;
+    const p = this.pouvoirs;
+    const specialNu = this.serie % SERIE_SPECIALE === 0;
+    const special = specialNu || (this.feroce && this.serie % (p.special ?? SERIE_SPECIALE) === 0);
     const tenir = this.feroce && dureeMs >= TENUE_MIN_MS;
-    const pointe = this.feroce && this.charge >= CHARGE_CRITIQUE && Math.abs(ecartMs) <= CRITIQUE_MS;
+    const precis = this.feroce && Math.abs(ecartMs) <= CRITIQUE_MS;
+    const pointeNue = precis && this.chargeNue >= CHARGE_CRITIQUE;
+    const pointe = pointeNue || (precis && this.charge >= Math.max(1, CHARGE_CRITIQUE + (p.charge ?? 0)));
+    this.chargeNue = pointeNue || !parfait ? 0 : this.chargeNue + 1;
     this.charge = pointe || !parfait ? 0 : this.charge + 1;
     const critique = pointe && !tenir;
-    if (pointe && tenir && note) this.pretes.add(note);
+    if (tenir && note) { if (pointe) this.pretes.add(note); if (pointeNue) this.pretesNues.add(note); }
     this.points += parfait ? 1 : COUP_BIEN;
     // Une note courte et parfaite vaut 1,5 ; critique, le double.
-    const degats = this.frapper((parfait ? 1 : COUP_BIEN) * (special ? 2 : 1) * (critique ? 3 : this.feroce && parfait && !tenir ? 1.5 : 1), note);
+    const force = (crit, spec) => (parfait ? 1 : COUP_BIEN) * (spec ? 2 : 1) * (crit ? 3 : this.feroce && parfait && !tenir ? 1.5 : 1);
+    const nue = force(pointeNue && !tenir, specialNu);
+    const pleine = force(critique, special) + (this.feroce ? p.force ?? 0 : 0) + (critique ? p.critique ?? 0 : 0) + (special ? p.specialFort ?? 0 : 0) + (this.feroce && this.serie >= SERIE_SPECIALE ? p.serie ?? 0 : 0);
+    const degats = this.frapper(nue, note, pleine - nue);
     return { mot: critique ? 'critique' : parfait ? 'parfait' : ecartMs < 0 ? 'tot' : 'tard', special, degats, tenir };
   }
 
@@ -324,19 +396,29 @@ export class Combat {
    * si son attaque méritait un coup critique, c'en est un. Trop courte ou trop longue : rien de plus, rien de moins.
    */
   relache(tenueMs, dureeMs, attaqueParfaite, note = null) {
-    const critique = attaqueParfaite && this.pretes.delete(note);
+    const critiqueNu = this.pretesNues.delete(note) && attaqueParfaite;
+    const critique = this.pretes.delete(note) && attaqueParfaite;
     if (tenueMs < dureeMs * TENUE.de) return { mot: 'court', degats: 0 };
     if (tenueMs > dureeMs * TENUE.a + TENUE.graceMs) return { mot: 'long', degats: 0 };
-    return { mot: critique ? 'critique' : 'tenue', degats: this.frapper(critique ? 2 : attaqueParfaite ? 1 : 0.5, note) };
+    const valeur = (crit) => (crit ? 2 : attaqueParfaite ? 1 : 0.5);
+    const nue = valeur(critiqueNu);
+    const pleine = (valeur(critique) + (critique ? this.pouvoirs.critique ?? 0 : 0)) * (1 + (this.pouvoirs.tenue ?? 0));
+    return { mot: critique ? 'critique' : 'tenue', degats: this.frapper(nue, note, pleine - nue) };
   }
 
   /** Fausse note ou note manquée : la série repart de zéro et, en combat féroce, le monstre riposte. Renvoie les dégâts reçus. */
   erreur() {
     this.serie = 0;
     this.charge = 0;
+    this.chargeNue = 0;
+    this.aide = null;
     if (!this.feroce) return 0;
-    this.equilibre = Math.max(-1, this.equilibre - this.recul);
-    return 12;
+    if (this.pardons > 0) { this.pardons -= 1; this.aide = 'pare'; return 0; }
+    const part = this.pouvoirs.recul ?? 1;
+    let equilibre = this.equilibre - this.recul * part;
+    if (equilibre <= -1 + 1e-9 && this.chances > 0) { this.chances -= 1; this.aide = 'releve'; equilibre = -0.7; }
+    this.equilibre = Math.max(-1, equilibre);
+    return Math.round(12 * part);
   }
 
   /** Dégâts faits jusqu'ici, comptés comme ceux d'une trace. */

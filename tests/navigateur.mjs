@@ -210,20 +210,23 @@ essai('aventure, boutique : acheter met l’objet, l’or baisse sans toucher au
   await page.click('.carte-aventure');
   await page.click('[data-a=boutique]');
   assert.match(await page.textContent('.bourse-boutique'), /💰 190/);
-  assert.equal(await page.locator('[data-id=arc]').isDisabled(), false);
-  assert.equal(await page.locator('[data-id=lames]').isDisabled(), true, 'trop chère');
+  assert.equal(await page.locator('[data-id=hache]').isDisabled(), true, 'la dague d’abord');
+  assert.match(await page.textContent('[data-id=hache] small'), /🔒 Après : Dague/);
+  assert.match(await page.textContent('[data-id=marteau] small'), /🔒/);
+  assert.match(await page.textContent('[data-id=dague] i'), /Frappe un peu plus fort/);
+  await page.click('[data-id=dague]');
   await page.click('[data-id=hache]');
-  assert.match(await page.textContent('.bourse-boutique'), /🪓.*💰 110/s);
+  assert.match(await page.textContent('.bourse-boutique'), /🪓.*💰 80/s);
+  assert.match(await page.textContent('[data-id=arc] small'), /💰 120/, 'la hache ouvre les deux voies');
   assert.equal(await page.getAttribute('[data-id=hache]', 'aria-pressed'), 'true');
   assert.equal(await page.locator('[data-id=arc]').isDisabled(), true);
-  await page.click('[data-id=feu]');
   await page.click('[data-id=bouclier]');
   assert.equal(await page.locator('[data-id=souris]').isDisabled(), true, 'plus assez d’or');
   await page.click('[data-id=bouclier]'); // l'enlever
   assert.equal(await page.textContent('[data-id=bouclier] small'), 'Mettre');
   await page.click('[data-id=bouclier]');
   const h = (await etat(page)).profils[0].heros;
-  assert.deepEqual([h.or, h.gagne, h.objets, h.porte], [10, 190, ['hache', 'feu', 'bouclier'], { arme: 'hache', notes: 'feu', armure: 'bouclier' }]);
+  assert.deepEqual([h.or, h.gagne, h.objets, h.porte], [40, 190, ['dague', 'hache', 'bouclier'], { arme: 'hache', armure: 'bouclier' }]);
   await page.click('[data-a=aventure]');
   assert.match(await page.textContent('.titre-heros'), /Aventurier/);
   assert.match(await page.textContent('.duel'), /🪓🛡️/);
@@ -232,6 +235,19 @@ essai('aventure, boutique : acheter met l’objet, l’or baisse sans toucher au
   await ouvrir(page, 'clair');
   assert.match(await page.textContent('.arene .heros'), /🪓🛡️/);
 }, { profil: { heros: { actif: true, gagne: 190 } } });
+
+essai('aventure, pouvoirs : le compagnon arrête le premier coup du monstre, les pièces s’empilent', async (page) => {
+  await ouvrir(page, 'clair');
+  await page.evaluate(() => { window.mots = []; new MutationObserver(() => { const t = document.querySelector('.arene .mot')?.textContent; if (t && window.mots.at(-1) !== t) window.mots.push(t); }).observe(document.querySelector('.arene'), { subtree: true, childList: true, characterData: true }); });
+  await jouerAuTempo(page, 'clair');
+  await enfoncer(page, 61);
+  await attendre(700);
+  await enfoncer(page, 61);
+  await page.waitForFunction(() => document.querySelectorAll('.arene .tas i').length > 2, null, { timeout: 30000 });
+  const mots = await page.evaluate(() => window.mots);
+  const [pare, faute] = [mots.findIndex((m) => /🐭 arrête le coup/.test(m)), mots.findIndex((m) => /Fausse note/.test(m))];
+  assert.ok(pare >= 0 && faute > pare, `le premier coup est arrêté, pas le deuxième : ${mots.slice(0, 8).join(' | ')}`);
+}, { profil: { heros: { actif: true, gagne: 60, objets: ['souris'], porte: { compagnon: 'souris' } } } });
 
 essai('aventure, leçon : l’étape à jouer devient un combat, nommé clairement', async (page) => {
   await page.click('.tuile[data-i="0"]');
