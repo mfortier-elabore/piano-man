@@ -6,7 +6,7 @@ import { Son } from './son.js';
 import { LecteurMorceau, touchDo } from './lecteur.js';
 import { Studio } from './studio.js';
 import { EMOTIONS, GRILLES, partie } from './grilles.js';
-import { CHANSONS, GROUPES_CHANT, chansonMaison, melodieChantable } from './chansons.js';
+import { CHANSONS, GROUPES_CHANT, VOIES_CHANT, chansonDe, chansonMaison, melodieChantable, voiesDe } from './chansons.js';
 import { couperParoles, lireParoles } from './paroles.js';
 import { AirVoix } from './air-voix.js';
 import { LecteurChant } from './chant.js';
@@ -215,7 +215,7 @@ const etatSynchro = () => (synchro.erreur ? `${synchro.erreur}. Tout reste gard�
 function entrer(p) {
   profil = p;
   debutSeance = Date.now();
-  if (essai || piano.acces) return ecranAccueil();
+  if (essai || piano.acces || p.chante) return ecranAccueil();
   return ecranPiano(ecranAccueil);
 }
 
@@ -273,8 +273,25 @@ const prochaine = () => { const i = LECONS.findIndex((l) => !profil.lecons[l.id]
 /** L'or du joueur, sous son nom, quand il est en aventure. */
 const bourse = () => { const h = aventure.heros(profil); return h.actif ? `<small class="bourse">💰 ${h.or}</small>` : ''; };
 
+/* La voix peut remplacer le piano dans les morceaux, la carte et les défis. Chaque joueur choisit, et change quand il veut. */
+
+const choixInstrument = () => `<div class="choix filtre instrument" role="group" aria-label="Je joue avec">
+  ${[['piano', '🎹', 'Piano'], ['voix', '🎤', 'Voix']].map(([v, d, n]) => `<button data-a="instrument" data-v="${v}" aria-pressed="${(v === 'voix') === !!profil.chante}"><b>${d}</b><span>${n}</span></button>`).join('')}</div>`;
+
+/** Retient l'instrument, puis redessine l'écran. Sans piano encore permis, le choix du piano demande de le brancher. */
+const changerInstrument = (redessiner) => (b) => {
+  const chante = b.dataset.v === 'voix';
+  if (chante === !!profil.chante) return;
+  profil.chante = chante;
+  profil.modif = Date.now();
+  stock.sauver();
+  if (chante || essai || piano.acces) redessiner(); else ecranPiano(redessiner);
+};
+/** Étoiles d'un morceau avec l'instrument choisi. */
+const etoilesDe = (id) => profil.morceaux[profil.chante ? aventure.cleChant(id) : id] ?? 0;
+
 function entete(onglet) {
-  const etatPiano = essai ? 'Mode essai' : piano.branche ? 'Piano branché' : 'Piano débranché';
+  const etatPiano = profil.chante && !piano.branche ? 'Je chante' : essai ? 'Mode essai' : piano.branche ? 'Piano branché' : 'Piano débranché';
   return `<header class="entete">
     <button class="moi" data-a="profils" aria-label="Changer de joueur"><b>${esc(profil.avatar)}</b><span>${esc(profil.nom)}${bourse()}</span></button>
     <nav aria-label="Sections">
@@ -283,7 +300,7 @@ function entete(onglet) {
       <button data-a="improviser" aria-current="${onglet === 'improviser' ? 'page' : 'false'}">${ICONES.baguette}<span>Improviser</span></button>
       <button data-a="chant" aria-current="${onglet === 'chant' ? 'page' : 'false'}">${ICONES.micro}<span>Chanter</span></button>
     </nav>
-    <button class="etat ${piano.branche || essai ? 'ok' : ''}" data-a="piano">${etatPiano}</button>
+    <button class="etat ${piano.branche || essai || profil.chante ? 'ok' : ''}" data-a="piano">${etatPiano}</button>
     <button class="rond clair" data-a="reglages" aria-label="Réglages">${ICONES.reglages}</button>
   </header>`;
 }
@@ -309,12 +326,18 @@ function ecranAccueil() {
         <b>${libre ? l.icone : ICONES.cadenas}</b><span>${l.titre}</span>${etoiles(profil.lecons[l.id] ?? 0)}</button>`;
   }).join('')}</div></section>`).join('');
   const suivante = p === null ? null : LECONS[p];
+  const aChanter = profil.chante ? CHANSONS.find((c) => !etoilesDe(c.id)) : null;
+  // Les leçons se jouent au piano, même pour qui chante le reste.
+  const lancer = (n) => (profil.chante && !essai && !piano.acces ? ecranPiano(() => lancerLecon(n)) : lancerLecon(n));
   const signal = ecran(`${entete('lecons')}<main class="page">
     <div data-courrier></div>
     ${carteAventure()}
-    ${suivante ? `<button class="continuer" data-a="lecon" data-i="${p}"><b>${suivante.icone}</b><span><small>${p === 0 ? 'Commencer' : 'Continuer'}</small>${suivante.titre}</span>${ICONES.jouer}</button>`
+    ${choixInstrument()}
+    ${aChanter ? `<button class="continuer" data-a="a-chanter"><b>${esc(aChanter.icone)}</b><span><small>Chanter</small>${esc(aChanter.titre)}</span>${ICONES.micro}</button>`
+    : suivante ? `<button class="continuer" data-a="lecon" data-i="${p}"><b>${suivante.icone}</b><span><small>${p === 0 ? 'Commencer' : 'Continuer'}</small>${suivante.titre}</span>${ICONES.jouer}</button>`
     : '<p class="fini">Tu as terminé tout le parcours ! Choisis un morceau, ou importe les tiens.</p>'}
-    ${unites}</main>`, { ...navigation, ...actionsCourrier(() => remplirCourrier()), lecon: (b) => lancerLecon(Number(b.dataset.i)) });
+    ${profil.chante ? '<p class="note-defis">Les morceaux, la carte et les défis se chantent. Les leçons ci-dessous se jouent au piano.</p>' : ''}
+    ${unites}</main>`, { ...navigation, ...actionsCourrier(() => remplirCourrier()), instrument: changerInstrument(ecranAccueil), 'a-chanter': () => jouerMorceau(MORCEAUX[aChanter.id]), lecon: (b) => lancer(Number(b.dataset.i)) });
   surveillerEntete(signal, 'lecons');
   remplirPaliers();
   remplirCourrier();
@@ -370,28 +393,30 @@ async function ecranDefis(message = '') {
   const pour = profil;
   const importes = await stock.morceauxImportes().catch(() => []);
   if (profil !== pour || !pour) return;
-  const trouver = (id) => MORCEAUX[id] ?? importes.find((m) => m.id === id);
+  const trouver = (cle) => { const id = aventure.morceauDe(cle); return MORCEAUX[id] ?? importes.find((m) => m.id === id); };
+  const instrument = (cle) => (aventure.estChante(cle) ? '🎤 en chantant' : '🎹 au piano');
   const liste = aventure.defis(profil, autres()).map((d) => ({ ...d, m: trouver(d.id) })).filter((d) => d.m);
-  const miens = Object.entries(aventure.heros(profil).traces).map(([id, t]) => ({ m: trouver(id), score: aventure.scoreTrace(t.s), v: t.v })).filter((x) => x.m);
+  const miens = Object.entries(aventure.heros(profil).traces).map(([id, t]) => ({ id, m: trouver(id), score: aventure.scoreTrace(t.s), v: t.v })).filter((x) => x.m);
   const reponses = courrier.reponsesDefis(profil, stock.lire().profils);
   const carte = (d, i) => `<article class="courrier defi ${d.battu ? '' : 'neuf'}"><b>${esc(d.de.avatar)}</b>
-    <p><strong>${esc(d.de.nom)}</strong> a fait ${d.score} dégâts sur « ${esc(d.m.titre)} »${d.trace.v === 100 ? '' : `, à ${d.trace.v} % de la vitesse`}
+    <p><strong>${esc(d.de.nom)}</strong> a fait ${d.score} dégâts sur « ${esc(d.m.titre)} », ${instrument(d.id)}${d.trace.v === 100 ? '' : `, à ${d.trace.v} % de la vitesse`}
       <small>${d.battu ? 'Fantôme battu. ' : ''}${d.mien ? `Ton meilleur combat : ${d.mien}.` : 'Tu n’as pas encore de combat sur ce morceau.'}</small></p>
     <button class="${d.battu ? 'simple' : 'principal'}" data-a="defier" data-i="${i}">👻 ${d.battu ? 'Rejouer' : 'Défier'}</button></article>`;
   ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="aventure" aria-label="Retour">${ICONES.retour}</button><h1>Défis</h1></header>
     ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}
-    <p class="note-defis">Chaque vrai combat gagné sur un morceau laisse un fantôme. Les autres joueurs de la famille peuvent l’affronter plus tard, même quand tu n’es pas là : celui qui fait le plus de dégâts gagne.</p>
+    <p class="note-defis">Chaque vrai combat gagné sur un morceau laisse un fantôme. Les autres joueurs de la famille peuvent l’affronter plus tard, même quand tu n’es pas là : celui qui fait le plus de dégâts gagne. La voix et le piano peuvent s’affronter : les pointages sont ramenés au même nombre de notes.</p>
+    ${choixInstrument()}
     ${reponses.length ? `<section class="unite"><h2>Mes défis lancés</h2>${reponses.map((r) => carteReponse(r, false)).join('')}</section>` : ''}
     ${miens.length && autres().some((p) => !p.petit) ? `<section class="unite"><h2>Lancer un défi</h2>${miens.map((x, i) => `<article class="courrier"><b>👻</b>
-      <p><strong>« ${esc(x.m.titre)} »</strong> Ton fantôme : ${x.score} dégâts${x.v === 100 ? '' : `, à ${x.v} % de la vitesse`}</p>
+      <p><strong>« ${esc(x.m.titre)} »</strong> Ton fantôme : ${x.score} dégâts, ${instrument(x.id)}${x.v === 100 ? '' : `, à ${x.v} % de la vitesse`}</p>
       <button class="simple" data-a="lancer" data-i="${i}">✉️ Défier quelqu’un</button></article>`).join('')}</section>` : ''}
     ${autres().some((p) => !p.petit) ? `<section class="unite"><h2>Jouer en direct</h2><article class="courrier"><b>🔗</b>
       <p><strong>Deux pianos, deux appareils, en même temps.</strong> Chacun chez soi ou dans la même pièce : on entend les notes de l’autre.</p>
       <button class="simple" data-a="inviter">Inviter quelqu’un</button></article></section>` : ''}
     <section class="unite"><h2>Fantômes à affronter</h2>
     ${liste.length ? liste.map(carte).join('') : `<p class="fini">${autres().length ? 'Aucun fantôme pour l’instant. Gagne un combat dans Morceaux : le tien attendra les autres.' : 'Il faut au moins deux joueurs. Avec le code familial, les fantômes voyagent d’un appareil à l’autre.'}</p>`}
-    </section></main>`, { ...navigation, inviter: () => ecranInviter(importes), defier: (b) => { const d = liste[Number(b.dataset.i)]; jouerMorceau(d.m, d); },
-    lancer: (b) => { const x = miens[Number(b.dataset.i)]; ecranEnvoyer({ quoi: 'defi', id: x.m.id, titre: x.m.titre, icone: '⚔️' }, () => ecranDefis()); } });
+    </section></main>`, { ...navigation, instrument: changerInstrument(() => ecranDefis()), inviter: () => ecranInviter(importes), defier: (b) => { const d = liste[Number(b.dataset.i)]; jouerMorceau(d.m, d); },
+    lancer: (b) => { const x = miens[Number(b.dataset.i)]; ecranEnvoyer({ quoi: 'defi', id: x.id, titre: x.m.titre, icone: '⚔️' }, () => ecranDefis()); } });
   if (courrier.marquerLus(profil, reponses.filter((r) => r.releve).map((r) => r.cle))) stock.sauver();
 }
 
@@ -429,7 +454,7 @@ function ecranInviter(importes) {
     <label>Avec qui <select name="qui">${possibles.map((p) => `<option value="${esc(p.id)}">${esc(p.avatar)} ${esc(p.nom)}</option>`).join('')}</select></label>
     <label>Quel morceau <select name="morceau">${morceaux.map((m) => `<option value="${esc(m.id)}">${esc(m.titre)}</option>`).join('')}</select></label>
     <label>Comment <select name="mode"><option value="coop">Ensemble contre le monstre</option><option value="bataille">L’un contre l’autre</option></select></label>
-    <p>L’autre joueur doit avoir l’application ouverte sur son accueil. Chacun joue le morceau au complet, au tempo.</p>
+    <p>L’autre joueur doit avoir l’application ouverte sur son accueil. Chacun joue le morceau au complet, au tempo.${profil.chante ? ' Le direct se joue au piano pour l’instant, la voix viendra ensuite.' : ''}</p>
     <div class="rang"><button type="button" class="simple" data-a="annuler">Annuler</button><button class="principal">Inviter</button></div>
   </form></main>`, { annuler: () => ecranDefis() });
   racine.querySelector('form').addEventListener('submit', (e) => {
@@ -608,10 +633,12 @@ function ecranCarte() {
   ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="aventure" aria-label="Retour">${ICONES.retour}</button><h1>Carte</h1>
       <strong class="bourse-boutique">🏆 ${liberees} sur ${regions.length}</strong></header>
     <p class="aide-bestiaire">Chaque région cache un boss. Bats la moitié de ses monstres pour le faire sortir, puis bats-le${profil.petit ? '' : ' en vrai combat'} pour libérer la région et gagner ${aventure.OR_BOSS} pièces.</p>
+    ${choixInstrument()}
     <div class="carte">${regions.map(region).join('<i class="sentier" aria-hidden="true"></i>')}</div>
     <section class="unite"><h2>Missions</h2><ul class="missions">${aventure.missions(profil).map(mission).join('')}</ul></section>
     </main>`, {
     ...navigation,
+    instrument: changerInstrument(ecranCarte),
     boss: (b) => jouerMorceau(morceauDuBoss(b.dataset.cle), null, b.dataset.cle),
   });
   remplirPaliers();
@@ -731,7 +758,8 @@ async function remplirCourrier() {
 async function releverDefi(r) {
   if (profil.petit) return ecranMessages('Les défis sont pour les grands joueurs.');
   const importes = await stock.morceauxImportes().catch(() => []);
-  const m = MORCEAUX[r.id] ?? importes.find((x) => x.id === r.id);
+  const id = aventure.morceauDe(r.id);
+  const m = MORCEAUX[id] ?? importes.find((x) => x.id === id);
   const d = aventure.defis(profil, [r.de]).find((x) => x.id === r.id);
   if (!m || !d) return ecranMessages(`Le fantôme de ${r.de.nom} sur « ${r.titre} » n’est pas encore arrivé sur cet appareil.`);
   // Relever un défi, c'est choisir l'aventure : le mode s'active pour ce joueur.
@@ -751,7 +779,7 @@ async function ouvrirRecu(r) {
   if (courrier.marquerLus(profil, [r.cle])) stock.sauver();
   // Un enregistrement s'ouvre en copie : ajouter une piste ne change pas celui de l'autre.
   if (r.quoi === 'seance') return ouvrirStudio(GRILLES.find((g) => g.id === m.grille) ?? null, { ...m, id: undefined, profil: profil.id }, ecranAccueil);
-  return m.maison ? lancerMaison(m) : jouerMorceau(m);
+  return ouvrirMorceau(m);
 }
 
 async function ecranMessages(message = '') {
@@ -1013,9 +1041,14 @@ const ouvert = (m) => { if (courrier.marquerOuverts(profil, [m.id])) stock.sauve
 /** Bouton « Envoyer » d'un morceau, s'il y a quelqu'un à qui l'envoyer. */
 const envoiDepuis = (m, revenir) => (autres().length && !m.horsPartage ? { surEnvoyer: () => ecranEnvoyer(aEnvoyer(m), revenir) } : {});
 
+/** Un morceau choisi dans une liste. Au piano, une leçon maison se joue par étapes ; en chantant, on la chante au complet. */
+const ouvrirMorceau = (m) => (m.maison && !profil.chante ? lancerMaison(m) : jouerMorceau(m));
+
 /** defi : un combat d'un autre joueur à affronter (voir aventure.defis). boss : la région dont ce morceau cache le boss. */
 function jouerMorceau(m, defi = null, boss = null) {
   ouvert(m);
+  // Le jeu en direct se fait encore au piano.
+  if (profil.chante && !defi?.direct) return chanterMorceau(m, defi, boss);
   let lecteur = null;
   // En aventure : la musique n'attend pas (sauf pour les petits), et le monstre suivant attend après la victoire.
   const suivant = defi || boss ? null : REPERTOIRE[REPERTOIRE.indexOf(m) + 1 || -1] ?? null;
@@ -1028,11 +1061,8 @@ function jouerMorceau(m, defi = null, boss = null) {
     enAventure.aventure.surDefier = () => ecranEnvoyer({ quoi: 'defi', id: m.id, titre: m.titre, icone: '⚔️' }, () => ecranDefis());
   }
   if (enAventure.aventure && defi) {
-    Object.assign(enAventure.aventure, {
-      fantome: defi.direct ? { nom: defi.de.nom, avatar: defi.de.avatar, forces: [], score: 0, vitesse: defi.vitesse, direct: defi.direct }
-        : { nom: defi.de.nom, avatar: defi.de.avatar, forces: aventure.lireTrace(defi.trace.s), score: defi.score, vitesse: defi.trace.v },
-      finDuel: defi.direct ? defi.finDuel : (score) => { const r = aventure.duel(profil, defi.de.id, m.id, score, defi.score); stock.sauver(); return r; },
-    });
+    Object.assign(enAventure.aventure, defi.direct
+      ? { fantome: { nom: defi.de.nom, avatar: defi.de.avatar, forces: [], score: 0, vitesse: defi.vitesse, direct: defi.direct }, finDuel: defi.finDuel } : contreFantome(defi));
     enAventure.surSuite = () => ecranDefis();
   }
   ecran('', {}, () => { lecteur?.fermer(); if (defi?.direct) fermerDirect(); });
@@ -1044,6 +1074,26 @@ function jouerMorceau(m, defi = null, boss = null) {
       stock.noter(profil, 'morceaux', m.id, bilan.etoiles);
     },
     surRetour: defi ? () => ecranDefis() : boss ? () => ecranCarte() : ecranMorceaux,
+  });
+  return undefined;
+}
+
+/** Ce qu'un défi ajoute à l'aventure. Le duel se range sous l'identifiant du combat affronté, chanté ou joué. */
+const contreFantome = (defi) => ({
+  fantome: { nom: defi.de.nom, avatar: defi.de.avatar, forces: aventure.lireTrace(defi.trace.s), score: defi.score, vitesse: defi.trace.v, chante: aventure.estChante(defi.id) },
+  finDuel: (score) => { const r = aventure.duel(profil, defi.de.id, defi.id, score, defi.score); stock.sauver(); return r; },
+});
+
+/** Le même morceau, à la voix : on chante la mélodie et l'application joue le reste. */
+function chanterMorceau(m, defi, boss) {
+  const importe = !MORCEAUX[m.id];
+  const choix = importe ? voiesDe(m) : ['haut'];
+  const voie = choix.includes(reglages.melodies?.[m.id]) ? reglages.melodies[m.id] : 'haut';
+  const suivant = defi || boss ? null : REPERTOIRE[REPERTOIRE.indexOf(m) + 1 || -1] ?? null;
+  return ouvrirChanson(chansonDe(m, voie), {
+    defi, boss, suivant, suivre: suivant && (() => jouerMorceau(suivant)),
+    retour: defi ? () => ecranDefis() : boss ? () => ecranCarte() : () => ecranMorceaux(),
+    melodies: { voie, choix: VOIES_CHANT.filter(([v]) => choix.includes(v)), changer: (v) => { reglages.melodies = { ...reglages.melodies, [m.id]: v }; stock.sauver(); chanterMorceau(m, defi, boss); } },
   });
 }
 
@@ -1062,11 +1112,12 @@ async function ecranMorceaux(message = '', jete = null) {
   const recus = [...new Map(aEcouter.map((r) => [r.id, r])).values()].map((r) => ({ r, m: tous.find((m) => m.id === r.id) })).filter((x) => x.m);
   const nouveaux = courrier.nouveautes(profil, ajoutes).filter((m) => !recus.some((x) => x.m.id === m.id));
   const tuile = (m, bouton) => `<div class="cadre"${m.niveau ? ` data-niveau="${m.niveau}"` : ''}><button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span>
-      ${m.auteur || m.histoire || m.par ? `<small>${esc(m.auteur ?? m.histoire ?? `Ajouté par ${m.par}`)}</small>` : ''}${m.horsPartage && synchro.active ? '<small>Sur cet appareil seulement</small>' : ''}${m.niveau ? `<i class="niveau" role="img" aria-label="${NIVEAUX[m.niveau - 1]}">${'<u></u>'.repeat(m.niveau)}</i>` : ''}${etoiles(profil.morceaux[m.id] ?? 0)}</button>
+      ${m.auteur || m.histoire || m.par ? `<small>${esc(m.auteur ?? m.histoire ?? `Ajouté par ${m.par}`)}</small>` : ''}${m.horsPartage && synchro.active ? '<small>Sur cet appareil seulement</small>' : ''}${m.niveau ? `<i class="niveau" role="img" aria-label="${NIVEAUX[m.niveau - 1]}">${'<u></u>'.repeat(m.niveau)}</i>` : ''}${etoiles(etoilesDe(m.id))}</button>
       ${bouton ? `<div class="sous">${autres().length && !m.horsPartage ? `<button class="oter" data-a="envoyer" data-id="${esc(m.id)}">Envoyer</button>` : ''}<button class="oter" data-a="${bouton}" data-id="${esc(m.id)}">${bouton === 'oublier' ? 'Supprimer' : 'Modifier'}</button></div>` : ''}</div>`;
   const signal = ecran(`${entete('morceaux')}<main class="page">
     ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}
     ${avisJete(jete)}
+    ${choixInstrument()}
     ${champRecherche('Chercher un morceau', esc(rechercheMorceaux))}
     ${recus.length ? `<section class="unite corail"><h2>Pour toi</h2><div class="tuiles">${recus.map(({ r, m }) => `<button class="tuile ${r.lu ? '' : 'neuve'}" data-a="ouvrir-recu" data-cle="${esc(r.cle)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span><small>De ${esc(r.de.nom)}</small></button>`).join('')}</div></section>` : ''}
     ${nouveaux.length ? `<section class="unite violet" data-nouveautes><h2>Nouveautés</h2><div class="tuiles">${nouveaux.slice(0, 8).map((m) => `<button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span>${m.auteur || m.par ? `<small>De ${esc(m.auteur ?? m.par)}</small>` : ''}</button>`).join('')}</div>
@@ -1088,11 +1139,12 @@ async function ecranMorceaux(message = '', jete = null) {
     envoyer: (b) => ecranEnvoyer(aEnvoyer(ajoutes.find((m) => m.id === b.dataset.id)), ecranMorceaux),
     niveau: (b) => {
       niveauChoisi = Number(b.dataset.n);
-      racine.querySelectorAll('.filtre button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      racine.querySelectorAll('[data-a=niveau]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       filtrer();
     },
+    instrument: changerInstrument(() => ecranMorceaux()),
     creer: () => ouvrirStudio(null, null, ecranMorceaux),
-    morceau: (b) => { const m = tous.find((x) => x.id === b.dataset.id); if (m.maison) lancerMaison(m); else jouerMorceau(m); },
+    morceau: (b) => { const m = tous.find((x) => x.id === b.dataset.id); ouvrirMorceau(m); },
     modifier: (b) => ecranFiche(importes.find((m) => m.id === b.dataset.id), importes),
     oublier: (b) => mettreALaCorbeille('morceau', ajoutes.find((m) => m.id === b.dataset.id), apresJete),
     'annuler-jete': jete && annulerJete(jete, ecranMorceaux),
@@ -1111,7 +1163,7 @@ async function ecranMorceaux(message = '', jete = null) {
 /* ---------- Chanter ---------- */
 
 // Les étoiles du chant vivent avec celles des morceaux : elles se partagent et se fusionnent de la même façon.
-const cleChant = (id) => `chant-${id}`;
+const { cleChant } = aventure;
 
 async function ecranChant() {
   const maison = (await stock.morceauxImportes().catch(() => [])).filter((m) => m.maison && m.notes.length);
@@ -1178,19 +1230,26 @@ function ecranParoles(m) {
   }, { signal });
 }
 
-function ouvrirChanson(chanson) {
+/** Sans options, on vient de « Chanter » : la chanson suivante y est le monstre suivant. defi et boss : voir jouerMorceau. */
+function ouvrirChanson(chanson, { defi = null, boss = null, suivant = CHANSONS[CHANSONS.indexOf(chanson) + 1 || -1] ?? null, suivre = suivant && (() => ouvrirChanson(suivant)), retour = ecranChant, melodies = null } = {}) {
+  const cle = cleChant(chanson.id);
+  const enAventure = combat(boss ? aventure.idBoss(boss) : cle, chanson.niveau, suivant && { id: cleChant(suivant.id), niveau: suivant.niveau }, !boss, boss);
+  if (boss && !enAventure.aventure) return ecranAventure();
+  if (enAventure.aventure && defi) Object.assign(enAventure.aventure, contreFantome(defi));
+  if (enAventure.aventure && !boss && !profil.petit && autres().some((p) => !p.petit)) {
+    enAventure.aventure.surDefier = () => ecranEnvoyer({ quoi: 'defi', id: cle, titre: chanson.titre, icone: '⚔️' }, () => ecranDefis());
+  }
   let lecteur = null;
-  const suivante = CHANSONS[CHANSONS.indexOf(chanson) + 1 || -1] ?? null;
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurChant(racine, {
-    chanson, profil, piano, son, reglages,
-    ...combat(cleChant(chanson.id), chanson.niveau, suivante && { id: cleChant(suivante.id), niveau: suivante.niveau }),
-    ...(suivante ? { surSuite: () => ouvrirChanson(suivante) } : {}),
+    chanson, profil, piano, son, reglages, melodies, ...enAventure,
+    ...(defi || boss ? { surSuite: retour } : suivre ? { surSuite: suivre } : {}),
     garderReglages: () => stock.sauver(),
     garderVoix: (midi) => { profil.voix = midi; profil.modif = Date.now(); stock.sauver(); },
-    surFin: (n) => { courrier.noterEssai(profil, cleChant(chanson.id), { reussi: n > 0 }); stock.noter(profil, 'morceaux', cleChant(chanson.id), n); },
-    surRetour: ecranChant,
+    surFin: (n) => { courrier.noterEssai(profil, cle, { reussi: n > 0 }); stock.noter(profil, 'morceaux', cle, n); },
+    surRetour: retour,
   });
+  return undefined;
 }
 
 /* ---------- Improviser et enregistrer ---------- */
@@ -1468,6 +1527,7 @@ function ecranReglages(message = '') {
   const signal = ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="accueil" aria-label="Retour">${ICONES.retour}</button><h1>Réglages</h1></header>
     ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}
     <section class="reglages"><h2>${esc(profil.avatar)} ${esc(profil.nom)}</h2>
+      <label>Je joue avec <select name="chante"><option value="" ${profil.chante ? '' : 'selected'}>🎹 le piano</option><option value="1" ${profil.chante ? 'selected' : ''}>🎤 ma voix</option></select></label>
       <label>Noms des notes <select name="notes">${NOMS.map(([v, n]) => `<option value="${v}" ${profil.notes === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <label>Affichage simple pour les petits <input type="checkbox" name="petit" ${profil.petit ? 'checked' : ''}></label>
       <label>Ouvrir toutes les leçons <input type="checkbox" name="toutOuvert" ${profil.toutOuvert ? 'checked' : ''}></label>
@@ -1520,8 +1580,9 @@ function ecranReglages(message = '') {
       } catch (erreur) { ecranReglages(`${erreur.message}.`); }
       return;
     }
-    if (['notes', 'petit', 'toutOuvert'].includes(name)) profil.modif = Date.now();
+    if (['notes', 'petit', 'toutOuvert', 'chante'].includes(name)) profil.modif = Date.now();
     if (name === 'notes') profil.notes = value;
+    else if (name === 'chante') profil.chante = !!value;
     else if (name === 'petit' || name === 'toutOuvert') profil[name] = checked;
     else if (name === 'metronome' || name === 'sonTablette') { reglages[name] = checked; racine.querySelector('.sons-claviers').innerHTML = choixSon() + lieuAccompagnement(); }
     else if (name === 'volume') reglages.volume = Number(value);

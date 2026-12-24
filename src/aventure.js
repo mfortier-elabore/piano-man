@@ -376,11 +376,11 @@ export function missions(profil, maintenant = Date.now()) {
 }
 
 /**
- * Une région sur la carte. ids : ses morceaux. Renvoie { battus, total, seuil, ouvert (le boss se montre), libere }.
+ * Une région sur la carte. ids : ses morceaux, battus au piano ou à la voix. Renvoie { battus, total, seuil, ouvert (le boss se montre), libere }.
  */
 export function etatRegion(profil, cle, ids) {
   const h = heros(profil);
-  const battus = ids.filter((id) => h.pleins[id] || h.demis[id]).length;
+  const battus = ids.filter((id) => [id, cleChant(id)].some((c) => h.pleins[c] || h.demis[c])).length;
   const seuil = Math.min(ids.length, Math.max(2, Math.ceil(ids.length / 2)));
   return { battus, total: ids.length, seuil, ouvert: battus >= seuil, libere: !!h.boss[cle] };
 }
@@ -410,6 +410,19 @@ export const ecrireTrace = (forces) => forces.map((f) => Math.min(35, Math.round
 export const lireTrace = (s) => [...s].map((c) => parseInt(c, 36) / QUART);
 /** Dégâts d'une trace, comme on les montre : dix par coup parfait. */
 export const scoreTrace = (s) => Math.round(lireTrace(s).reduce((a, f) => a + f, 0) * 10);
+/** Ce qu'un combat a donné après cette part (0 à 1) de ses notes. */
+export function partGagnee(forces, part) {
+  const x = Math.min(1, Math.max(0, part)) * forces.length;
+  return forces.reduce((somme, f, i) => somme + f * Math.min(1, Math.max(0, x - i)), 0);
+}
+/** Le même combat, même total, étalé sur un autre nombre de notes : une voix chante moins de notes que deux mains n'en jouent. */
+export const etaler = (forces, n) => Array.from({ length: n }, (_, i) => partGagnee(forces, (i + 1) / n) - partGagnee(forces, i / n));
+
+/* Les combats chantés se rangent à part de ceux joués au piano, avec la même forme. */
+export const cleChant = (id) => `chant-${id}`;
+export const estChante = (cle) => cle.startsWith('chant-');
+export const morceauDe = (cle) => cle.replace(/^chant-/, '');
+
 const cleDuel = (adversaire, id) => `${adversaire}|${id}`;
 
 const traceValide = (t) => !!t && typeof t.s === 'string' && TRACE.test(t.s) && Number.isFinite(t.v) && t.v >= 30 && t.v <= 120;
@@ -557,6 +570,11 @@ export class Combat {
 
   /** Dégâts faits jusqu'ici, comptés comme ceux d'une trace. */
   get score() { return Math.round(this.somme * 10); }
+
+  /** Des notes qu'on va refaire : ce qu'elles ont donné ne compte plus au pointage. */
+  oublier(notes) {
+    for (const n of notes) { this.somme -= this.forces.get(n) ?? 0; this.forces.delete(n); }
+  }
 
   /** Trace du combat : un caractère par note, dans l'ordre donné, pour qu'un autre joueur affronte ce combat plus tard. */
   trace(notes) { return ecrireTrace(notes.map((n) => this.forces.get(n) ?? 0)); }

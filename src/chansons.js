@@ -121,9 +121,11 @@ const PAROLES = {
     Yan-kee Doo-dle, keep it up, / Yan-kee Doo-dle dan-_-dy, / Mind the mu-sic and the step / And with the girls be han-dy.`,
 };
 
+const ENSEMBLE = 0.05; // temps : des notes plus proches forment un accord, même enregistrées à la main
+const TROP_VITE = 260; // ms : plus brève, une note ne se chante pas (voir COURTE dans chant.js)
 const melodieDe = (notes) => (notes.some((n) => n.main === 'D') ? 'D' : 'G');
 const base = (m) => ({ id: m.id, titre: m.titre, histoire: m.histoire, icone: iconeMorceau(m), niveau: m.niveau, bpm: m.tempos[0].bpm, longueur: m.longueur, mesures: m.mesures });
-const poser = (s, { midi, debut, duree }) => ({ ...s, midi, debut, duree });
+const poser = (s, { midi, debut, duree, autres }) => ({ ...s, midi, debut, duree, ...(autres ? { autres } : {}) });
 
 function chanson(id, groupe, langue) {
   const m = MORCEAUX[id];
@@ -149,23 +151,88 @@ export const CHANSONS = [
   ...groupe('ailleurs', 'mouton mcdonald saints susanna grace clementine bonnie riviere yankee', 'En anglais'),
 ];
 
-/* ---------- Airs créés dans la famille ---------- */
+/* ---------- Airs créés dans la famille et morceaux sans paroles ---------- */
+
+/** Mélodies qu'on peut tirer d'un morceau : la plus haute (toujours), la plus basse des accords, ou la main gauche. */
+export const VOIES_CHANT = [['haut', 'La plus haute'], ['bas', 'La plus basse'], ['gauche', 'Main gauche']];
+const mainDe = (notes, voie) => (voie === 'gauche' && notes.some((n) => n.main === 'G') ? 'G' : melodieDe(notes));
+
+/** Notes de la mélodie, avec la note d'origine : [{ debut, duree, midi, autres, source }]. autres : le reste de l'accord. */
+function tirerMelodie(morceau, voie) {
+  const main = mainDe(morceau.notes, voie);
+  const bas = voie === 'bas';
+  // Des paroles déjà placées comptent sur les mêmes notes qu'avant : on ne regroupe et on n'écarte alors rien de plus.
+  const fidele = !!morceau.paroles;
+  const accords = [];
+  for (const n of morceau.notes.filter((x) => x.main === main).sort((a, b) => a.debut - b.debut)) {
+    const a = accords.at(-1);
+    if (a && n.debut - a[0].debut < (fidele ? 1e-9 : ENSEMBLE)) a.push(n); else accords.push([n]);
+  }
+  const choisies = [];
+  for (const accord of accords) {
+    const n = accord.reduce((x, y) => ((bas ? y.midi < x.midi : y.midi > x.midi) ? y : x));
+    // Une note qui sonne encore nettement au-dessus, c'est la mélodie qui tient : celle-ci n'est que l'accompagnement.
+    const tenue = choisies.at(-1);
+    if (!fidele && tenue && (bas ? tenue.source.midi < n.midi : tenue.source.midi > n.midi)
+      && tenue.source.debut + tenue.source.duree > n.debut + Math.max(0.25, n.duree * 0.6)) continue;
+    choisies.push({ source: n, accord });
+  }
+  const tri = choisies.map((c) => c.source.midi).sort((a, b) => a - b);
+  const milieu = tri[Math.floor(tri.length / 2)] ?? 60;
+  return choisies.map(({ source, accord }, i) => {
+    const saut = Math.abs(source.midi - milieu) > 9 ? -12 * Math.round((source.midi - milieu) / 12) : 0;
+    const autres = [...new Set(accord.map((n) => n.midi))].filter((m) => (m - source.midi) % 12).map((m) => m + saut);
+    return { debut: source.debut, duree: Math.min(source.duree, (choisies[i + 1]?.source.debut ?? Infinity) - source.debut), midi: source.midi + saut, source, ...(autres.length ? { autres } : {}) };
+  });
+}
 
 /** Une seule note à la fois : la plus haute de la main droite, sinon de la gauche. Les notes trop loin changent d'octave. */
-export function melodieChantable(morceau) {
-  const main = melodieDe(morceau.notes);
-  const parDebut = new Map();
-  for (const n of morceau.notes) {
-    if (n.main !== main) continue;
-    const autre = parDebut.get(n.debut);
-    if (!autre || n.midi > autre.midi) parDebut.set(n.debut, n);
+export const melodieChantable = (morceau, voie = 'haut') => tirerMelodie(morceau, voie).map(({ source, ...n }) => n);
+
+/** Les mélodies au choix pour ce morceau. Une seule quand le choix ne changerait rien. */
+export function voiesDe(morceau) {
+  if (morceau.paroles) return ['haut'];
+  const melodie = tirerMelodie(morceau, 'haut');
+  const accords = melodie.filter((n) => n.autres).length;
+  const gauche = melodieDe(morceau.notes) === 'D' && morceau.notes.filter((n) => n.main === 'G').length >= 8;
+  return ['haut', ...(accords >= Math.max(3, melodie.length * 0.1) ? ['bas'] : []), ...(gauche ? ['gauche'] : [])];
+}
+
+/** Temps battu : la noire, ou la noire pointée en 6/8. */
+const temps = (m) => (m?.den === 8 ? 1.5 : 1);
+
+/**
+ * Un passage trop rapide pour la voix : on ne garde qu'une note par temps, la plus longue, sinon la première.
+ * Renvoie les notes telles quelles si l'air se chante déjà.
+ */
+function simplifier(notes, { tempos, mesures }) {
+  const ms = 60000 / tempos[0].bpm;
+  if (notes.filter((n) => n.duree * ms < TROP_VITE).length <= notes.length * 0.4) return notes;
+  const groupes = new Map();
+  for (const n of notes) {
+    const i = Math.max(0, mesures.findLastIndex((m) => m.debut <= n.debut + 1e-6));
+    let pas = temps(mesures[i]);
+    while (pas * ms < 400) pas *= 2;
+    const cle = `${i}|${Math.floor((n.debut - (mesures[i]?.debut ?? 0)) / pas + 1e-6)}`;
+    groupes.set(cle, [...(groupes.get(cle) ?? []), n]);
   }
-  const notes = [...parDebut.values()].sort((a, b) => a.debut - b.debut);
-  const milieu = [...notes].sort((a, b) => a.midi - b.midi)[Math.floor(notes.length / 2)]?.midi ?? 60;
-  return notes.map((n, i) => ({
-    debut: n.debut, duree: Math.min(n.duree, (notes[i + 1]?.debut ?? Infinity) - n.debut),
-    midi: Math.abs(n.midi - milieu) > 9 ? n.midi - 12 * Math.round((n.midi - milieu) / 12) : n.midi,
-  }));
+  return [...groupes.values()].map((g) => {
+    const fin = g.at(-1).debut + g.at(-1).duree;
+    let n = g.reduce((a, b) => (b.duree > a.duree + 1e-6 ? b : a));
+    if ((fin - n.debut) * ms < TROP_VITE) [n] = g;
+    return { ...n, duree: fin - n.debut };
+  });
+}
+
+/** Un tempo qui change : on déplace les notes pour que la chanson, chantée à un seul tempo, dure pareil. */
+function regulariser(c, tempos) {
+  if (tempos.length < 2) return c;
+  const [{ bpm }] = tempos;
+  const cumul = [0];
+  tempos.forEach((t, i) => { if (i) cumul.push(cumul[i - 1] + ((t.temps - tempos[i - 1].temps) * bpm) / tempos[i - 1].bpm); });
+  const quand = (b) => { const i = Math.max(0, tempos.findLastIndex((t) => t.temps <= b)); return cumul[i] + ((b - tempos[i].temps) * bpm) / tempos[i].bpm; };
+  const placer = (n) => ({ ...n, debut: quand(n.debut), duree: quand(n.debut + n.duree) - quand(n.debut) });
+  return { ...c, longueur: quand(c.longueur), mesures: c.mesures.map(placer), lignes: c.lignes.map((l) => l.map(placer)), accompagnement: c.accompagnement.map(placer), ...(c.air ? { air: c.air.map(placer) } : {}) };
 }
 
 /** Coupe les notes sans paroles en lignes courtes, de préférence à un silence ou à une barre de mesure. */
@@ -185,8 +252,9 @@ function couperLignes(notes, mesures) {
  * Leçon maison → chanson. Les paroles sont facultatives et peuvent mal compter :
  * les notes en trop se chantent sur « la », les syllabes en trop rejoignent la dernière note.
  */
-export function chansonMaison(morceau) {
-  const notes = melodieChantable(morceau);
+export function chansonMaison(morceau, voie = 'haut') {
+  const melodie = tirerMelodie(morceau, voie);
+  const notes = morceau.paroles ? melodie : simplifier(melodie, morceau);
   const lignes = [];
   let i = 0;
   for (const syllabes of lireParoles(morceau.paroles ?? '')) {
@@ -200,8 +268,16 @@ export function chansonMaison(morceau) {
     }
   }
   if (i < notes.length) lignes.push(...couperLignes(notes.slice(i), morceau.mesures).map((l) => l.map((n) => poser({ texte: 'la', finMot: true }, n))));
-  return { ...base(morceau), auteur: morceau.auteur, maison: true, lignes, accompagnement: morceau.notes.filter((n) => n.main !== melodieDe(morceau.notes)) };
+  const main = mainDe(morceau.notes, voie);
+  // Ce que la voix ne chante pas dans sa main (accords, notes rapides) : joué avec l'air, à la même octave.
+  const chantees = new Map(melodie.map((n) => [n.source, n]));
+  const reste = morceau.notes.filter((n) => n.main === main && !chantees.has(n));
+  const air = reste.length || notes !== melodie ? [...melodie.map(({ debut, duree, midi }) => ({ debut, duree, midi })), ...reste.map(({ debut, duree, midi }) => ({ debut, duree, midi }))] : null;
+  return regulariser({ ...base(morceau), auteur: morceau.auteur, maison: !!morceau.maison, lignes, accompagnement: morceau.notes.filter((n) => n.main !== main), ...(air ? { air } : {}) }, morceau.tempos);
 }
+
+/** N'importe quel morceau, à chanter : avec ses paroles si on les a, sinon sur « la ». */
+export const chansonDe = (morceau, voie) => CHANSONS.find((c) => c.id === morceau.id) ?? chansonMaison(morceau, voie);
 
 /** Décale la chanson pour que son milieu tombe sur la note confortable de la personne (voix, en demi-tons MIDI). */
 export function transposer(c, voix) {
@@ -213,7 +289,8 @@ export function transposer(c, voix) {
   const ton = ((((ecart + 6) % 12) + 12) % 12) - 6;
   return {
     ...c, ecart,
-    lignes: c.lignes.map((l) => l.map((n) => ({ ...n, midi: n.midi + ecart }))),
+    lignes: c.lignes.map((l) => l.map((n) => ({ ...n, midi: n.midi + ecart, ...(n.autres ? { autres: n.autres.map((m) => m + ecart) } : {}) }))),
+    ...(c.air ? { air: c.air.map((n) => ({ ...n, midi: n.midi + ecart })) } : {}),
     accompagnement: c.accompagnement.map((n) => ({ ...n, midi: n.midi + ton })),
   };
 }

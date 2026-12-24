@@ -6,6 +6,9 @@ import { proposerPas } from './lecon-maison.js';
 const TROU = 60; // ms : un silence plus long sépare deux notes
 const COURTE = 110; // ms : plus bref, c'est un glissé ou une consonne
 const CREUX = 9; // dB : une baisse nette au milieu d'une hauteur (« la la »). Une voix d'enfant qui tient une note faiblit déjà de 6 à 8 dB.
+// Un « l » chanté sans couper la voix creuse moins, mais il remonte vite et brouille un instant la hauteur et la netteté du son.
+// Une note tenue qui faiblit ne fait pas les deux à la fois. Réglé sur de vrais essais.
+const LEGER = { creux: 3.5, montee: 5, remous: 0.35, clarte: 0.965 };
 const CHANGER = 7; // coût d'une nouvelle note : une glissade d'environ 100 ms coûte moins cher, une vraie note plus
 
 const milieu = (liste) => centile(liste, 0.5);
@@ -47,17 +50,31 @@ function suivreHauteurs(hauteurs) {
 }
 
 /** Endroits où la voix faiblit puis reprend sans changer de hauteur : la reprise commence une nouvelle note. */
-function reprises(niveaux, pas) {
+function reprises(trames, pas) {
+  const niveaux = trames.map((f) => f.niveau);
   const large = Math.round(160 / pas);
   const r = [];
   for (let i = 2; i < niveaux.length - 2; i++) {
     if (niveaux[i] > niveaux[i - 1] || niveaux[i] >= niveaux[i + 1]) continue;
     const avant = Math.max(...niveaux.slice(Math.max(0, i - large), i));
     const apres = Math.max(...niveaux.slice(i + 1, i + 1 + large));
-    if (Math.min(avant, apres) - niveaux[i] < CREUX) continue;
+    const creux = Math.min(avant, apres) - niveaux[i];
+    if (creux < CREUX && !(creux >= LEGER.creux && consonneChantee(trames, i, pas))) continue;
     if (r.length && (i - r.at(-1)) * pas < COURTE) { if (niveaux[i] < niveaux[r.at(-1)]) r[r.length - 1] = i; } else r.push(i);
   }
   return r;
+}
+
+/** Autour de ce petit creux, la voix remonte-t-elle d'un coup, avec une hauteur et une netteté troublées, comme sur « la la » ? */
+function consonneChantee(trames, i, pas) {
+  const n = (ms) => Math.round(ms / pas);
+  let montee = 0;
+  for (let k = i; k < Math.min(trames.length - 3, i + n(90)); k++) montee = Math.max(montee, trames[k + n(50)]?.niveau - trames[k].niveau || 0);
+  if (montee < LEGER.montee) return false;
+  const autour = trames.slice(Math.max(0, i - n(70)), i + n(90));
+  if (Math.min(...autour.map((f) => f.clarte)) > LEGER.clarte) return false;
+  const apres = trames.slice(i + n(90), i + n(230)).map((f) => f.brut);
+  return apres.length > 0 && Math.max(...autour.map((f) => Math.abs(f.brut - milieu(apres)))) >= LEGER.remous;
 }
 
 /** Hauteur une fois la note installée : l'attaque et la toute fin glissent souvent. */
@@ -65,7 +82,7 @@ const tenue = ({ trames }) => milieu(trames.slice(Math.floor(trames.length * 0.3
 
 /** Trames { t, midi, clarte, niveau } → notes { debut, duree, midi } en ms. */
 export function notesDeVoix(trames, { seuil = seuilDe(trames) } = {}) {
-  const x = trames.map((f) => ({ t: f.t, niveau: f.niveau, h: entendue(f, seuil) ? f.midi : null }));
+  const x = trames.map((f) => ({ t: f.t, niveau: f.niveau, clarte: f.clarte, h: entendue(f, seuil) ? f.midi : null }));
   // La médiane sur cinq mesures efface les sauts d'octave d'un instant.
   const lisse = x.map((f, i) => (f.h === null ? null : milieu(x.slice(Math.max(0, i - 2), i + 3).map((v) => v.h).filter((h) => h !== null))));
   const stables = lisse.filter((h, i) => h !== null && i && lisse[i - 1] !== null && Math.abs(h - lisse[i - 1]) < 0.15);
@@ -78,7 +95,7 @@ export function notesDeVoix(trames, { seuil = seuilDe(trames) } = {}) {
   x.forEach((f, i) => {
     if (lisse[i] === null) return;
     const s = souffles.at(-1);
-    const trame = { t: f.t, niveau: f.niveau, h: lisse[i] - accord };
+    const trame = { t: f.t, niveau: f.niveau, clarte: f.clarte, brut: f.h ?? lisse[i], h: lisse[i] - accord };
     if (s && f.t - s.at(-1).t <= TROU) s.push(trame); else souffles.push([trame]);
   });
 
@@ -86,7 +103,7 @@ export function notesDeVoix(trames, { seuil = seuilDe(trames) } = {}) {
   const notes = [];
   for (const s of souffles) {
     const hauteurs = suivreHauteurs(s.map((f) => f.h));
-    const coupes = new Set(reprises(s.map((f) => f.niveau), pas));
+    const coupes = new Set(reprises(s, pas));
     const segments = [];
     s.forEach((f, i) => {
       if (!i || hauteurs[i] !== hauteurs[i - 1] || coupes.has(i)) segments.push({ reprise: coupes.has(i), trames: [] });

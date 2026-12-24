@@ -5,7 +5,7 @@ import { Scene } from './scene.js';
 import { ICONES, cable, etoiles } from './dessins.js';
 import { VOIES } from './midi.js';
 import { Arene } from './arene.js';
-import { Combat } from './aventure.js';
+import { Combat, etaler } from './aventure.js';
 
 const MODES = [['ecoute', 'oreille', 'Écouter'], ['attente', 'main', 'À mon rythme'], ['tempo', 'metronome', 'Au tempo']];
 // En aventure, les mêmes façons de jouer portent le nom du combat, le vrai combat en premier.
@@ -66,7 +66,7 @@ export class LecteurMorceau {
       </section>
       <p class="avis" role="status" hidden></p>
       ${Arene.html(this.aventure, this.profil)}
-      ${this.aventure ? `<p class="pointage" hidden><span><b>${esc(this.profil.avatar)}</b> <i data-moi>0</i></span><span>${this.aventure.fantome?.direct ? '🔗' : '👻'} <b>${esc(this.aventure.fantome?.avatar ?? '')}</b> ${esc(this.aventure.fantome?.nom ?? '')} <i data-lui>0</i></span></p>` : ''}
+      ${Arene.pointage(this.aventure, this.profil)}
       <div class="scene"><canvas></canvas><div class="decompte" hidden></div><div class="voile" hidden></div></div>
     </main>`;
     this.$ = (s) => this.racine.querySelector(s);
@@ -196,21 +196,30 @@ export class LecteurMorceau {
   preparerDuel() {
     const { fantome } = this.aventure;
     // fantome.direct : un joueur en direct. Son pointage arrive par le réseau (direct.lui) au lieu d'une trace.
-    this.duel = fantome && this.combat?.feroce && (fantome.direct || fantome.forces.length === this.moteur.eleve.length) ? { suivant: 0, somme: 0, affiche: '' } : null;
+    this.duel = fantome && this.combat?.feroce && (fantome.direct || fantome.chante || fantome.forces.length === this.moteur.eleve.length) ? { suivant: 0, somme: 0, affiche: '' } : null;
+    if (this.duel && fantome.chante) {
+      // Le combat chanté est étalé sur mes notes, sans changer son total.
+      const n = this.moteur.eleve.length;
+      this.duel.forces = etaler(fantome.forces, n);
+      fantome.echelle = fantome.forces.length / n;
+    }
     this.racine.querySelector('.jeu').classList.toggle('en-duel', !!fantome);
     this.$('.pointage').hidden = !this.duel;
     if (fantome && !this.duel && this.combat) { this.$('.avis').textContent = 'Ce morceau a changé depuis le combat du fantôme : pas de duel cette fois.'; this.$('.avis').hidden = false; }
     this.montrerDuel();
   }
 
+  /** Mon pointage. echelle : contre le fantôme d'une voix, dont la mélodie a moins de notes que le piano. */
+  get score() { return Math.round(this.combat.score * (this.aventure.fantome.echelle ?? 1)); }
+
   /** Le fantôme marque ses points au moment où ses notes passent. */
   montrerDuel() {
     const d = this.duel;
     if (!d) return;
     const { eleve, pos } = this.moteur;
-    const { direct, forces } = this.aventure.fantome;
+    const { direct, forces } = { ...this.aventure.fantome, ...(d.forces ? { forces: d.forces } : {}) };
     while (!direct && d.suivant < eleve.length && eleve[d.suivant].debut <= pos + 1e-6 && this.moteur.enCours) d.somme += forces[d.suivant++];
-    const [moi, lui] = [this.combat.score, direct ? direct.lui : Math.round(d.somme * 10)];
+    const [moi, lui] = [this.score, direct ? direct.lui : Math.round(d.somme * 10)];
     if (d.affiche === `${moi}/${lui}`) return;
     d.affiche = `${moi}/${lui}`;
     direct?.marquer(moi);
@@ -231,9 +240,7 @@ export class LecteurMorceau {
     if (this.aventure.fantome.direct) return this.aventure.finDuel(this.combat.score);
     const { nom, score } = this.aventure.fantome;
     this.$('[data-lui]').textContent = score;
-    const { gagne, or } = this.aventure.finDuel(this.combat.score);
-    return gagne ? `<p class="promotion">👻 Tu bats le fantôme de ${esc(nom)} : ${this.combat.score} contre ${score} !${or ? ` <b>💰 +${or}</b>` : ''}</p>`
-      : `<p class="prochain">👻 Le fantôme de ${esc(nom)} garde l’avantage : ${score} contre ${this.combat.score}.</p>`;
+    return Arene.issueDuel(nom, this.score, score, this.aventure.finDuel(this.score));
   }
 
   /** Combat féroce : la durée compte aussi. La touche se relève, on juge la tenue de la note. */
@@ -264,8 +271,7 @@ export class LecteurMorceau {
     } else {
       const recus = this.combat.erreur();
       const { aide } = this.combat;
-      const aides = this.aventure.aides ?? {};
-      this.arene.animer(!feroce ? 'esquive' : aide === 'pare' ? 'garde' : 'riposte', !feroce ? '' : aide === 'pare' ? `${aides.pare ?? '🐾'} arrête le coup !` : aide === 'releve' ? `${aides.releve ?? '🐾'} te relève !` : e.type === 'manquee' ? 'Manqué' : 'Fausse note');
+      this.arene.riposter(e.type === 'manquee' ? 'Manqué' : 'Fausse note');
       this.suiteCritiques = 0;
       if (feroce && aide !== 'pare') this.scene.reagir('riposte', performance.now());
       if (recus) this.arene.degats(recus, 'heros');

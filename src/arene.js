@@ -14,6 +14,18 @@ export class Arene {
         <em class="mot"></em><div class="vie" role="img"><i></i></div><span>${esc(aventure.monstre.nom)}${ELEMENTS[aventure.monstre.faiblesse] ? ` <i class="crainte" title="Craint ${ELEMENTS[aventure.monstre.faiblesse][1]}">${ELEMENTS[aventure.monstre.faiblesse][0]}</i>` : ''}</span><b class="monstre">${imageDe(aventure.monstre.dessin) ? `<img src="${imageDe(aventure.monstre.dessin)}" alt="">` : esc(aventure.monstre.dessin)}</b></div>` : '';
   }
 
+  /** Les deux pointages d'un duel, contre un fantôme ou un joueur en direct. */
+  static pointage(aventure, profil) {
+    const { avatar = '', nom = '', direct } = aventure?.fantome ?? {};
+    return aventure ? `<p class="pointage" hidden><span><b>${esc(profil.avatar)}</b> <i data-moi>0</i></span><span>${direct ? '🔗' : '👻'} <b>${esc(avatar)}</b> ${esc(nom)} <i data-lui>0</i></span></p>` : '';
+  }
+
+  /** La phrase qui dit qui a gagné contre le fantôme. */
+  static issueDuel(nom, moi, lui, { gagne, or }) {
+    return gagne ? `<p class="promotion">👻 Tu bats le fantôme de ${esc(nom)} : ${moi} contre ${lui} !${or ? ` <b>💰 +${or}</b>` : ''}</p>`
+      : `<p class="prochain">👻 Le fantôme de ${esc(nom)} garde l’avantage : ${lui} contre ${moi}.</p>`;
+  }
+
   constructor(racine, aventure) {
     this.el = racine.querySelector('.arene');
     this.aventure = aventure;
@@ -65,6 +77,13 @@ export class Arene {
     const serie = this.combat.serie >= 3 ? ` ×${this.combat.serie}` : '';
     this.$('.mot').textContent = mot ? `${mot}${serie}` : '';
     this.$('.mot').dataset.genre = geste;
+  }
+
+  /** Le monstre riposte, sauf si le compagnon s'interpose ou relève le héros. faute : ce qui a causé le coup. */
+  riposter(faute) {
+    const { feroce, aide } = this.combat;
+    const { pare = '🐾', releve = '🐾' } = this.aventure.aides ?? {};
+    this.animer(!feroce ? 'esquive' : aide === 'pare' ? 'garde' : 'riposte', !feroce ? '' : aide === 'pare' ? `${pare} arrête le coup !` : aide === 'releve' ? `${releve} te relève !` : faute);
   }
 
   /** Fait monter un chiffre de dégâts au-dessus du monstre, ou du héros quand le monstre riposte. */

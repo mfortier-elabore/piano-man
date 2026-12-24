@@ -49,7 +49,7 @@ function fauxMicro(fuite) {
 
 let echecs = 0;
 const filtre = process.argv[2] ?? '';
-async function lancer(nom, action, { midi = true, fuite = 0, viewport = { width: 1280, height: 752 }, refus = false, profil = null } = {}) {
+async function lancer(nom, action, { midi = true, fuite = 0, viewport = { width: 1280, height: 752 }, refus = false, profil = null, autre = null } = {}) {
   if (!nom.includes(filtre)) return;
   const contexte = await nav.newContext({ viewport, locale: 'fr-CA' });
   const page = await contexte.newPage();
@@ -58,7 +58,7 @@ async function lancer(nom, action, { midi = true, fuite = 0, viewport = { width:
   page.on('console', (m) => { if (m.type() === 'error') erreurs.push(m.text()); });
   await page.addInitScript(midi ? { path: path.join(racine, 'tests/faux-midi.js') } : () => { navigator.requestMIDIAccess = undefined; });
   await page.addInitScript(refus ? () => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('', 'NotAllowedError'); }; } : fauxMicro, fuite);
-  if (profil) await page.addInitScript((p) => { localStorage['piano-man:v1'] ??= JSON.stringify({ profils: [{ id: 'p1', nom: 'Test', avatar: '🦉', petit: false, notes: 'solfege', lecons: {}, morceaux: {}, ...p }], reglages: {} }); }, profil);
+  if (profil) await page.addInitScript(([p, autre]) => { localStorage['piano-man:v1'] ??= JSON.stringify({ profils: [{ id: 'p1', nom: 'Test', avatar: '🦉', petit: false, notes: 'solfege', lecons: {}, morceaux: {}, ...p }, ...(autre ? [autre] : [])], reglages: {} }); }, [profil, autre]);
   try {
     await page.goto(profil ? new URL('..', url).href : url);
     if (profil) {
@@ -390,10 +390,11 @@ await Promise.all([
     await apercu(page, 'combat-victoire');
     assert.ok(await page.locator('.arene.vaincu').count(), 'monstre battu');
     assert.equal(await page.locator('.resultat .pleine').count(), 3);
-    assert.equal(await page.textContent('.butin b'), '💰 +30');
+    assert.equal(await page.textContent('.butin b'), '💰 +50');
     const p = (await etat(page)).profils[0];
-    assert.deepEqual([p.heros.or, p.heros.pleins['chant-clair'], p.morceaux['chant-clair']], [30, 3, 3]);
-    assert.deepEqual(p.heros.traces, {}, 'un combat chanté ne laisse pas de fantôme pour le piano');
+    assert.deepEqual([p.heros.or, p.heros.pleins['chant-clair'], p.morceaux['chant-clair']], [50, 3, 3]);
+    assert.deepEqual(Object.keys(p.heros.traces), ['chant-clair'], 'le combat chanté laisse son propre fantôme, à part du piano');
+    assert.equal(p.heros.traces['chant-clair'].v, 100);
     await page.click('.resultat [data-a=suite]');
     await page.waitForFunction(() => document.querySelector('.barre h1').textContent !== 'Au clair de la lune');
   }, { profil: { voix: 62, heros: { actif: true } } }),
@@ -436,6 +437,74 @@ await Promise.all([
     assert.ok(await page.evaluate(() => document.querySelector('.resultat').getBoundingClientRect().top >= document.querySelector('.scene').getBoundingClientRect().top - 1), 'le bilan ne couvre pas le bandeau');
     assert.ok(!await debordement(page), 'fin sur téléphone couché');
   }, { profil: { voix: 62, heros: { actif: true } }, viewport: { width: 780, height: 360 } }),
+  lancer('voix à la place du piano : choix sur l’accueil, morceau, puis défi contre un fantôme joué au piano', async (page) => {
+    await page.click('nav [data-a=accueil]');
+    await page.click('[data-a=instrument][data-v=voix]');
+    assert.equal((await etat(page)).profils[0].chante, true);
+    assert.ok((await etat(page)).profils[0].modif, 'le choix suit le joueur sur ses appareils');
+    await apercu(page, 'voix-accueil');
+    assert.ok(!await debordement(page), 'accueil');
+    await page.click('nav [data-a=morceaux]');
+    await page.waitForSelector('[data-id=clair]');
+    await apercu(page, 'voix-morceaux');
+    await page.click('[data-id=prelude]');
+    await page.waitForSelector('.jeu.chant');
+    assert.match(await page.textContent('.ligne-chant'), /la la/, 'sans paroles, on chante sur la');
+    assert.equal(await page.locator('[name=melodie]').count(), 0);
+    await page.click('[data-a=retour]');
+    await page.click('nav [data-a=accueil]');
+    await page.click('.carte-aventure');
+    await page.click('[data-a=defis]');
+    await page.waitForSelector('.defi');
+    assert.match(await page.textContent('.defi'), /Léa a fait 750 dégâts.*au piano/s);
+    await apercu(page, 'voix-defis');
+    await page.click('[data-a=defier]');
+    assert.match(await page.textContent('.annonce-combat'), /fantôme de Léa t’attend : 750 dégâts/);
+    assert.equal(await page.locator('[name=lent]').count(), 0, 'à la vitesse du fantôme');
+    await page.click('[data-a=chanter]');
+    await page.waitForSelector('text=Pour un défi, mets des écouteurs');
+    await page.check('[name=ecouteurs]');
+    await apercu(page, 'voix-defi-accueil');
+    const duree = await chanterApp(page, 'clair', 62);
+    await page.waitForFunction(() => Number(document.querySelector('[data-lui]').textContent) > 100 && Number(document.querySelector('[data-moi]').textContent) > 100, null, { timeout: 20000 });
+    assert.ok(!await debordement(page), 'duel');
+    await apercu(page, 'voix-duel');
+    await page.waitForSelector('.resultat', { timeout: duree });
+    await apercu(page, 'voix-duel-fin');
+    assert.ok(!await debordement(page), 'fin du duel');
+    assert.match(await page.textContent('.resultat .promotion'), /Tu bats le fantôme de Léa : \d+ contre 750.*\+15/s);
+    const p = (await etat(page)).profils[0];
+    assert.ok(p.heros.duels['p2|clair'] > 750);
+    assert.deepEqual([p.morceaux['chant-clair'], p.morceaux.clair], [3, undefined]);
+    await page.click('[data-a=lancer-defi]');
+    await page.waitForSelector('text=Qui veux-tu défier');
+  }, { profil: { voix: 62, heros: { actif: true } }, viewport: { width: 1280, height: 752 }, autre: { id: 'p2', nom: 'Léa', avatar: '🐸', petit: false, notes: 'solfege', lecons: {}, morceaux: {}, heros: { actif: true, traces: { clair: { s: '3'.repeat(100), v: 100 } } } } }),
+  lancer('voix à la place du piano : la carte mène au boss, qu’on chante, et un morceau ajouté offre plusieurs mélodies', async (page) => {
+    await page.evaluate(async () => {
+      const { garderMorceau } = await import(new URL('src/stockage.js', document.baseURI).href);
+      const notes = Array.from({ length: 16 }, (_, i) => [[i, 1, 72 - (i % 3), 'D'], [i, 1, 64, 'D'], [i, 1, 48 + (i % 4), 'G']]).flat().map(([debut, duree, midi, main]) => ({ debut, duree, midi, main }));
+      await garderMorceau({ id: 'imp-essai', titre: 'Essai à accords', niveau: 1, notes, longueur: 16, tempos: [{ temps: 0, bpm: 100 }], mesures: [0, 4, 8, 12].map((debut) => ({ debut, duree: 4, num: 4, den: 4 })), date: Date.now() });
+    });
+    await page.click('nav [data-a=morceaux]');
+    await page.click('.cadre [data-id=imp-essai][data-a=morceau]');
+    assert.deepEqual(await page.locator('[name=melodie] option').allTextContents(), ['La plus haute', 'La plus basse', 'Main gauche']);
+    await page.selectOption('[name=melodie]', 'gauche');
+    assert.equal(await page.inputValue('[name=melodie]'), 'gauche');
+    assert.deepEqual((await etat(page)).reglages.melodies, { 'imp-essai': 'gauche' });
+    await apercu(page, 'voix-melodie');
+    assert.ok(!await debordement(page), 'choix de la mélodie');
+    await page.click('[data-a=retour]');
+    await page.click('nav [data-a=accueil]');
+    await page.click('.carte-aventure');
+    await page.click('[data-a=carte]');
+    await apercu(page, 'voix-carte');
+    await page.click('[data-a=boss]');
+    await page.waitForSelector('.jeu.chant');
+    await page.check('[name=ecouteurs]');
+    assert.match(await page.textContent('.annonce-combat'), /Roi Crapaud/);
+    await page.click('[data-a=retour]');
+    await page.waitForSelector('.region');
+  }, { profil: { voix: 62, chante: true, heros: { actif: true, demis: Object.fromEntries(CHANSONS.filter((c) => c.groupe === 'comptines').map((c) => [`chant-${c.id}`, 1])) } }, viewport: { width: 390, height: 780 } }),
   lancer('application, petite tablette : écouter, écran caché, retour', async (page) => {
     assert.ok(!await debordement(page), 'liste');
     await page.click('[data-id=avignon]');
