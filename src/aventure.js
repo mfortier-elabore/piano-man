@@ -19,6 +19,9 @@ export const OR_REJOUER = 2;
 export const SERIE_SPECIALE = 8;
 /** Écart, en millisecondes, sous lequel une note est parfaite. */
 export const PARFAIT_MS = 80;
+// Le coup critique est rare : il faut d'abord enchaîner des notes parfaites, puis en placer une au plus juste.
+export const CRITIQUE_MS = 30;
+export const CHARGE_CRITIQUE = 4;
 const COUP_BIEN = 0.7;
 /** Une note plus courte que cela est jugée sur son attaque seulement. */
 export const TENUE_MIN_MS = 350;
@@ -123,7 +126,7 @@ export function heros(profil) {
   // Une invitation fermée ne revient pas d'un autre appareil : on retient quand elle l'a été.
   const ferme = entier(h?.ferme);
   const salon = [salonValide(h?.salon)].find((x) => x && x.t > ferme);
-  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), modif: entier(h?.modif), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}) };
+  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), modif: entier(h?.modif), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}) };
 }
 
 /** Achète un objet et le met tout de suite. Renvoie false s'il manque de l'or ou s'il est déjà acheté. */
@@ -199,7 +202,7 @@ export function fusionnerHeros(a, b) {
   const objets = [...new Set([...x.objets, ...y.objets])].sort();
   return { heros: heros({ heros: {
     actif: recent.actif, gagne: Math.max(x.gagne, y.gagne), battus: plusGrand('battus'), pleins: plusGrand('pleins'), demis: plusGrand('demis'),
-    objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'),
+    objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'), revers: plusGrand('revers'),
     salon: (x.salon?.t ?? 0) >= (y.salon?.t ?? 0) ? x.salon : y.salon, ferme: Math.max(x.ferme ?? 0, y.ferme ?? 0),
     traces: Object.fromEntries([...new Set([...Object.keys(x.traces), ...Object.keys(y.traces)])].sort().map((k) => [k, meilleureTrace(x.traces[k], y.traces[k])])),
   } }) };
@@ -244,7 +247,12 @@ export function defis(profil, autres) {
 export function duel(profil, adversaire, id, monScore, sonScore, maintenant = Date.now()) {
   const h = heros(profil);
   const cle = cleDuel(adversaire, id);
-  if (!h.actif || monScore <= sonScore) return { gagne: false, or: 0 };
+  if (!h.actif) return { gagne: false, or: 0 };
+  if (monScore <= sonScore) {
+    // Le revers est gardé : celui qui a lancé le défi voit qu'il a été relevé.
+    profil.heros = { ...h, revers: { ...h.revers, [cle]: Math.max(h.revers[cle] ?? 0, monScore) }, modif: maintenant };
+    return { gagne: false, or: 0 };
+  }
   const or = cle in h.duels ? 0 : OR_DUEL;
   profil.heros = { ...h, or: h.or + or, gagne: h.gagne + or, duels: { ...h.duels, [cle]: Math.max(h.duels[cle] ?? 0, monScore) }, modif: maintenant };
   return { gagne: true, or };
@@ -265,6 +273,8 @@ export class Combat {
     this.points = 0;
     this.serie = 0;
     this.meilleure = 0;
+    this.charge = 0; // notes parfaites d'affilée depuis le dernier coup critique
+    this.pretes = new Set(); // notes tenues dont l'attaque mérite un coup critique, s'il est bien relâché
     /** De -1 (le héros est battu) à 1 (le monstre est acculé). */
     this.equilibre = 0;
     // Des attaques parfaites acculent le monstre vers la fin du morceau ; bien tenir les notes y mène plus vite.
@@ -288,7 +298,8 @@ export class Combat {
   /**
    * Bonne note, attaquée avec tant de millisecondes d'écart. dureeMs : durée écrite de la note.
    * Renvoie { mot, special, degats, tenir } : les dégâts à montrer, et s'il reste à bien la relâcher.
-   * Une note courte attaquée au bon moment est déjà un coup critique.
+   * Après CHARGE_CRITIQUE notes parfaites d'affilée, une note attaquée à CRITIQUE_MS près est un coup critique
+   * (une note longue doit en plus être bien relâchée). Le coup critique vide la charge.
    */
   coup(ecartMs = 0, dureeMs = 0, note = null) {
     const parfait = !this.feroce || Math.abs(ecartMs) <= PARFAIT_MS;
@@ -296,25 +307,31 @@ export class Combat {
     this.meilleure = Math.max(this.meilleure, this.serie);
     const special = this.serie % SERIE_SPECIALE === 0;
     const tenir = this.feroce && dureeMs >= TENUE_MIN_MS;
-    const critique = this.feroce && parfait && !tenir;
+    const pointe = this.feroce && this.charge >= CHARGE_CRITIQUE && Math.abs(ecartMs) <= CRITIQUE_MS;
+    this.charge = pointe || !parfait ? 0 : this.charge + 1;
+    const critique = pointe && !tenir;
+    if (pointe && tenir && note) this.pretes.add(note);
     this.points += parfait ? 1 : COUP_BIEN;
-    const degats = this.frapper((parfait ? 1 : COUP_BIEN) * (special ? 2 : 1) * (critique ? 1.5 : 1), note);
+    // Une note courte et parfaite vaut 1,5 ; critique, le double.
+    const degats = this.frapper((parfait ? 1 : COUP_BIEN) * (special ? 2 : 1) * (critique ? 3 : this.feroce && parfait && !tenir ? 1.5 : 1), note);
     return { mot: critique ? 'critique' : parfait ? 'parfait' : ecartMs < 0 ? 'tot' : 'tard', special, degats, tenir };
   }
 
   /**
    * La note est relâchée après tenueMs, pour une durée écrite de dureeMs. Bien tenue, elle frappe encore ;
-   * attaquée et relâchée au bon moment, c'est un coup critique. Trop courte ou trop longue : rien de plus, rien de moins.
+   * si son attaque méritait un coup critique, c'en est un. Trop courte ou trop longue : rien de plus, rien de moins.
    */
   relache(tenueMs, dureeMs, attaqueParfaite, note = null) {
+    const critique = attaqueParfaite && this.pretes.delete(note);
     if (tenueMs < dureeMs * TENUE.de) return { mot: 'court', degats: 0 };
     if (tenueMs > dureeMs * TENUE.a + TENUE.graceMs) return { mot: 'long', degats: 0 };
-    return { mot: attaqueParfaite ? 'critique' : 'tenue', degats: this.frapper(attaqueParfaite ? 1 : 0.5, note) };
+    return { mot: critique ? 'critique' : 'tenue', degats: this.frapper(critique ? 2 : attaqueParfaite ? 1 : 0.5, note) };
   }
 
   /** Fausse note ou note manquée : la série repart de zéro et, en combat féroce, le monstre riposte. Renvoie les dégâts reçus. */
   erreur() {
     this.serie = 0;
+    this.charge = 0;
     if (!this.feroce) return 0;
     this.equilibre = Math.max(-1, this.equilibre - this.recul);
     return 12;

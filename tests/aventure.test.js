@@ -49,7 +49,37 @@ test('combat féroce : la ligne part du centre, le moment compte, les erreurs la
   assert.equal(new Combat(4, true).recul, 0.25);
 });
 
-test('combat féroce : la durée compte, attaque et relâchement au bon moment font un coup critique', () => {
+test('coup critique : rare, il se charge avec des notes parfaites et demande une attaque très juste', async () => {
+  const { CRITIQUE_MS, CHARGE_CRITIQUE } = await import('../src/aventure.js');
+  const c = new Combat(100, true);
+  const mots = (n, ecart = 0, duree = 100) => Array.from({ length: n }, () => c.coup(ecart, duree).mot);
+  assert.deepEqual(mots(CHARGE_CRITIQUE), Array(CHARGE_CRITIQUE).fill('parfait'), 'pas de critique sans charge');
+  assert.equal(c.coup(CRITIQUE_MS + 1, 100).mot, 'parfait', 'chargé, mais pas assez juste');
+  const coup = c.coup(-CRITIQUE_MS, 100);
+  assert.equal(coup.mot, 'critique');
+  assert.equal(c.coup(0, 100).mot, 'parfait', 'la charge est vidée');
+  // Un joueur parfait : au plus un critique toutes les cinq notes.
+  const tous = mots(50);
+  assert.equal(tous.filter((m) => m === 'critique').length, 10);
+  // Une note décalée ou une erreur vide la charge.
+  c.erreur(); mots(CHARGE_CRITIQUE); c.coup(200, 100);
+  assert.equal(c.coup(0, 100).mot, 'parfait');
+  c.erreur(); mots(CHARGE_CRITIQUE); c.erreur();
+  assert.equal(c.coup(0, 100).mot, 'parfait');
+  // Note longue : le critique attend un bon relâchement.
+  const longue = {};
+  c.erreur(); mots(CHARGE_CRITIQUE);
+  assert.deepEqual([c.coup(0, 1000, longue).mot, c.relache(1000, 1000, true, longue).mot], ['parfait', 'critique']);
+  assert.equal(c.relache(1000, 1000, true, longue).mot, 'tenue', 'une seule fois');
+  c.erreur(); mots(CHARGE_CRITIQUE);
+  c.coup(0, 1000, longue);
+  assert.equal(c.relache(100, 1000, true, longue).mot, 'court');
+  // En combat doux, jamais de critique.
+  const doux = new Combat(20);
+  assert.ok(Array.from({ length: 20 }, () => doux.coup(0, 100).mot).every((m) => m === 'parfait'));
+});
+
+test('combat féroce : la durée compte, attaque et relâchement au bon moment', () => {
   const c = new Combat(20, true);
   const longue = c.coup(0, 1000);
   assert.deepEqual([longue.mot, longue.tenir], ['parfait', true]);
@@ -57,12 +87,12 @@ test('combat féroce : la durée compte, attaque et relâchement au bon moment f
   assert.deepEqual(c.relache(500, 1000, true), { mot: 'court', degats: 0 });
   assert.deepEqual(c.relache(1700, 1000, true), { mot: 'long', degats: 0 });
   assert.equal(c.equilibre, avant, 'une note mal tenue n’enlève rien');
-  assert.equal(c.relache(1600, 1000, true).mot, 'critique');
+  assert.equal(c.relache(1600, 1000, true).mot, 'tenue');
   assert.ok(Math.abs(c.equilibre - 2 * avant) < 1e-9);
   assert.deepEqual(c.relache(900, 1000, false), { mot: 'tenue', degats: 6 });
   // Note courte : seule l'attaque est jugée.
   const courte = c.coup(10, TENUE_MIN_MS - 1);
-  assert.deepEqual([courte.mot, courte.tenir, courte.degats], ['critique', false, 18]);
+  assert.deepEqual([courte.mot, courte.tenir, courte.degats], ['parfait', false, 18]);
   assert.equal(c.coup(150, 100).mot, 'tard');
   // En combat doux, rien à tenir.
   assert.equal(new Combat(8).coup(0, 2000).tenir, false);
@@ -99,15 +129,15 @@ test('rang : monte avec l’or gagné, et le butin l’annonce', () => {
 });
 
 test('aventure reçue d’ailleurs : ce qui est étrange est corrigé', () => {
-  assert.deepEqual(heros(joueur({ actif: 'oui', or: -4, gagne: 'x', objets: ['dague', 'licorne'], porte: { arme: 'dague' }, battus: { a: 1, b: 'z' }, modif: 3.7 })), { actif: false, or: 0, gagne: 0, battus: { a: 1 }, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, modif: 3 });
-  assert.deepEqual(heros({}), { actif: false, or: 0, gagne: 0, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, modif: 0 });
+  assert.deepEqual(heros(joueur({ actif: 'oui', or: -4, gagne: 'x', objets: ['dague', 'licorne'], porte: { arme: 'dague' }, battus: { a: 1, b: 'z' }, modif: 3.7 })), { actif: false, or: 0, gagne: 0, battus: { a: 1 }, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, modif: 3 });
+  assert.deepEqual(heros({}), { actif: false, or: 0, gagne: 0, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, modif: 0 });
 });
 
 test('deux appareils : l’or ne se perd pas, le dernier choix d’activer gagne, l’ordre ne compte pas', () => {
   const ici = joueur({ actif: true, or: 30, gagne: 50, battus: { a: 20261224 }, pleins: { a: 2 }, demis: { a: 3 }, modif: 10 });
   const ailleurs = joueur({ actif: false, or: 10, gagne: 10, battus: { a: 20261223, b: 20261222 }, pleins: { a: 3, b: 1 }, modif: 20 });
   const f = fusionnerHeros(ici, ailleurs).heros;
-  assert.deepEqual(f, { actif: false, or: 50, gagne: 50, battus: { a: 20261224, b: 20261222 }, pleins: { a: 3, b: 1 }, demis: { a: 3 }, objets: [], porte: {}, traces: {}, duels: {}, modif: 20 });
+  assert.deepEqual(f, { actif: false, or: 50, gagne: 50, battus: { a: 20261224, b: 20261222 }, pleins: { a: 3, b: 1 }, demis: { a: 3 }, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, modif: 20 });
   assert.deepEqual(fusionnerHeros(ailleurs, ici).heros, f);
   assert.deepEqual(fusionnerHeros(joueur(), joueur()), {});
   assert.equal(fusionnerHeros(joueur(), ici).heros.or, 50);
@@ -120,7 +150,7 @@ test('deux appareils : l’or ne se perd pas, le dernier choix d’activer gagne
 
 test('aventure venue du réseau : vérifiée avant d’être gardée', async () => {
   const { verifier } = await import('../src/synchro.js');
-  assert.deepEqual(verifier('profil', 'a', JSON.stringify(joueur({ actif: true, or: 'beaucoup', gagne: 12 }))).heros, { actif: true, or: 12, gagne: 12, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, modif: 0 });
+  assert.deepEqual(verifier('profil', 'a', JSON.stringify(joueur({ actif: true, or: 'beaucoup', gagne: 12 }))).heros, { actif: true, or: 12, gagne: 12, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, modif: 0 });
   assert.equal('heros' in verifier('profil', 'a', JSON.stringify(joueur())), false);
 });
 

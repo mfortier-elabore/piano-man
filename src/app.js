@@ -366,14 +366,23 @@ async function ecranDefis() {
   if (profil !== pour || !pour) return;
   const trouver = (id) => MORCEAUX[id] ?? importes.find((m) => m.id === id);
   const liste = aventure.defis(profil, autres()).map((d) => ({ ...d, m: trouver(d.id) })).filter((d) => d.m);
+  const miens = Object.entries(aventure.heros(profil).traces).map(([id, t]) => ({ m: trouver(id), score: aventure.scoreTrace(t.s), v: t.v })).filter((x) => x.m);
+  const reponses = courrier.reponsesDefis(profil, stock.lire().profils);
   const carte = (d, i) => `<article class="courrier defi ${d.battu ? '' : 'neuf'}"><b>${esc(d.de.avatar)}</b>
     <p><strong>${esc(d.de.nom)}</strong> a fait ${d.score} dégâts sur « ${esc(d.m.titre)} »${d.trace.v === 100 ? '' : `, à ${d.trace.v} % de la vitesse`}
       <small>${d.battu ? 'Fantôme battu. ' : ''}${d.mien ? `Ton meilleur combat : ${d.mien}.` : 'Tu n’as pas encore de combat sur ce morceau.'}</small></p>
     <button class="${d.battu ? 'simple' : 'principal'}" data-a="defier" data-i="${i}">👻 ${d.battu ? 'Rejouer' : 'Défier'}</button></article>`;
   ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="aventure" aria-label="Retour">${ICONES.retour}</button><h1>Défis</h1></header>
     <p class="note-defis">Chaque vrai combat gagné sur un morceau laisse un fantôme. Les autres joueurs de la famille peuvent l’affronter plus tard, même quand tu n’es pas là : celui qui fait le plus de dégâts gagne.</p>
+    ${reponses.length ? `<section class="unite"><h2>Mes défis lancés</h2>${reponses.map((r) => carteReponse(r, false)).join('')}</section>` : ''}
+    ${miens.length && autres().some((p) => !p.petit) ? `<section class="unite"><h2>Lancer un défi</h2>${miens.map((x, i) => `<article class="courrier"><b>👻</b>
+      <p><strong>« ${esc(x.m.titre)} »</strong> Ton fantôme : ${x.score} dégâts${x.v === 100 ? '' : `, à ${x.v} % de la vitesse`}</p>
+      <button class="simple" data-a="lancer" data-i="${i}">✉️ Défier quelqu’un</button></article>`).join('')}</section>` : ''}
+    <section class="unite"><h2>Fantômes à affronter</h2>
     ${liste.length ? liste.map(carte).join('') : `<p class="fini">${autres().length ? 'Aucun fantôme pour l’instant. Gagne un combat dans Morceaux : le tien attendra les autres.' : 'Il faut au moins deux joueurs. Avec le code familial, les fantômes voyagent d’un appareil à l’autre.'}</p>`}
-    </main>`, { ...navigation, defier: (b) => { const d = liste[Number(b.dataset.i)]; jouerMorceau(d.m, d); } });
+    </section></main>`, { ...navigation, defier: (b) => { const d = liste[Number(b.dataset.i)]; jouerMorceau(d.m, d); },
+    lancer: (b) => { const x = miens[Number(b.dataset.i)]; ecranEnvoyer({ quoi: 'defi', id: x.m.id, titre: x.m.titre, icone: '⚔️' }, () => ecranDefis()); } });
+  if (courrier.marquerLus(profil, reponses.filter((r) => r.releve).map((r) => r.cle))) stock.sauver();
 }
 
 /** Dépenser son or : un objet acheté est mis tout de suite ; toucher un objet déjà acheté le met ou l'enlève. */
@@ -406,9 +415,16 @@ function ecranBoutique() {
 const autres = () => stock.lire().profils.filter((p) => p.id !== profil.id);
 const jourDe = (date) => new Date(date).toLocaleDateString('fr-CA', { day: 'numeric', month: 'long' });
 
-const carteRecu = (r) => `<article class="courrier ${r.lu ? '' : 'neuf'}"><b>${esc(r.de.avatar)}</b>
+const carteDefiRecu = (r) => `<article class="courrier ${r.lu ? '' : 'neuf'}"><b>${esc(r.de.avatar)}</b>
+  <p><strong>${esc(r.de.nom)}</strong> te lance un défi sur « ${esc(r.titre)} »${r.mot ? `<em>${esc(r.mot)}</em>` : ''}<small>${jourDe(r.date)}</small></p>
+  <button class="principal" data-a="ouvrir-recu" data-cle="${esc(r.cle)}">⚔️ Relever</button></article>`;
+const carteReponse = (r, bouton) => `<article class="courrier ${r.lu ? '' : 'neuf'}"><b>${esc(r.qui.avatar)}</b>
+  <p><strong>${esc(r.qui.nom)}</strong> ${!r.releve ? `n’a pas encore relevé ton défi sur « ${esc(r.titre)} »`
+    : r.gagne ? `a battu ton fantôme sur « ${esc(r.titre)} » avec ${r.score} dégâts. À toi de reprendre l’avantage !` : `a relevé ton défi sur « ${esc(r.titre)} » et ton fantôme a gagné (${r.score} dégâts pour ${esc(r.qui.nom)}).`}<small>${jourDe(r.date)}</small></p>
+  ${bouton && r.releve ? `<button class="simple" data-a="vu" data-cle="${esc(r.cle)}">Vu</button>` : ''}</article>`;
+const carteRecu = (r) => (r.quoi === 'defi' ? carteDefiRecu(r) : `<article class="courrier ${r.lu ? '' : 'neuf'}"><b>${esc(r.de.avatar)}</b>
   <p><strong>${esc(r.de.nom)}</strong> t’envoie « ${esc(r.titre)} »${r.mot ? `<em>${esc(r.mot)}</em>` : ''}<small>${jourDe(r.date)}</small></p>
-  <button class="principal" data-a="ouvrir-recu" data-cle="${esc(r.cle)}">${esc(r.icone)} ${r.quoi === 'seance' ? 'Écouter' : 'Jouer'}</button></article>`;
+  <button class="principal" data-a="ouvrir-recu" data-cle="${esc(r.cle)}">${esc(r.icone)} ${r.quoi === 'seance' ? 'Écouter' : 'Jouer'}</button></article>`);
 const carteReussite = (r, bouton) => `<article class="courrier ${r.lu ? '' : 'neuf'}"><b>${esc(r.qui.avatar)}</b>
   <p><strong>${esc(r.qui.nom)}</strong> a réussi ${r.chante ? 'à chanter ' : ''}« ${esc(r.titre)} » ${etoiles(r.etoiles)}<small>${jourDe(r.date)}</small></p>
   ${bouton ? `<button class="simple" data-a="vu" data-cle="${esc(r.cle)}">Vu</button>` : ''}</article>`;
@@ -429,12 +445,28 @@ async function remplirCourrier() {
   const neufs = courrier.recus(profil, profils).filter((r) => !r.lu);
   const nouveaux = courrier.nouveautes(profil, morceaux).filter((m) => !neufs.some((r) => r.id === m.id)).length;
   const bravos = courrier.reussites(profil, profils, morceaux).filter((r) => !r.lu);
-  zone.innerHTML = profils.length < 2 ? '' : `${neufs.slice(0, 3).map(carteRecu).join('')}${bravos.slice(0, 3).map((r) => carteReussite(r, true)).join('')}
-    <div class="rang gauche"><button class="simple" data-a="messages">✉️ Messages${neufs.length + bravos.length ? ` (${neufs.length + bravos.length})` : ''}</button>${nouveaux ? `<button class="simple" data-a="morceaux">🆕 Nouveautés (${nouveaux})</button>` : ''}</div>`;
+  const reponses = courrier.reponsesDefis(profil, profils).filter((r) => !r.lu);
+  zone.innerHTML = profils.length < 2 ? '' : `${neufs.slice(0, 3).map(carteRecu).join('')}${reponses.slice(0, 3).map((r) => carteReponse(r, true)).join('')}${bravos.slice(0, 3).map((r) => carteReussite(r, true)).join('')}
+    <div class="rang gauche"><button class="simple" data-a="messages">✉️ Messages${neufs.length + bravos.length + reponses.length ? ` (${neufs.length + bravos.length + reponses.length})` : ''}</button>${nouveaux ? `<button class="simple" data-a="morceaux">🆕 Nouveautés (${nouveaux})</button>` : ''}</div>`;
+}
+
+/** Un défi reçu en message : l'ouvrir lance le duel contre le fantôme de celui qui l'a envoyé. */
+async function releverDefi(r) {
+  if (profil.petit) return ecranMessages('Les défis sont pour les grands joueurs.');
+  const importes = await stock.morceauxImportes().catch(() => []);
+  const m = MORCEAUX[r.id] ?? importes.find((x) => x.id === r.id);
+  const d = aventure.defis(profil, [r.de]).find((x) => x.id === r.id);
+  if (!m || !d) return ecranMessages(`Le fantôme de ${r.de.nom} sur « ${r.titre} » n’est pas encore arrivé sur cet appareil.`);
+  // Relever un défi, c'est choisir l'aventure : le mode s'active pour ce joueur.
+  if (!aventure.heros(profil).actif) aventure.activer(profil, true);
+  courrier.marquerLus(profil, [r.cle]);
+  stock.sauver();
+  return jouerMorceau(m, d);
 }
 
 async function ouvrirRecu(r) {
   if (!r) return undefined;
+  if (r.quoi === 'defi') return releverDefi(r);
   const m = r.quoi === 'seance' ? await stock.element('seance', r.id).catch(() => null)
     : REPERTOIRE.find((x) => x.id === r.id) ?? await stock.element('morceau', r.id).catch(() => null);
   if (!m) return ecranMessages(`« ${r.titre} » n’est pas sur cet appareil. Il a été retiré, ou il n’est pas encore arrivé.`);
@@ -485,13 +517,15 @@ async function ecranChoisirEnvoi() {
 
 /** À qui, et avec quel mot. neuf : la leçon vient d'être gardée. */
 function ecranEnvoyer(objet, retour, neuf = false) {
-  const choisis = new Set(autres().length === 1 ? [autres()[0].id] : []);
+  const defi = objet.quoi === 'defi';
+  const possibles = autres().filter((p) => !defi || !p.petit); // les petits ne se battent pas en duel
+  const choisis = new Set(possibles.length === 1 ? [possibles[0].id] : []);
   const signal = ecran(`<main class="page centre"><form class="fiche large" novalidate>
-    <h1>${neuf ? 'C’est gardé ! À qui l’envoyer ?' : 'À qui l’envoyer ?'}</h1>
+    <h1>${defi ? 'Qui veux-tu défier ?' : neuf ? 'C’est gardé ! À qui l’envoyer ?' : 'À qui l’envoyer ?'}</h1>
     <p>${esc(objet.icone)} ${esc(objet.titre)}</p>
-    <div class="profils">${autres().map((p) => `<button type="button" class="profil" data-a="qui" data-id="${esc(p.id)}"><b>${esc(p.avatar)}</b><span>${esc(p.nom)}</span></button>`).join('')}</div>
+    <div class="profils">${possibles.map((p) => `<button type="button" class="profil" data-a="qui" data-id="${esc(p.id)}"><b>${esc(p.avatar)}</b><span>${esc(p.nom)}</span></button>`).join('')}</div>
     <label>Petit mot <input name="mot" maxlength="80" autocomplete="off" placeholder="Facultatif"></label>
-    <div class="mots">${courrier.MOTS.map((m) => `<button type="button" class="simple" data-a="mot">${m}</button>`).join('')}</div>
+    <div class="mots">${(defi ? courrier.MOTS_DEFI : courrier.MOTS).map((m) => `<button type="button" class="simple" data-a="mot">${m}</button>`).join('')}</div>
     <p class="alerte" role="alert"></p>
     <div class="rang"><button type="button" class="simple" data-a="annuler">${neuf ? 'Plus tard' : 'Annuler'}</button><button class="principal">Envoyer</button></div>
   </form></main>`, {

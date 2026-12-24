@@ -311,6 +311,44 @@ essai('jeu à deux : deux appareils se relient, s’envoient des notes et s’ac
   await page.waitForFunction(() => window.lien.ferme, null, { timeout: 15000 });
 }, { profil: null });
 
+essai('aventure, défi par message : on le reçoit, on le relève, on en lance un et on voit la réponse', async (page) => {
+  const notes = MORCEAUX.clair.notes.filter((n) => n.main !== 'A').length;
+  await page.evaluate((n) => {
+    const e = JSON.parse(localStorage['piano-man:v1']);
+    e.profils[0].envois = { eancien: { a: 'p2', quoi: 'defi', id: 'joie', titre: 'Ode à la joie', icone: '⚔️', mot: '', date: 5 } };
+    e.profils.push({ id: 'p2', nom: 'Léa', avatar: '🐸', petit: false, notes: 'solfege', lecons: {}, morceaux: {},
+      envois: { edefi: { a: 'p1', quoi: 'defi', id: 'clair', titre: 'Au clair de la lune', icone: '⚔️', mot: 'Bats mon fantôme !', date: Date.now() } },
+      heros: { actif: true, gagne: 30, traces: { clair: { s: '3'.repeat(n), v: 100 } }, revers: { 'p1|joie': 120 } } });
+    localStorage['piano-man:v1'] = JSON.stringify(e);
+  }, notes);
+  await page.reload();
+  await page.click('[data-a=choisir]');
+  await page.click('[data-a=ouvrir]');
+  await page.click('text=Continuer');
+  await page.waitForSelector('.courrier');
+  const cartes = await page.locator('[data-courrier]').textContent();
+  assert.match(cartes, /Léa te lance un défi sur « Au clair de la lune »Bats mon fantôme !/);
+  assert.match(cartes, /Léa a relevé ton défi sur « Ode à la joie » et ton fantôme a gagné \(120 dégâts pour Léa\)/);
+  await page.click('text=⚔️ Relever');
+  await page.waitForSelector('.jeu.en-duel');
+  assert.equal((await etat(page)).profils[0].heros.actif, true, 'relever un défi active l’aventure');
+  await jouerAuTempo(page, 'clair');
+  await page.waitForSelector('.resultat', { timeout: 40000 });
+  assert.match(await page.textContent('.resultat .promotion'), /Tu bats le fantôme de Léa/);
+  await page.click('.resultat [data-a=suite]');
+  await page.waitForSelector('[data-a=lancer]');
+  await page.click('[data-a=lancer]');
+  assert.match(await page.textContent('h1'), /Qui veux-tu défier/);
+  await page.click('text=Ose m’affronter !');
+  await page.click('form .principal');
+  await page.waitForSelector('.bravo');
+  const envois = Object.values((await etat(page)).profils[0].envois);
+  assert.deepEqual(envois.filter((x) => x.id === 'clair').map((x) => [x.a, x.quoi, x.mot]), [['p2', 'defi', 'Ose m’affronter !']]);
+  await page.click('[data-a=suite]');
+  await page.waitForSelector('[data-a=lancer]');
+  assert.match(await page.textContent('main'), /Mes défis lancés.*Léa n’a pas encore relevé ton défi sur « Au clair de la lune »/s);
+}, { profil: {} });
+
 essai('aventure, 5 à 7 ans : la musique attend toujours, et rapporte tout l’or', async (page) => {
   await ouvrir(page, 'clair');
   assert.equal(await page.locator('.arene').isVisible(), true);
