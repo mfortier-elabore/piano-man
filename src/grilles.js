@@ -449,7 +449,7 @@ function montee(grille, depuis, vers) {
   return notes;
 }
 
-const swinguer = (t) => { const n = Math.floor(t + 1e-9); return Math.abs(t - n - 0.5) < 1e-6 ? n + 2 / 3 : t; };
+export const swinguer = (t) => { const n = Math.floor(t + 1e-9); return Math.abs(t - n - 0.5) < 1e-6 ? n + 2 / 3 : t; };
 
 /** Accompagnement d'un tour complet : [{ debut, duree, midi, velocite }], en temps. */
 export function accompagner(grille, cleStyle, { dernier = false } = {}) {

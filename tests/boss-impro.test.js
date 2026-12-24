@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GRILLES, segments } from '../src/grilles.js';
-import { CombatImpro, ECHANGES, GRILLES_COMBAT, derouler, esquives, inventerMotif, puissance, retenir } from '../src/boss-impro.js';
+import { CombatImpro, ECHANGES, derouler, esquives, inventerMotif, puissance, retenir } from '../src/boss-impro.js';
+import { gagnerImpro, prevoirImpro } from '../src/or-impro.js';
+import { heros } from '../src/aventure.js';
 import { Seance } from '../src/seance.js';
 
+const GRILLES_COMBAT = GRILLES.map((g) => g.id); // chaque grille a son combat
 const grille = (id) => GRILLES.find((g) => g.id === id);
 const symboles = (d, { debut, mesures }) => d.grille.cases.slice(debut / d.grille.temps, debut / d.grille.temps + mesures).map((c) => c.map((a) => a.symbole).join(' '));
 const pc = (n) => ((n % 12) + 12) % 12;
@@ -26,7 +29,7 @@ test('combat d’impro : un motif rejoué l’est toujours sur les mêmes accord
       assert.deepEqual(symboles(d, e.parade), symboles(d, e.boss), `${id}, parade ${i}`);
       assert.deepEqual(symboles(d, e.essai), symboles(d, e.impro).slice(0, e.essai.mesures), `${id}, essai ${i}`);
       assert.equal(e.souffle.debut, e.boss.fin);
-      assert.equal(e.parade.debut, e.boss.fin + 4, 'une mesure pour se préparer');
+      assert.equal(e.parade.debut, e.boss.fin + d.grille.temps, 'une mesure pour se préparer');
       assert.equal(e.impro.debut, e.parade.fin);
       assert.equal(e.essai.debut, e.impro.fin);
       assert.equal(d.echanges[i + 1]?.boss.debut ?? d.finale, e.essai.fin);
@@ -40,15 +43,17 @@ test('combat d’impro : les motifs du boss sont justes, jouables et laissent le
   for (const id of GRILLES_COMBAT) {
     const d = derouler(grille(id));
     const liste = segments(d.grille);
+    const { temps } = d.grille;
     for (const e of d.echanges) for (let k = 0; k < 60; k++) {
-      const motif = inventerMotif(liste, d.grille.sures, e.boss, 4);
+      const motif = inventerMotif(liste, d.grille.sures, e.boss, temps);
       assert.ok(motif.length >= 3 * e.boss.mesures);
+      assert.ok(motif.every((n) => Number.isFinite(n.midi)), id);
       motif.forEach((n, i) => {
         const { accord } = liste.find((s) => e.boss.debut + n.t < s.fin);
         const permises = [...accord.intervalles.map((x) => pc(accord.racine + x)), ...d.grille.sures];
         assert.ok(permises.includes(pc(n.midi)) && n.midi >= 60 && n.midi <= 77, `${id} ${n.midi}`);
-        assert.ok(n.t % 4 < 3 && n.duree > 0);
-        if (i) assert.ok(Math.abs(n.midi - motif[i - 1].midi) <= 5 && n.midi !== motif[i - 1].midi);
+        assert.ok(n.t % temps < Math.max(2.5, temps - 1) && n.duree > 0);
+        if (i) assert.ok(Math.abs(n.midi - motif[i - 1].midi) <= 7 && n.midi !== motif[i - 1].midi);
       });
     }
   }
@@ -214,4 +219,34 @@ test('combat d’impro : la musique joue tous les motifs du boss, puis l’accor
   assert.equal(c.gagne, true);
   assert.deepEqual(envois.filter(([v]) => v === 0).map(([, m]) => m), attendus);
   assert.equal(signaux.at(-1), 'fin');
+});
+
+test('combat d’impro : sur une grille swing, les croches du boss balancent, et en 6/8 il suit les deux battements', () => {
+  const swing = new CombatImpro(GRILLES.find((g) => g.swing));
+  const defi = swing.balancer([{ t: 0.5, midi: 60, duree: 0.42 }, { t: 1, midi: 62, duree: 0.92 }]);
+  assert.ok(Math.abs(defi[0].t - 2 / 3) < 1e-9 && defi[1].t === 1);
+  assert.ok(defi[0].t + defi[0].duree < 1);
+  const lent = new CombatImpro(GRILLES.find((g) => g.battue === 1.5 && !g.swing));
+  for (let i = 0; i < 40; i++) { lent.avant = null; lent.reprendre(); assert.ok(lent.motif.some((n) => n.t === 1.5)); }
+});
+
+test('combat d’impro : l’or prévu est l’or versé, plus haut si c’est difficile ou à l’oreille, puis de moins en moins', () => {
+  const neuf = (heros = {}) => ({ id: 'p1', heros: { actif: true, ...heros } });
+  const [simple, dure] = [grille('conquete'), grille('neige-gospel')];
+  const p = neuf();
+  const avant = JSON.stringify(p);
+  const [a, b, c, d] = [[simple, false], [dure, false], [simple, true], [dure, true]].map(([g, o]) => prevoirImpro(p, g, 1, o));
+  assert.ok(a > 0 && b > a && c > a && d > b, `${a} ${b} ${c} ${d}`);
+  assert.equal(JSON.stringify(p), avant, 'prévoir ne change rien');
+  assert.equal(prevoirImpro(p, simple, 0), 0);
+  assert.ok(prevoirImpro(p, simple, 0.5) < a, 'gagner aux points rapporte moins');
+  const jour = 86400000;
+  const b1 = gagnerImpro(p, simple, 1, false, 10 * jour);
+  assert.equal(b1.combat, a);
+  assert.equal(heros(p).or, b1.or);
+  const suite = [10, 11, 12, 13, 14, 15].map((j) => { const prevu = prevoirImpro(p, simple, 1, false, j * jour); const v = gagnerImpro(p, simple, 1, false, j * jour).combat; assert.equal(v, prevu); return v; });
+  assert.equal(suite[0], 0, 'rien le même jour');
+  assert.ok(suite[1] > 0 && suite[1] < a && suite[2] < suite[1] && suite.at(-1) === 0, String(suite));
+  assert.equal(prevoirImpro(p, simple, 1, true, 15 * jour), c, 'l’oreille paie encore');
+  assert.equal(prevoirImpro({ id: 'p2' }, simple, 1), 0, 'sans aventure, pas d’or');
 });
