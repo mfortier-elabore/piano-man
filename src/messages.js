@@ -1,7 +1,7 @@
 // Morceaux envoyés d'un joueur à l'autre, réussites et statistiques. Rien ici ne touche l'écran ni le réseau.
 //
 // Chacun n'écrit que dans son propre profil, qui se partage déjà : pas de conflit entre deux appareils.
-//   envois : { clé: { a, quoi, id, titre, icone, mot, date } }   ce que ce joueur a envoyé ; quoi : 'morceau' ou 'seance'
+//   envois : { clé: { a, quoi, id, titre, icone, mot, date } }   ce que ce joueur a envoyé ; quoi : 'morceau', 'seance' ou 'defi' (un défi contre mon fantôme sur le morceau `id`)
 //   essais : { morceau: { n, dernier, reussi } }                 combien de fois joué, quand, et première réussite
 //   lus    : { clé: date }                                       messages et nouvelles déjà vus
 
@@ -37,6 +37,28 @@ export const recus = (profil, profils) => profils.filter((p) => p.id !== profil.
     .map(([cle, e]) => ({ ...e, cle, de, lu: !!profil.lus?.[cle], reussi: !!profil.essais?.[e.id]?.reussi })))
   .sort(recent);
 
+export const MOTS_DEFI = ['Bats mon fantôme !', 'Ose m’affronter !', 'Tu ne me battras pas !', 'Montre ce que tu sais faire !'];
+
+/**
+ * Les défis que ce joueur a lancés et qui ont été relevés : l'autre a gagné ou perdu contre son fantôme.
+ * Le résultat se lit dans le héros de l'autre joueur (duels gagnés, revers), il n'y a rien de plus à envoyer.
+ */
+export function reponsesDefis(profil, profils) {
+  const vues = new Set();
+  return Object.entries(profil.envois ?? {}).filter(([, e]) => e.quoi === 'defi').sort(([, a], [, b]) => b.date - a.date).flatMap(([cle, e]) => {
+    const qui = profils.find((x) => x.id !== profil.id && estJoueur(x, e.a));
+    const duel = `${profil.id}|${e.id}`;
+    if (!qui || vues.has(`${qui.id}|${e.id}`)) return [];
+    vues.add(`${qui.id}|${e.id}`);
+    const gagne = qui.heros?.duels?.[duel];
+    const perdu = qui.heros?.revers?.[duel];
+    if (!Number.isFinite(gagne) && !Number.isFinite(perdu)) return [{ cle, qui, id: e.id, titre: e.titre, date: e.date, releve: false, lu: true }];
+    const sienne = Number.isFinite(gagne);
+    const cleLu = `d${cle}${sienne ? 'g' : 'p'}`;
+    return [{ cle: cleLu, qui, id: e.id, titre: e.titre, date: e.date, releve: true, gagne: sienne, score: sienne ? gagne : perdu, lu: !!profil.lus?.[cleLu] }];
+  });
+}
+
 /** Les autres ont réussi un morceau que ce joueur a créé, ou qu'il leur a envoyé. */
 export function reussites(profil, profils, morceaux) {
   const creations = new Map(morceaux.filter((m) => estDe(m, profil)).map((m) => [m.id, m]));
@@ -62,7 +84,7 @@ export const nouveautes = (profil, morceaux, maintenant = Date.now()) => morceau
     && ![m.id, `chant-${m.id}`].some((id) => profil.essais?.[id] || profil.morceaux[id]))
   .sort(recent).map(({ m }) => m);
 
-export const nonLus = (profil, profils, morceaux) => [...recus(profil, profils), ...reussites(profil, profils, morceaux)].filter((x) => !x.lu).length;
+export const nonLus = (profil, profils, morceaux) => [...recus(profil, profils), ...reussites(profil, profils, morceaux), ...reponsesDefis(profil, profils)].filter((x) => !x.lu).length;
 
 /** Une fiche par création ou envoi : qui l'a reçu, ouvert, joué et réussi. Une création que personne n'a jouée reste visible si c'est une leçon maison. */
 export function statistiques(profil, profils, morceaux) {
@@ -70,6 +92,7 @@ export function statistiques(profil, profils, morceaux) {
   const fiche = (id, x) => { if (!fiches.has(id)) fiches.set(id, { id, titre: x.titre, icone: x.icone ?? '🎵', date: x.date ?? 0, joueurs: new Map() }); return fiches.get(id); };
   for (const m of morceaux) if (estDe(m, profil)) fiche(m.id, m);
   for (const [cle, e] of Object.entries(profil.envois ?? {})) {
+    if (e.quoi === 'defi') continue; // un défi a sa réponse, voir reponsesDefis
     const p = profils.find((x) => estJoueur(x, e.a));
     const f = fiche(e.id, e);
     f.date = Math.max(f.date, e.date);
@@ -114,7 +137,7 @@ const objet = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.e
 export function verifierSuivi(c) {
   const r = {};
   if (c.envois) {
-    r.envois = Object.fromEntries(objet(c.envois).filter(([, e]) => e && ['a', 'id', 'titre'].every((k) => typeof e[k] === 'string') && ['morceau', 'seance'].includes(e.quoi) && Number.isFinite(e.date))
+    r.envois = Object.fromEntries(objet(c.envois).filter(([, e]) => e && ['a', 'id', 'titre'].every((k) => typeof e[k] === 'string') && ['morceau', 'seance', 'defi'].includes(e.quoi) && Number.isFinite(e.date))
       .map(([k, e]) => [k, { a: e.a, quoi: e.quoi, id: e.id, titre: e.titre.slice(0, 60), icone: String(e.icone ?? '🎵').slice(0, 8), mot: String(e.mot ?? '').slice(0, 80), date: e.date }]));
   }
   if (c.essais) {
