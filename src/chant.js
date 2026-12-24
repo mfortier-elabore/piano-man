@@ -1,6 +1,7 @@
 // Écran de chant : les paroles défilent, l'appareil accompagne et suit la hauteur de la voix.
 // Le son du micro est analysé ici même. Il n’est ni envoyé, ni enregistré, sauf si la personne coche « Enregistrer mon essai » (voir essai.js).
 
+import { Combat } from './aventure.js';
 import { transposer } from './chansons.js';
 import { COULEURS } from './scene.js';
 import { ICONES, etoiles } from './dessins.js';
@@ -136,6 +137,28 @@ export function pointer(trames, notes, ignorees = new Set(), { retard = null, se
     if (figee && r.justes[i]) { r.justes[i] = false; detail[i].raison = 'faux'; }
   });
   return notes.map((n, i) => ({ juste: r.justes[i], compte: n.duree >= COURTE && !ignorees.has(n), duree: n.duree, raison: r.justes[i] ? null : detail[i].raison }));
+}
+
+const RECUL_VOIX = 0.35; // la voix est moins précise que le piano : le monstre avance moins à chaque erreur
+const TRES_JUSTE = 0.2; // demi-ton : sous cet écart, la note chantée est un coup critique
+
+/** Combat chanté. Sans écouteurs, le micro entend aussi la musique et peut se tromper : on ne peut alors pas perdre. */
+export function combatChante(total, { petit, ecouteurs, bonus = 0 }) {
+  const c = new Combat(total, !petit && !!ecouteurs, bonus);
+  c.recul = 1 / Math.max(5, Math.ceil(c.total * RECUL_VOIX));
+  return c;
+}
+
+/**
+ * Juge la note i dès qu'elle est finie : 'critique', 'juste', 'faux', ou null si on ne peut rien en dire.
+ * Une voix absente, couverte ou brouillée n'est jamais une faute, ni une note trop brève pour être bien entendue.
+ */
+export function jugerNote(trames, notes, i, ignorees, { retard, seuil }) {
+  const p = pointer(trames, notes.slice(Math.max(0, i - 3), i + 1), ignorees, { retard, seuil }).at(-1);
+  if (!p.juste) return p.compte && p.raison === 'faux' ? 'faux' : null;
+  if (!p.compte) return 'juste';
+  const tenue = hauteurTenue(trames, notes[i], retard, seuil);
+  return tenue !== null && Math.abs(ecart(tenue, notes[i].midi)) < TRES_JUSTE ? 'critique' : 'juste';
 }
 
 /** Bilan indulgent : terminer en chantant vaut une étoile. etoiles vaut null si la voix n'a pas pu être suivie. */
