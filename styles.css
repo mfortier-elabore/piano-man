@@ -274,6 +274,7 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .butin span { margin-left: 12px; font-size: 22px; color: var(--vert); } .prochain { font-size: 22px; font-weight: 600; }
 .arene.touche .monstre { animation: secousse .22s; } .arene.special .monstre { animation: secousse .5s; filter: drop-shadow(0 0 10px var(--ambre)); } .arene.special .heros { animation: bond .5s; }
 .arene.esquive .monstre { animation: esquive .35s; }
+.arene .monstre img { display: block; height: 64px; width: auto; margin: -8px 0; }
 .arene.garde .monstre { animation: charge .35s; } .arene.garde .heros small { display: inline-block; animation: garde .5s; } .arene .mot[data-genre=garde] { color: var(--ambre); }
 @keyframes garde { 30% { transform: translateX(34px) scale(1.5); } }
 .arene .tas { display: flex; align-items: flex-end; width: 64px; height: 30px; } .arene .tas i { font-style: normal; font-size: 17px; margin-right: -11px; animation: piece .35s; } .arene .tas i:nth-child(even) { transform: translateY(-5px); }

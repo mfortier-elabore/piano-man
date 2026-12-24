@@ -1,6 +1,8 @@
 // L'arène du mode aventure, partagée par l'écran de jeu et l'écran de chant : le bandeau du héros et du monstre,
 // et le grand monstre pâle derrière les notes. Les règles du combat sont dans aventure.js.
 
+import { imageDe } from './aventure.js';
+
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const ENCRE = '#15302c';
 const GESTES = ['touche', 'special', 'esquive', 'riposte', 'rate', 'garde'];
@@ -9,13 +11,15 @@ const GESTES = ['touche', 'special', 'esquive', 'riposte', 'rate', 'garde'];
 export class Arene {
   static html(aventure, profil) {
     return aventure ? `<div class="arene" hidden><b class="heros">${esc(profil.avatar)}<small>${esc((aventure.attirail ?? []).join(''))}</small></b><span class="tas" aria-hidden="true"></span>
-        <em class="mot"></em><div class="vie" role="img"><i></i></div><span>${esc(aventure.monstre.nom)}</span><b class="monstre">${esc(aventure.monstre.dessin)}</b></div>` : '';
+        <em class="mot"></em><div class="vie" role="img"><i></i></div><span>${esc(aventure.monstre.nom)}</span><b class="monstre">${imageDe(aventure.monstre.dessin) ? `<img src="${imageDe(aventure.monstre.dessin)}" alt="">` : esc(aventure.monstre.dessin)}</b></div>` : '';
   }
 
   constructor(racine, aventure) {
     this.el = racine.querySelector('.arene');
     this.aventure = aventure;
     this.combat = null;
+    // Une image qui ne se charge pas laisse la place au dessin.
+    this.el?.querySelector('.monstre img')?.addEventListener('error', (e) => e.target.replaceWith(aventure.monstre.dessin));
   }
 
   $(s) { return this.el.querySelector(s); }
@@ -100,7 +104,9 @@ export class Arene {
 /** Le grand monstre pâle, dessiné sur la toile derrière les notes, et l'éclat des coups critiques. */
 export class Geant {
   constructor(dessin, grand = false) {
-    Object.assign(this, { dessin, grand, geste: null, fin: null, critiques: [] });
+    Object.assign(this, { dessin, grand, geste: null, fin: null, critiques: [], image: null });
+    const source = imageDe(dessin);
+    if (source) { const i = new Image(); i.addEventListener('load', () => { this.image = i; }); i.src = source; }
     this.calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
@@ -148,7 +154,11 @@ export class Geant {
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillStyle = '#000';
-    c.fillText(this.dessin, 0, 0);
+    if (this.image) {
+      // L'image tient dans le carré du dessin, sans être déformée.
+      const k = (taille * 1.15) / Math.max(this.image.width, this.image.height);
+      c.drawImage(this.image, (-this.image.width * k) / 2, (-this.image.height * k) / 2, this.image.width * k, this.image.height * k);
+    } else c.fillText(this.dessin, 0, 0);
     c.restore();
   }
 
