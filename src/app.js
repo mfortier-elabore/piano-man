@@ -21,6 +21,8 @@ import { champRecherche, correspond, filtrerTuiles } from './recherche.js';
 import * as dessins from './dessins.js';
 import { VERSION } from './version.js';
 import * as aventure from './aventure.js';
+import { DELAI_DEPART_MS, Partie } from './liaison.js';
+import { Lien } from './reseau.js';
 
 const { ICONES, etoiles } = dessins;
 const AVATARS = ['🦊', '🐸', '🐼', '🦄', '🐯', '🐙', '🦉', '🐢', '🦁', '🐧', '🐝', '🦖'];
@@ -108,6 +110,8 @@ function ecranProfils() {
     }
   });
 }
+// Sur l'accueil d'un héros, on regarde plus souvent : une invitation à jouer en direct n'attend pas une minute.
+setInterval(() => { if (!document.hidden && profil && !profil.petit && aventure.heros(profil).actif && racine.querySelector('[data-courrier]')) synchro.bientot(0); }, 15000);
 // Un joueur ajouté sur un autre appareil apparaît tout seul.
 synchro.addEventListener('recu', async () => {
   if (racine.querySelector('.profils')) ecranProfils();
@@ -360,7 +364,7 @@ function ecranAventure() {
 }
 
 /** Défis en différé : affronter le meilleur combat d'un autre joueur de la famille, son fantôme. */
-async function ecranDefis() {
+async function ecranDefis(message = '') {
   const pour = profil;
   const importes = await stock.morceauxImportes().catch(() => []);
   if (profil !== pour || !pour) return;
@@ -373,16 +377,173 @@ async function ecranDefis() {
       <small>${d.battu ? 'Fantôme battu. ' : ''}${d.mien ? `Ton meilleur combat : ${d.mien}.` : 'Tu n’as pas encore de combat sur ce morceau.'}</small></p>
     <button class="${d.battu ? 'simple' : 'principal'}" data-a="defier" data-i="${i}">👻 ${d.battu ? 'Rejouer' : 'Défier'}</button></article>`;
   ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="aventure" aria-label="Retour">${ICONES.retour}</button><h1>Défis</h1></header>
+    ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}
     <p class="note-defis">Chaque vrai combat gagné sur un morceau laisse un fantôme. Les autres joueurs de la famille peuvent l’affronter plus tard, même quand tu n’es pas là : celui qui fait le plus de dégâts gagne.</p>
     ${reponses.length ? `<section class="unite"><h2>Mes défis lancés</h2>${reponses.map((r) => carteReponse(r, false)).join('')}</section>` : ''}
     ${miens.length && autres().some((p) => !p.petit) ? `<section class="unite"><h2>Lancer un défi</h2>${miens.map((x, i) => `<article class="courrier"><b>👻</b>
       <p><strong>« ${esc(x.m.titre)} »</strong> Ton fantôme : ${x.score} dégâts${x.v === 100 ? '' : `, à ${x.v} % de la vitesse`}</p>
       <button class="simple" data-a="lancer" data-i="${i}">✉️ Défier quelqu’un</button></article>`).join('')}</section>` : ''}
+    ${autres().some((p) => !p.petit) ? `<section class="unite"><h2>Jouer en direct</h2><article class="courrier"><b>🔗</b>
+      <p><strong>Deux pianos, deux appareils, en même temps.</strong> Chacun chez soi ou dans la même pièce : on entend les notes de l’autre.</p>
+      <button class="simple" data-a="inviter">Inviter quelqu’un</button></article></section>` : ''}
     <section class="unite"><h2>Fantômes à affronter</h2>
     ${liste.length ? liste.map(carte).join('') : `<p class="fini">${autres().length ? 'Aucun fantôme pour l’instant. Gagne un combat dans Morceaux : le tien attendra les autres.' : 'Il faut au moins deux joueurs. Avec le code familial, les fantômes voyagent d’un appareil à l’autre.'}</p>`}
-    </section></main>`, { ...navigation, defier: (b) => { const d = liste[Number(b.dataset.i)]; jouerMorceau(d.m, d); },
+    </section></main>`, { ...navigation, inviter: () => ecranInviter(importes), defier: (b) => { const d = liste[Number(b.dataset.i)]; jouerMorceau(d.m, d); },
     lancer: (b) => { const x = miens[Number(b.dataset.i)]; ecranEnvoyer({ quoi: 'defi', id: x.m.id, titre: x.m.titre, icone: '⚔️' }, () => ecranDefis()); } });
   if (courrier.marquerLus(profil, reponses.filter((r) => r.releve).map((r) => r.cle))) stock.sauver();
+}
+
+/* ---------- Jeu à deux en direct ---------- */
+
+let direct = null; // la partie à deux en préparation ou en cours : { lien, avec, m, mode, vitesse, … }
+const ATTENTE_LIAISON_MS = 25000;
+const VOLUME_AUTRE = 0.6; // les notes de l'autre joueur, un peu en retrait
+
+function fermerDirect() {
+  if (!direct) return;
+  const d = direct;
+  direct = null;
+  clearInterval(d.guet);
+  clearTimeout(d.limite);
+  d.arret?.abort();
+  d.lien.fermer();
+  son.toutCouper();
+  if (aventure.heros(profil).salon) { aventure.fermerSalon(profil); stock.sauver(); synchro.bientot(0); }
+}
+
+const echecDirect = (message) => { fermerDirect(); ecranDefis(message); };
+
+function ecranAttente(titre, texte) {
+  ecran(`<main class="page centre"><div class="fiche large"><h1>${esc(titre)}</h1><p>${esc(texte)}</p>
+    <div class="rang"><button class="simple" data-a="annuler">Annuler</button></div></div></main>`, { annuler: () => { fermerDirect(); ecranDefis(); } });
+}
+
+/** Choisir avec qui, quel morceau, et si l'on joue ensemble ou l'un contre l'autre. */
+function ecranInviter(importes) {
+  const possibles = autres().filter((p) => !p.petit);
+  const morceaux = [...REPERTOIRE, ...importes.filter((m) => !m.maison && !m.jete)];
+  const signal = ecran(`<main class="page centre"><form class="fiche large" novalidate>
+    <h1>Jouer en direct</h1>
+    <label>Avec qui <select name="qui">${possibles.map((p) => `<option value="${esc(p.id)}">${esc(p.avatar)} ${esc(p.nom)}</option>`).join('')}</select></label>
+    <label>Quel morceau <select name="morceau">${morceaux.map((m) => `<option value="${esc(m.id)}">${esc(m.titre)}</option>`).join('')}</select></label>
+    <label>Comment <select name="mode"><option value="coop">Ensemble contre le monstre</option><option value="bataille">L’un contre l’autre</option></select></label>
+    <p>L’autre joueur doit avoir l’application ouverte sur son accueil. Chacun joue le morceau au complet, au tempo.</p>
+    <div class="rang"><button type="button" class="simple" data-a="annuler">Annuler</button><button class="principal">Inviter</button></div>
+  </form></main>`, { annuler: () => ecranDefis() });
+  racine.querySelector('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const qui = possibles.find((p) => p.id === e.target.qui.value);
+    const m = morceaux.find((x) => x.id === e.target.morceau.value);
+    if (qui && m) inviterDirect(qui, m, e.target.mode.value);
+  }, { signal });
+}
+
+async function inviterDirect(avec, m, mode) {
+  fermerDirect();
+  const lien = new Lien({ hote: true });
+  const d = { lien, avec, m, mode, vitesse: 100 };
+  direct = d;
+  ecranAttente(`En attente de ${avec.nom}…`, synchro.active ? 'L’invitation apparaît sur son accueil en moins d’une minute.' : 'L’invitation apparaît sur son accueil, sur cet appareil. Pour inviter un autre appareil, branche le code familial dans les réglages.');
+  lien.addEventListener('ouvert', () => {
+    if (direct !== d) return;
+    clearInterval(d.guet);
+    clearTimeout(d.limite);
+    aventure.fermerSalon(profil); stock.sauver(); synchro.bientot(0);
+    const depart = lien.heure() + DELAI_DEPART_MS;
+    lien.envoyer(['p', { id: m.id, vitesse: d.vitesse, mode, depart }]);
+    lancerDirect(depart);
+  });
+  try {
+    const offre = await lien.inviter();
+    if (direct !== d) return;
+    aventure.ouvrirSalon(profil, { avec: avec.id, genre: 'offre', texte: offre, id: m.id, vitesse: d.vitesse, mode });
+    stock.sauver();
+    synchro.bientot(0);
+  } catch { echecDirect('La liaison en direct n’a pas pu se préparer sur cet appareil.'); return; }
+  const debut = Date.now();
+  d.guet = setInterval(async () => {
+    if (direct !== d || d.conclu) return;
+    if (Date.now() - debut > aventure.SALON_MS) { echecDirect(`${avec.nom} n’a pas répondu. Tu peux lui lancer un défi par message.`); return; }
+    await synchro.echanger().catch(() => {});
+    const r = aventure.salonPourMoi(profil, stock.lire().profils, 'reponse');
+    if (direct !== d || d.conclu || !r || r.de.id !== avec.id) return;
+    d.conclu = true;
+    d.limite = setTimeout(() => echecDirect('Les deux appareils n’ont pas réussi à se joindre directement. Lance plutôt un défi par message : il marche partout.'), ATTENTE_LIAISON_MS);
+    lien.conclure(r.texte).catch(() => { d.conclu = false; clearTimeout(d.limite); });
+  }, 3000);
+}
+
+async function rejoindreDirect() {
+  const inv = aventure.salonPourMoi(profil, stock.lire().profils, 'offre');
+  if (!inv) { remplirCourrier(); return; }
+  const importes = await stock.morceauxImportes().catch(() => []);
+  const m = MORCEAUX[inv.id] ?? importes.find((x) => x.id === inv.id);
+  if (!m) { ecranMessages('Ce morceau n’est pas encore arrivé sur cet appareil.'); return; }
+  fermerDirect();
+  if (!aventure.heros(profil).actif) aventure.activer(profil, true);
+  const lien = new Lien({ hote: false });
+  const d = { lien, avec: inv.de, m, mode: inv.mode, vitesse: inv.vitesse };
+  direct = d;
+  ecranAttente(`Liaison avec ${inv.de.nom}…`, 'Les deux appareils se cherchent. Quelques secondes.');
+  d.limite = setTimeout(() => echecDirect('Les deux appareils n’ont pas réussi à se joindre directement. Un défi par message marche partout.'), 60000);
+  lien.addEventListener('ouvert', () => { if (direct === d) { aventure.fermerSalon(profil); stock.sauver(); synchro.bientot(0); } });
+  lien.addEventListener('message', ({ detail }) => {
+    if (direct !== d || d.parti || detail[0] !== 'p' || detail[1].id !== m.id) return;
+    clearTimeout(d.limite);
+    Object.assign(d, { mode: detail[1].mode, vitesse: detail[1].vitesse });
+    lancerDirect(detail[1].depart);
+  });
+  try {
+    const reponse = await lien.accepter(inv.texte);
+    if (direct !== d) return;
+    aventure.ouvrirSalon(profil, { avec: inv.de.id, genre: 'reponse', texte: reponse, id: m.id, vitesse: inv.vitesse, mode: inv.mode });
+    stock.sauver();
+    synchro.bientot(0);
+  } catch { echecDirect('L’invitation n’est plus bonne. Demande à être invité de nouveau.'); }
+}
+
+/** Les deux appareils sont reliés : chacun ouvre le morceau, qui part au même instant des deux côtés. */
+function lancerDirect(departCommun) {
+  const d = direct;
+  const { lien, avec, m, mode } = d;
+  d.parti = true;
+  d.arret = new AbortController();
+  const { signal } = d.arret;
+  const notes = m.notes.filter((n) => n.main !== 'A').length;
+  const partie = new Partie(mode, notes * 11);
+  let parti = false; // l'autre a quitté avant la fin
+  const resultat = () => {
+    const [moi, lui] = [partie.moi, partie.lui];
+    if (!partie.fini.lui) return `⏳ ${esc(avec.nom)} joue encore… Toi : ${moi}.`;
+    const fin = parti ? ` ${esc(avec.nom)} a quitté avant la fin.` : '';
+    if (mode === 'coop') return (partie.issue === 'ensemble' ? `🤝 À deux, ${moi + lui} dégâts : le monstre est vaincu ensemble !` : `🤝 À deux, ${moi + lui} dégâts. Il en fallait ${2 * partie.objectif} pour le vaincre ensemble.`) + fin;
+    return (partie.issue === 'moi' ? `⚔️ Tu gagnes : ${moi} contre ${lui} !` : partie.issue === 'lui' ? `⚔️ ${esc(avec.nom)} gagne : ${lui} contre ${moi}.` : `⚔️ Égalité : ${moi} partout !`) + fin;
+  };
+  const montrer = () => {
+    const [p, lui] = [racine.querySelector('[data-direct]'), racine.querySelector('[data-lui]')];
+    if (p) p.innerHTML = resultat();
+    if (p && lui) lui.textContent = partie.lui;
+  };
+  const finir = (score) => {
+    partie.finir('moi', score);
+    // Le canal ne garantit pas l'arrivée : la fin est dite trois fois.
+    for (const ms of [0, 400, 1200]) setTimeout(() => lien.envoyer(['f', score]), ms);
+  };
+  const etat = {
+    depart: performance.now() + (departCommun - lien.heure()),
+    lui: 0,
+    marquer: (moi) => { partie.marquer('moi', moi); lien.envoyer(['c', moi, 0]); },
+    tomber: (score) => { finir(score); return `<p class="promotion" data-direct>${resultat()}</p>`; },
+  };
+  lien.addEventListener('message', ({ detail: x }) => {
+    if (x[0] === 'c') { partie.marquer('lui', x[1]); etat.lui = partie.lui; }
+    else if (x[0] === 'f') { partie.finir('lui', x[1]); etat.lui = partie.lui; montrer(); }
+    else if (x[0] === 'n') son.jouer(true, x[1], x[2] * reglages.volume * VOLUME_AUTRE, 0, `autre:${x[1]}`);
+    else if (x[0] === 'r') son.jouer(false, x[1], 0, 0, `autre:${x[1]}`);
+  }, { signal });
+  lien.addEventListener('ferme', () => { if (!partie.fini.lui) { parti = true; partie.finir('lui', partie.lui); montrer(); } }, { signal });
+  piano.addEventListener('note', ({ detail: n }) => { lien.envoyer(n.on ? ['n', n.midi, Math.max(1, Math.min(127, Math.round(n.velocite) || 64)), lien.heure()] : ['r', n.midi, lien.heure()]); }, { signal });
+  jouerMorceau(m, { de: avec, vitesse: d.vitesse, direct: etat, finDuel: (score) => { finir(score); return `<p class="promotion" data-direct>${resultat()}</p>`; } });
 }
 
 /** Dépenser son or : un objet acheté est mis tout de suite ; toucher un objet déjà acheté le met ou l'enlève. */
@@ -431,6 +592,7 @@ const carteReussite = (r, bouton) => `<article class="courrier ${r.lu ? '' : 'ne
 
 const actionsCourrier = (apres) => ({
   messages: () => ecranMessages(),
+  rejoindre: () => rejoindreDirect(),
   vu: (b) => { if (courrier.marquerLus(profil, [b.dataset.cle])) stock.sauver(); apres(); },
   'ouvrir-recu': (b) => ouvrirRecu(courrier.recus(profil, stock.lire().profils).find((r) => r.cle === b.dataset.cle)),
 });
@@ -446,7 +608,10 @@ async function remplirCourrier() {
   const nouveaux = courrier.nouveautes(profil, morceaux).filter((m) => !neufs.some((r) => r.id === m.id)).length;
   const bravos = courrier.reussites(profil, profils, morceaux).filter((r) => !r.lu);
   const reponses = courrier.reponsesDefis(profil, profils).filter((r) => !r.lu);
-  zone.innerHTML = profils.length < 2 ? '' : `${neufs.slice(0, 3).map(carteRecu).join('')}${reponses.slice(0, 3).map((r) => carteReponse(r, true)).join('')}${bravos.slice(0, 3).map((r) => carteReussite(r, true)).join('')}
+  const invitation = !profil.petit && !direct ? aventure.salonPourMoi(profil, profils, 'offre') : null;
+  zone.innerHTML = profils.length < 2 ? '' : `${invitation ? `<article class="courrier neuf direct"><b>${esc(invitation.de.avatar)}</b>
+    <p><strong>${esc(invitation.de.nom)}</strong> t’invite à jouer en direct, maintenant${invitation.mode === 'coop' ? ', ensemble contre le monstre' : ', l’un contre l’autre'}.</p>
+    <button class="principal" data-a="rejoindre">🔗 Rejoindre</button></article>` : ''}${neufs.slice(0, 3).map(carteRecu).join('')}${reponses.slice(0, 3).map((r) => carteReponse(r, true)).join('')}${bravos.slice(0, 3).map((r) => carteReussite(r, true)).join('')}
     <div class="rang gauche"><button class="simple" data-a="messages">✉️ Messages${neufs.length + bravos.length + reponses.length ? ` (${neufs.length + bravos.length + reponses.length})` : ''}</button>${nouveaux ? `<button class="simple" data-a="morceaux">🆕 Nouveautés (${nouveaux})</button>` : ''}</div>`;
 }
 
@@ -741,16 +906,21 @@ function jouerMorceau(m, defi = null) {
   const suivant = defi ? null : REPERTOIRE[REPERTOIRE.indexOf(m) + 1 || -1] ?? null;
   const enAventure = combat(m.id, m.niveau, suivant, true);
   if (enAventure.aventure) Object.assign(enAventure, { ...(profil.petit ? {} : { mode: 'tempo' }), ...(suivant ? { surSuite: () => jouerMorceau(suivant) } : {}) });
+  // Après une victoire, le combat qui vient d'être gardé peut partir en défi.
+  if (enAventure.aventure && !profil.petit && autres().some((p) => !p.petit)) {
+    enAventure.aventure.surDefier = () => ecranEnvoyer({ quoi: 'defi', id: m.id, titre: m.titre, icone: '⚔️' }, () => ecranDefis());
+  }
   if (enAventure.aventure && defi) {
     Object.assign(enAventure.aventure, {
-      fantome: { nom: defi.de.nom, avatar: defi.de.avatar, forces: aventure.lireTrace(defi.trace.s), score: defi.score, vitesse: defi.trace.v },
-      finDuel: (score) => { const r = aventure.duel(profil, defi.de.id, m.id, score, defi.score); stock.sauver(); return r; },
+      fantome: defi.direct ? { nom: defi.de.nom, avatar: defi.de.avatar, forces: [], score: 0, vitesse: defi.vitesse, direct: defi.direct }
+        : { nom: defi.de.nom, avatar: defi.de.avatar, forces: aventure.lireTrace(defi.trace.s), score: defi.score, vitesse: defi.trace.v },
+      finDuel: defi.direct ? defi.finDuel : (score) => { const r = aventure.duel(profil, defi.de.id, m.id, score, defi.score); stock.sauver(); return r; },
     });
     enAventure.surSuite = () => ecranDefis();
   }
-  ecran('', {}, () => lecteur?.fermer());
+  ecran('', {}, () => { lecteur?.fermer(); if (defi?.direct) fermerDirect(); });
   lecteur = new LecteurMorceau(racine, {
-    ...optionsJeu(), ...enAventure, ...envoiDepuis(m, () => jouerMorceau(m)), morceau: m, vue: profil.petit ? 'chute' : 'portee',
+    ...optionsJeu(), ...enAventure, ...(defi?.direct ? {} : envoiDepuis(m, () => jouerMorceau(m))), morceau: m, vue: profil.petit ? 'chute' : 'portee',
     surFin: (bilan, mode) => { 
       if (mode === 'ecoute') return;
       courrier.noterEssai(profil, m.id, { reussi: bilan.etoiles > 0 });
