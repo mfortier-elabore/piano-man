@@ -88,6 +88,16 @@ function ecran(html, actions = {}, nettoyer = null) {
   return controle.signal;
 }
 
+/** Ce qui ne se défait pas demande de garder le doigt deux secondes sur le bouton. */
+function surMaintien(signal, agir) {
+  const b = racine.querySelector('[data-maintenir]');
+  let minuterie = 0;
+  const lacher = () => { clearTimeout(minuterie); b.classList.remove('tenu'); };
+  b.addEventListener('pointerdown', () => { b.classList.add('tenu'); minuterie = setTimeout(agir, 2000); }, { signal });
+  for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, lacher, { signal });
+  signal.addEventListener('abort', lacher);
+}
+
 /* ---------- Profils ---------- */
 
 function ecranProfils() {
@@ -381,15 +391,31 @@ function ecranAventure() {
       <div class="rang"><button class="simple" data-a="accueil">Retour</button>
       ${h.actif ? `<button class="simple" data-a="basculer">Quitter l’aventure</button>${profil.petit ? '' : '<button class="simple" data-a="defis">👻 Défis</button>'}<button class="simple" data-a="bestiaire">📖 Bestiaire</button><button class="simple" data-a="carte">🗺️ Carte</button><button class="principal" data-a="boutique">🛒 Boutique</button>`
     : '<button class="principal" data-a="basculer">Partir à l’aventure</button>'}</div>
+      ${h.actif && h.gagne ? '<button class="simple discret" data-a="recommencer">Recommencer à zéro</button>' : ''}
     </div></main>`, {
     ...navigation,
     boutique: () => ecranBoutique(),
     bestiaire: () => ecranBestiaire(),
     carte: () => ecranCarte(),
     defis: () => ecranDefis(),
+    recommencer: () => ecranRecommencer(),
     basculer: () => { aventure.activer(profil, !h.actif); stock.sauver(); if (h.actif) ecranAccueil(); else ecranAventure(); },
   });
   remplirPaliers();
+}
+
+function ecranRecommencer() {
+  const h = aventure.heros(profil);
+  const r = aventure.rangDe(h);
+  const signal = ecran(`<main class="page centre"><div class="fiche large aventure">
+      <h1>Recommencer à zéro ?</h1>
+      <p><strong>${esc(profil.nom)}</strong> perdra son rang (${r.nom}), 💰 ${h.or}, ses objets, sa carte et son bestiaire, sur tous ses appareils. On ne peut pas revenir en arrière.</p>
+      <p>Les étoiles, les leçons, les messages, les défis et les enregistrements restent. Tous les morceaux rapportent de l’or à nouveau.</p>
+      <div class="rang"><button class="danger" data-maintenir>Maintenir pour recommencer à zéro</button><button class="principal" data-a="garder">Garder mon aventure</button></div>
+    </div></main>`, {
+    garder: () => ecranAventure(),
+  });
+  surMaintien(signal, () => { aventure.recommencer(profil); stock.sauver(); synchro.bientot(0); ecranAventure(); });
 }
 
 /** Défis en différé : affronter le meilleur combat d'un autre joueur de la famille, son fantôme. */
@@ -1092,7 +1118,7 @@ function bercer(id) {
     reglages: { ...reglages, volume: reglages.volume * 0.6 },
     endormi: (gagnees) => {
       const cle = cleEndormi(id);
-      const r = aventure.orEndormi(profil, profil.morceaux[cle] ?? 0, gagnees);
+      const r = aventure.orEndormi(profil, cle, profil.morceaux[cle] ?? 0, gagnees);
       stock.noter(profil, 'morceaux', cle, gagnees);
       return r;
     },
@@ -1709,15 +1735,7 @@ function ecranReglages(message = '') {
     } else if (name === 'canal') { reglages.canal = piano.canal = Number(value); piano.preparer(); }
     stock.sauver();
   }, { signal });
-  const b = racine.querySelector('[data-maintenir]');
-  let minuterie = 0;
-  const lacher = () => { clearTimeout(minuterie); b.classList.remove('tenu'); };
-  b.addEventListener('pointerdown', () => {
-    b.classList.add('tenu');
-    minuterie = setTimeout(() => { stock.supprimerProfil(profil.id); ecranProfils(); }, 2000);
-  }, { signal });
-  for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, lacher, { signal });
-  signal.addEventListener('abort', lacher);
+  surMaintien(signal, () => { stock.supprimerProfil(profil.id); ecranProfils(); });
 }
 
 // Après un rechargement pour une nouvelle version, le joueur retrouve son accueil.

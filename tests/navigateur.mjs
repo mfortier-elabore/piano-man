@@ -485,6 +485,25 @@ essai('aventure, carte : le boss sort quand la moitié des monstres sont battus,
   assert.match(await page.textContent('.bourse-boutique'), /1 sur 6/);
 }, { profil: { petit: true, heros: { actif: true, pleins: { alouette: 1, fontaine: 2, 'saint-malo': 1, aviron: 1 } } } });
 
+essai('aventure, recommencer à zéro : un clic ne suffit pas, l’or et la carte repartent, les étoiles restent', async (page) => {
+  await page.click('.carte-aventure');
+  await page.click('[data-a=recommencer]');
+  assert.match(await page.textContent('.fiche'), /Test.*perdra son rang \(Légende\).*Les étoiles, les leçons/s);
+  await page.click('[data-maintenir]');
+  assert.equal((await etat(page)).profils[0].heros.gagne, 800, 'un simple clic ne fait rien');
+  await page.locator('[data-maintenir]').hover();
+  await page.mouse.down();
+  await page.waitForSelector('.titre-heros', { timeout: 4000 });
+  await page.mouse.up();
+  assert.match(await page.textContent('.titre-heros'), /Apprenti/);
+  assert.equal(await page.locator('[data-a=recommencer]').count(), 0);
+  const p = (await etat(page)).profils[0];
+  assert.deepEqual([p.heros.gagne, p.heros.boss, p.heros.objets], [0, {}, []]);
+  assert.equal(p.morceaux.clair, 3);
+  await page.click('[data-a=carte]');
+  assert.equal(await page.locator('.nom-region.libre').count(), 0);
+}, { profil: { morceaux: { clair: 3 }, heros: { actif: true, gagne: 800, objets: ['dague'], pleins: { clair: 3 }, boss: { ici: 1 } } } });
+
 essai('accompagnement : attend l’étudiant, sort sur le canal 11, s’éteint en quittant', async (page) => {
   await ouvrir(page, 'clair');
   await attendre(1500);

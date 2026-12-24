@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOUTIQUE, Combat, GENRES, MONSTRES, OR_ETOILE, OR_REJOUER, PARFAIT_MS, SERIE_SPECIALE, TENUE_MIN_MS, acheter, activer, attirail, butin, fusionnerHeros, heros, monstreDe, objet, porter, rang, OR_DUEL, defis, duel, ecrireTrace, garderTrace, lireTrace, scoreTrace, cleChant, etaler, etatRegion, partGagnee } from '../src/aventure.js';
+import { orEndormi, rangDe, recommencer, BOUTIQUE, Combat, GENRES, MONSTRES, OR_ETOILE, OR_REJOUER, PARFAIT_MS, SERIE_SPECIALE, TENUE_MIN_MS, acheter, activer, attirail, butin, fusionnerHeros, heros, monstreDe, objet, porter, rang, OR_DUEL, defis, duel, ecrireTrace, garderTrace, lireTrace, scoreTrace, cleChant, etaler, etatRegion, partGagnee } from '../src/aventure.js';
 import { fusionner, canonique } from '../src/synchro.js';
 
 const joueur = (h) => ({ id: 'a', nom: 'Léa', avatar: '🦊', lecons: {}, morceaux: {}, ...(h ? { heros: h } : {}) });
@@ -488,4 +488,28 @@ test('rangs : au-dessus de Légende il faut aussi libérer des régions ; le gai
   assert.equal(annonce, Math.round(3.6 * OR_ETOILE[2]) + OR_TRESOR[2]);
   assert.equal(butin(p, 'clair', 3, true, MIDI, monstreDe('clair', 3), 1.2).or, annonce);
   assert.equal(gainPossible(p, 'clair', 3), 0);
+});
+
+test('recommencer à zéro : tout repart, les défis restent, et un vieil appareil ne ramène rien', () => {
+  const plein = () => joueur({ actif: true, gagne: 900, pleins: { a: 3.6, b: 3 }, demis: { c: 2 }, objets: ['dague'], porte: { arme: 'dague' }, battus: { a: 20261224 }, vus: { x: 2 }, boss: { ici: 1 }, quetes: { m10: 1 }, fois: { a: 3 }, rubans: { a: 40 }, chasse: 202612243, duels: { 'p2|a': 100 }, traces: { a: { s: '444', v: 100 } }, modif: 50 });
+  const p = plein();
+  recommencer(p, 1000);
+  const h = heros(p);
+  assert.deepEqual([h.or, h.gagne, h.objets, h.pleins, h.demis, h.vus, h.boss, h.quetes, h.fois, h.rubans, h.chasse], [0, 0, [], {}, {}, {}, {}, {}, {}, undefined, undefined]);
+  assert.deepEqual([h.actif, rangDe(h).numero, h.duels, h.traces.a.s], [true, 0, { 'p2|a': 100 }, '444']);
+  // L'autre appareil a encore tout, et y a même joué plus tard.
+  const vieux = plein(); vieux.heros.modif = 5000; vieux.heros.duels.z = 5;
+  const f = fusionnerHeros(p, vieux).heros;
+  assert.deepEqual([f.gagne, f.objets, f.pleins, f.boss, f.depart, f.duels.z], [0, [], {}, {}, 1000, 5]);
+  assert.deepEqual(fusionnerHeros(vieux, p).heros, f);
+  assert.deepEqual(fusionnerHeros({ heros: f }, vieux).heros, f, 'encore et encore');
+  // Un morceau déjà réussi rapporte comme la première fois, sur les deux appareils sans se perdre.
+  assert.ok(butin(p, 'a', 3, true, MIDI).or >= 3 * OR_ETOILE[0]);
+  assert.equal(orEndormi(p, 'endormi-a', 3, 3).or, 15);
+  assert.equal(orEndormi(p, 'endormi-a', 3, 3).or, 0);
+  assert.equal(fusionnerHeros(p, vieux).heros.gagne, heros(p).gagne);
+  // Recommencer deux fois, même avec une horloge en retard.
+  recommencer(p, 10);
+  assert.equal(heros(p).depart, 1001);
+  assert.equal(fusionnerHeros(p, { heros: f }).heros.gagne, 0);
 });

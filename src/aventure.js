@@ -243,7 +243,16 @@ export function heros(profil) {
   // Une invitation fermée ne revient pas d'un autre appareil : on retient quand elle l'a été.
   const ferme = entier(h?.ferme);
   const salon = [salonValide(h?.salon)].find((x) => x && x.t > ferme);
-  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), vus: propre(h?.vus), boss: propre(h?.boss), quetes: propre(h?.quetes), fois: propre(h?.fois), modif: entier(h?.modif), ...(Object.keys(propre(h?.rubans)).length ? { rubans: propre(h.rubans) } : {}), ...(entier(h?.chasse) ? { chasse: entier(h.chasse) } : {}), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}) };
+  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), vus: propre(h?.vus), boss: propre(h?.boss), quetes: propre(h?.quetes), fois: propre(h?.fois), modif: entier(h?.modif), ...(entier(h?.depart) ? { depart: entier(h.depart) } : {}), ...(Object.keys(propre(h?.rubans)).length ? { rubans: propre(h.rubans) } : {}), ...(entier(h?.chasse) ? { chasse: entier(h.chasse) } : {}), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}) };
+}
+
+/**
+ * Recommencer à zéro : or, objets, rang, carte, bestiaire et missions. Les défis entre joueurs restent, comme tout ce qui est hors de l'aventure.
+ * Le nouveau départ est daté : à la synchronisation, il l'emporte sur ce que les autres appareils ont gardé d'avant.
+ */
+export function recommencer(profil, maintenant = Date.now()) {
+  const { duels, revers, traces, salon, ferme, depart = 0 } = heros(profil);
+  profil.heros = heros({ heros: { actif: true, duels, revers, traces, salon, ferme, depart: Math.max(maintenant, depart + 1), modif: maintenant } });
 }
 
 /** Achète un objet et le met tout de suite. Renvoie false s'il manque de l'or ou s'il est déjà acheté. */
@@ -402,9 +411,11 @@ function encaisser(profil, h, or, maintenant) {
   return { or, monte: nouveau.numero > ancien.numero ? nouveau : null };
 }
 
-/** Le monstre a dormi : avant et apres sont les étoiles de cet air avant et après la partie. */
-export function orEndormi(profil, avant, apres, maintenant = Date.now()) {
+/** Le monstre a dormi : avant et apres sont les étoiles de cet air avant et après la partie. Après un nouveau départ, seules comptent celles déjà payées depuis. */
+export function orEndormi(profil, cle, avant, apres, maintenant = Date.now()) {
   const h = heros(profil);
+  if (h.depart) avant = h.fois[cle] ?? 0;
+  if (h.actif && apres > avant) h.fois[cle] = apres;
   const or = Math.max(0, apres - avant) * OR_ENDORMI;
   return h.actif && or ? encaisser(profil, h, or, maintenant) : { or: 0, monte: null };
 }
@@ -454,12 +465,16 @@ export function etatRegion(profil, cle, ids, deBase = ids.length) {
 /** Deux appareils : l'or gagné, les étoiles et les achats ne se perdent pas ; pour le reste, le plus récent gagne. Rien si personne n'a commencé. */
 export function fusionnerHeros(a, b) {
   if (!a?.heros && !b?.heros) return {};
-  const [x, y] = [heros(a), heros(b)];
+  let [x, y] = [heros(a), heros(b)];
+  // Un des deux a recommencé depuis : de l'autre, il ne reste que les défis.
+  const depart = Math.max(x.depart ?? 0, y.depart ?? 0);
+  const rattraper = (h) => ((h.depart ?? 0) === depart ? h : heros({ heros: { actif: h.actif, modif: h.modif, duels: h.duels, revers: h.revers, traces: h.traces, salon: h.salon, ferme: h.ferme } }));
+  [x, y] = [rattraper(x), rattraper(y)];
   const [recent, ancien] = x.modif > y.modif || (x.modif === y.modif && x.gagne >= y.gagne) ? [x, y] : [y, x];
   const plusGrand = (c) => { const r = { ...x[c] }; for (const [k, v] of Object.entries(y[c] ?? {})) r[k] = Math.max(r[k] ?? 0, v); return r; };
   const objets = [...new Set([...x.objets, ...y.objets])].sort();
   return { heros: heros({ heros: {
-    actif: recent.actif, gagne: Math.max(x.gagne, y.gagne), battus: plusGrand('battus'), pleins: plusGrand('pleins'), demis: plusGrand('demis'),
+    depart, actif: recent.actif, gagne: Math.max(x.gagne, y.gagne), battus: plusGrand('battus'), pleins: plusGrand('pleins'), demis: plusGrand('demis'),
     objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'), revers: plusGrand('revers'), vus: plusGrand('vus'), boss: plusGrand('boss'), quetes: plusGrand('quetes'), rubans: plusGrand('rubans'), fois: plusGrand('fois'), chasse: Math.max(x.chasse ?? 0, y.chasse ?? 0),
     salon: (x.salon?.t ?? 0) >= (y.salon?.t ?? 0) ? x.salon : y.salon, ferme: Math.max(x.ferme ?? 0, y.ferme ?? 0),
     traces: Object.fromEntries([...new Set([...Object.keys(x.traces), ...Object.keys(y.traces)])].sort().map((k) => [k, meilleureTrace(x.traces[k], y.traces[k])])),
