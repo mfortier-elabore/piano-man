@@ -6,6 +6,7 @@ import { Son } from './son.js';
 import { LecteurMorceau, touchDo } from './lecteur.js';
 import { Studio } from './studio.js';
 import { gagnerImpro, prevoirImpro } from './or-impro.js';
+import { EcranDuel } from './ecran-duel.js';
 import { EcranBoss } from './ecran-boss.js';
 import { carteMonde, carteRegion } from './carte.js';
 import { EMOTIONS, GRILLES, partie } from './grilles.js';
@@ -1401,7 +1402,8 @@ async function ecranImproviser(jete = null) {
   const gardees = await stock.seances(profil.id).catch(() => []);
   const grille = (id) => GRILLES.find((g) => g.id === id) ?? null;
   const tuile = (g) => `<div class="cadre"><button class="tuile" data-a="grille" data-id="${g.id}"><b>${g.icone}</b><span>${g.titre}</span><small>${g.ton}</small></button>
-    ${profil.petit ? '' : `<button class="defier" data-a="combat-impro" data-id="${g.id}" aria-label="Combat d’impro : ${g.titre}">⚔️<span>Combat</span>${prime(g)}</button>`}</div>`;
+    ${profil.petit ? '' : `<button class="defier" data-a="combat-impro" data-id="${g.id}" aria-label="Combat d’impro : ${g.titre}">⚔️<span>Combat</span>${prime(g)}</button>
+      <button class="defier a-deux" data-a="duel-impro" data-id="${g.id}" aria-label="Duel d’impro à deux : ${g.titre}">👥<span>Duel à deux</span></button>`}</div>`;
   // En aventure : l'or que la grille peut encore donner.
   const prime = (g) => { const or = prevoirImpro(profil, g, 1); return or ? `<small>💰 ${or}</small>` : ''; };
   const enregistrement = (s) => {
@@ -1424,6 +1426,7 @@ async function ecranImproviser(jete = null) {
     surprise: () => ouvrirStudio(GRILLES[Math.floor(Math.random() * GRILLES.length)]),
     grille: (b) => ouvrirStudio(grille(b.dataset.id)),
     'combat-impro': (b) => ouvrirCombatImpro(grille(b.dataset.id)),
+    'duel-impro': (b) => ouvrirDuelImpro(grille(b.dataset.id)),
     libre: () => ouvrirStudio(null),
     seance: (b) => { const s = gardees.find((x) => x.id === b.dataset.id); ouvrirStudio(grille(s.grille), s); },
     oublier: (b) => mettreALaCorbeille('seance', gardees.find((s) => s.id === b.dataset.id), ecranImproviser),
@@ -1460,6 +1463,20 @@ function ouvrirCombatImpro(grille) {
   } : null;
   combatImpro = new EcranBoss(racine, { ...optionsJeu(), grille, or, garderReglages: () => stock.sauver(), surRetour: () => ecranImproviser(), surRejouer: () => ouvrirCombatImpro(grille) });
 }
+
+/** Deux joueurs, un seul piano. rival : l'identifiant d'un autre profil ; sans lui, le premier de la famille, sinon un invité. */
+function ouvrirDuelImpro(grille, rival = reglagesDuel.rival) {
+  let duel = null;
+  const rivaux = [...autres().map(({ id, nom, avatar }) => ({ id, nom, avatar })), { id: '', nom: 'Invité', avatar: '🎩' }];
+  const choisi = rivaux.find((r) => r.id === rival) ?? rivaux[0];
+  reglagesDuel.rival = choisi.id;
+  ecran('', {}, () => duel?.fermer());
+  duel = new EcranDuel(racine, {
+    ...optionsJeu(), grille, or: null, rival: choisi, rivaux, garderReglages: () => stock.sauver(),
+    surRival: (id) => ouvrirDuelImpro(grille, id), surRetour: () => ecranImproviser(), surRejouer: () => ouvrirDuelImpro(grille),
+  });
+}
+const reglagesDuel = { rival: null }; // le dernier adversaire choisi, tant que l'application reste ouverte
 
 function ouvrirStudio(grille, sauvegarde = null, retour = ecranImproviser) {
   let studio = null;
