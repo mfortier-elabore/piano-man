@@ -458,9 +458,9 @@ essai('aventure, carte : le boss sort quand la moitié des monstres sont battus,
   await page.waitForSelector('.campagne');
   assert.match(await page.textContent('h1'), /Ruines Anciennes/);
   assert.equal(await page.locator('[data-a=boss]').isDisabled(), true);
-  assert.equal(await page.locator('.halte.cachee').count(), 6);
+  assert.equal(await page.locator('.halte.cachee').count(), 8);
   await page.click('[data-a=carte]');
-  // La Forêt Boréale (8 morceaux) a déjà 4 monstres battus : son boss attend au bout du chemin.
+  // La Forêt Boréale (8 morceaux, et 3 défis qui ne retardent rien) a déjà 4 monstres battus : son boss attend au bout du chemin.
   await page.click('.nom-region[data-cle=ici]');
   assert.equal(await page.locator('.halte.faite').count(), 4);
   assert.match(await page.textContent('.halte.chef'), /Orignal géant.*T’attend/s);

@@ -618,11 +618,11 @@ function lancerDirect(departCommun) {
 }
 
 /** Le morceau où se cache le boss d'une région : le dernier de ses morceaux les plus difficiles. */
-const morceauDuBoss = (cle) => { const l = REPERTOIRE.filter((m) => m.groupe === cle); const haut = Math.max(...l.map((m) => m.niveau)); return l.findLast((m) => m.niveau === haut); };
+const morceauDuBoss = (cle) => { const l = REPERTOIRE.filter((m) => m.groupe === cle && !(profil.petit && m.defi)); const haut = Math.max(...l.map((m) => m.niveau)); return l.findLast((m) => m.niveau === haut); };
 
 /** Les étapes d'une région, des morceaux les plus faciles aux plus difficiles. */
 const etapesDe = (cle) => REPERTOIRE.filter((m) => m.groupe === cle).sort((a, b) => a.niveau - b.niveau);
-const regionsJouables = () => aventure.REGIONS.map((r) => ({ ...r, etat: aventure.etatRegion(profil, r.cle, etapesDe(r.cle).map((m) => m.id)), chef: aventure.bossDe(r.cle) })).filter((r) => r.etat.total);
+const regionsJouables = () => aventure.REGIONS.map((r) => ({ ...r, etat: aventure.etatRegion(profil, r.cle, etapesDe(r.cle).map((m) => m.id), etapesDe(r.cle).filter((m) => !m.defi).length), chef: aventure.bossDe(r.cle) })).filter((r) => r.etat.total);
 /** L'or qu'un vrai combat peut encore donner sur ce morceau, à la voix ou au piano. */
 const gainDe = (m) => aventure.gainPossible(profil, profil.chante ? aventure.cleChant(m.id) : m.id, m.niveau);
 

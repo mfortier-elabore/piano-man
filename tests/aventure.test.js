@@ -391,6 +391,7 @@ test('carte : la moitié des monstres fait sortir le boss, le battre en vrai com
   butin(p, 'c', 2, true, MIDI + JOUR);
   assert.equal(etatRegion(p, 'comptines', ids).ouvert, true);
   assert.equal(etatRegion(p, 'comptines', ['a']).seuil, 1);
+  assert.equal(etatRegion(p, 'comptines', [...ids, 'x', 'y', 'z'], ids.length).seuil, 3, 'des morceaux ajoutés ne retardent pas le boss');
   const chef = bossDe('comptines');
   // En combat doux, le boss n'est pas vaincu pour de bon.
   assert.equal(butin(p, idBoss('comptines'), 2, false, MIDI + 2 * JOUR, chef).libere, null);

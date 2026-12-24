@@ -6,6 +6,7 @@
 
 import { ecrire } from './partition-texte.js';
 import { AIRS } from './repertoire.js';
+import { DEFIS } from './defis.js';
 
 export const MORCEAUX = Object.fromEntries([
   // Un vrai air dès la première minute : l'étudiant joue seulement do, le piano chante.
@@ -114,7 +115,7 @@ export const MORCEAUX = Object.fromEntries([
         E4 E4 E4 E4:.5 F4:.5 | G4:3 F4:.5 E4:.5 | D4 D4 D4 D4:.5 E4:.5 | F4:3 E4:.5 D4:.5 |
         C4 C5:2 A4 | G4:1.5 F4:.5 E4 F4 | E4:2 D4:2 | C4:4`,
     accords: 'C:2 G:2 C C:2 G7:2 C F G C C C C C C C G7 G7 C:3 F:1 C C:2 G7:2 C' }),
-  ...AIRS,
+  ...DEFIS, ...AIRS,
 ].map((m) => [m.id, m]));
 
 const jouer = (morceau, options = {}) => ({ type: 'jouer', morceau, ...options });
