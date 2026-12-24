@@ -11,10 +11,19 @@ export const MONSTRES = [
   [['👺', 'Gobelin', 'gobelin'], ['💀', 'Squelette', 'squelette'], ['🐺', 'Loup gris', 'loup'], ['👻', 'Fantôme', 'fantome'], ['🧟', 'Zombi', 'zombi'], ['🐊', 'Croco des marais', 'croco']],
   [['👹', 'Ogre', 'ogre'], ['🐉', 'Dragon', 'dragon'], ['🧌', 'Troll', 'troll'], ['🦑', 'Kraken', 'kraken'], ['🧛', 'Vampire', 'vampire'], ['🦖', 'Tyran', 'tyran']],
 ];
-export const RANGS = [[0, 'Apprenti', '🗡️'], [100, 'Aventurier', '🛡️'], [300, 'Chevalier', '⚔️'], [700, 'Légende', '👑']];
-export const OR_PAR_ETOILE = 10;
-export const OR_DOUX = 5;
-export const OR_REJOUER = 2;
+/** Les rangs : or gagné en tout, nom, dessin, régions à avoir libérées. Au-dessus de Légende, l'or ne suffit plus : il faut avancer sur la carte. */
+export const RANGS = [
+  [0, 'Apprenti', '🗡️', 0], [100, 'Aventurier', '🛡️', 0], [300, 'Chevalier', '⚔️', 0], [700, 'Légende', '👑', 0],
+  [1500, 'Champion', '🏅', 1], [3000, 'Paladin', '⚜️', 3], [6000, 'Gardien du royaume', '🔱', 5], [10000, 'Mythe', '🌟', 6],
+];
+/** Or par étoile selon la difficulté du morceau : facile, moyen, avancé. Le combat doux en donne la moitié. */
+export const OR_ETOILE = [4, 12, 30];
+/** Rejouer un autre jour un morceau déjà réussi, sans faire mieux : chaque fois la moitié de la fois d'avant, puis plus rien. */
+export const OR_REJOUER = [2, 5, 12];
+/** Une étoile vaut selon la vitesse du combat : la moitié du tempo, la moitié de l'or. On touche le reste en le refaisant plus vite. */
+export const VITESSE_MAX = 1.2;
+/** Une seule main, ou une version simplifiée. */
+export const PART_SIMPLE = 0.7;
 /** Tant de bonnes notes de suite : un coup spécial, qui frappe deux fois plus fort. */
 export const SERIE_SPECIALE = 8;
 /** Écart, en millisecondes, sous lequel une note est parfaite. */
@@ -44,7 +53,7 @@ const SECRETS = {
   '👹': ['magie', 'Massue géante'], '🐉': ['glace', 'Œuf de dragon'], '🧌': ['feu', 'Pierre du vieux pont'], '🦑': ['glace', 'Perle noire'], '🧛': ['feu', 'Cape écarlate'], '🦖': ['magie', 'Dent fossile'],
 };
 /** Or d'un trésor rare, selon la rangée du monstre ; le rang du héros le multiplie comme le reste. */
-export const OR_TRESOR = [20, 35, 50];
+export const OR_TRESOR = [5, 35, 80];
 
 /**
  * La carte : une région par groupe de morceaux, de la plus douce à la plus rude. Quand la moitié de ses monstres
@@ -91,7 +100,7 @@ export const GENRES = [['arme', 'Armes'], ['armure', 'Armures'], ['compagnon', '
  *   faiblesse    force ajoutée à chaque bonne note quand les notes ont l'élément que le monstre craint (mis par le jeu)
  * Les pouvoirs changent qui gagne contre le monstre, jamais les étoiles ni le pointage d'un duel.
  * image : nom d'un fichier de images/objets (sans .webp), montré à la place du dessin.
- * apres : l'objet qu'il faut déjà avoir pour acheter celui-ci. rang : le rang qu'il faut avoir atteint (0 Apprenti … 3 Légende).
+ * apres : l'objet qu'il faut déjà avoir pour acheter celui-ci. rang : le rang qu'il faut avoir atteint (0 Apprenti … 3 Légende … 7 Mythe).
  */
 export const BOUTIQUE = [
   // Armes : chacune frappe plus fort que la précédente. Après la hache, deux voies : la force ou la finesse.
@@ -103,12 +112,16 @@ export const BOUTIQUE = [
   { id: 'arc', genre: 'arme', dessin: '🏹', nom: 'Arc', prix: 120, bonus: 4, apres: 'hache', pouvoir: { force: 0.12, special: 6 }, effet: 'Voie de la finesse. Coup spécial toutes les 6 bonnes notes au lieu de 8' },
   { id: 'baguette', genre: 'arme', dessin: '🪄', nom: 'Baguette magique', prix: 500, bonus: 12, apres: 'arc', pouvoir: { force: 0.2, special: 5, charge: -2 }, effet: 'Coup spécial toutes les 5 notes, coup critique chargé en 2 notes' },
   { id: 'luth', genre: 'arme', dessin: '🪕', nom: 'Luth enchanté', prix: 800, bonus: 14, apres: 'baguette', rang: 2, pouvoir: { force: 0.25, special: 4, charge: -3, critique: 1 }, effet: 'L’arme des grands musiciens. Coup spécial toutes les 4 notes, critique presque toujours prêt' },
+  { id: 'etoile', genre: 'arme', dessin: '🌠', nom: 'Lame d’étoile filante', prix: 1600, bonus: 20, apres: 'marteau', rang: 4, pouvoir: { force: 0.55, charge: -3, critique: 1.5, specialFort: 2, tenue: 0.5 }, effet: 'Forgée pour les Champions. Critique presque toujours prêt, et les notes longues frappent moitié plus' },
+  { id: 'violon', genre: 'arme', dessin: '🎻', nom: 'Violon des tempêtes', prix: 3000, bonus: 24, apres: 'luth', rang: 5, pouvoir: { force: 0.4, special: 3, charge: -3, critique: 1.5, specialFort: 1 }, effet: 'L’instrument des Paladins. Coup spécial toutes les 3 notes' },
   // Armures : les coups du monstre font de moins en moins mal.
   { id: 'bouclier', genre: 'armure', dessin: '🛡️', nom: 'Bouclier', prix: 40, pouvoir: { recul: 0.92 }, effet: 'Les coups du monstre font un peu moins mal' },
   { id: 'casque', genre: 'armure', dessin: '🪖', nom: 'Casque', prix: 90, apres: 'bouclier', pouvoir: { recul: 0.85 }, effet: 'Les coups du monstre font moins mal' },
   { id: 'chapeau', genre: 'armure', dessin: '🎩', nom: 'Chapeau de barde', prix: 150, apres: 'casque', pouvoir: { recul: 0.85, or: 1 }, effet: 'Voie du barde. Protège comme le casque, et 1 pièce de plus par nouvelle étoile' },
   { id: 'tunique', genre: 'armure', dessin: '🥋', nom: 'Tunique de maître', prix: 300, apres: 'casque', pouvoir: { recul: 0.75 }, effet: 'Voie du guerrier. Les coups du monstre font bien moins mal' },
   { id: 'couronne', genre: 'armure', dessin: '👑', nom: 'Couronne', prix: 600, apres: 'tunique', rang: 2, pouvoir: { recul: 0.65, or: 2 }, effet: 'Les coups du monstre font un tiers moins mal, et 2 pièces de plus par nouvelle étoile' },
+  { id: 'cape', genre: 'armure', dessin: '🧥', nom: 'Manteau du grand barde', prix: 1500, apres: 'chapeau', rang: 4, pouvoir: { recul: 0.75, or: 3 }, effet: 'Protège comme la tunique, et 3 pièces de plus par nouvelle étoile' },
+  { id: 'aurore', genre: 'armure', dessin: '🌅', nom: 'Armure d’aurore', prix: 3500, apres: 'couronne', rang: 6, pouvoir: { recul: 0.55, or: 2 }, effet: 'Portée par les Gardiens. Les coups du monstre font presque deux fois moins mal' },
   // Compagnons : ils se jettent devant les coups du monstre. Plus ils sont chers, plus ils en arrêtent.
   { id: 'souris', genre: 'compagnon', dessin: '🐭', image: 'souris', nom: 'Souris', prix: 50, pouvoir: { pardons: 1 }, effet: 'Se jette devant le premier coup du monstre' },
   { id: 'chat', genre: 'compagnon', dessin: '🐱', nom: 'Chat', prix: 100, apres: 'souris', pouvoir: { pardons: 2 }, effet: 'Arrête les 2 premiers coups du monstre' },
@@ -116,6 +129,8 @@ export const BOUTIQUE = [
   { id: 'dragonnet', genre: 'compagnon', dessin: '🐲', nom: 'Dragonnet', prix: 500, apres: 'perroquet', rang: 1, pouvoir: { pardons: 3, serie: 0.5, specialFort: 1 }, effet: 'Arrête 3 coups, attaque pendant les séries et crache du feu sur le coup spécial' },
   { id: 'louveteau', genre: 'compagnon', dessin: '🐺', nom: 'Louveteau', prix: 250, apres: 'chat', pouvoir: { pardons: 2, chances: 1 }, effet: 'Voie du gardien. Arrête 2 coups, et te relève une fois quand le monstre allait gagner' },
   { id: 'ours', genre: 'compagnon', dessin: '🐻', nom: 'Ours', prix: 450, apres: 'louveteau', rang: 1, pouvoir: { pardons: 3, chances: 1, recul: 0.9 }, effet: 'Arrête 3 coups, te relève une fois, et amortit tous les autres coups' },
+  { id: 'aigle', genre: 'compagnon', dessin: '🦅', nom: 'Aigle royal', prix: 1800, apres: 'dragonnet', rang: 4, pouvoir: { pardons: 4, serie: 0.65, specialFort: 1.5 }, effet: 'Arrête 4 coups et fond sur le monstre pendant tes séries' },
+  { id: 'licorne', genre: 'compagnon', dessin: '🦄', nom: 'Licorne', prix: 4000, apres: 'ours', rang: 6, pouvoir: { pardons: 4, chances: 2, recul: 0.85 }, effet: 'Arrête 4 coups, te relève deux fois, et amortit tous les autres' },
   { id: 'feu', genre: 'notes', dessin: '🔥', nom: 'Feu', prix: 60, teintes: { D: '#ff8a5c', G: '#ffd24a' }, element: 'feu', effet: 'Notes de feu : elles frappent bien plus fort les monstres qui craignent le feu' },
   { id: 'glace', genre: 'notes', dessin: '❄️', nom: 'Glace', prix: 60, teintes: { D: '#9fe8ff', G: '#b9a8ff' }, element: 'glace', effet: 'Notes de glace : elles frappent bien plus fort les monstres qui craignent la glace' },
   { id: 'magie', genre: 'notes', dessin: '✨', nom: 'Magie', prix: 60, teintes: { D: '#d3a6ff', G: '#ff9bd2' }, element: 'magie', effet: 'Notes magiques : elles frappent bien plus fort les monstres qui craignent la magie' },
@@ -228,19 +243,22 @@ export function heros(profil) {
   // Une invitation fermée ne revient pas d'un autre appareil : on retient quand elle l'a été.
   const ferme = entier(h?.ferme);
   const salon = [salonValide(h?.salon)].find((x) => x && x.t > ferme);
-  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), vus: propre(h?.vus), boss: propre(h?.boss), quetes: propre(h?.quetes), modif: entier(h?.modif), ...(Object.keys(propre(h?.rubans)).length ? { rubans: propre(h.rubans) } : {}), ...(entier(h?.chasse) ? { chasse: entier(h.chasse) } : {}), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}) };
+  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), vus: propre(h?.vus), boss: propre(h?.boss), quetes: propre(h?.quetes), fois: propre(h?.fois), modif: entier(h?.modif), ...(Object.keys(propre(h?.rubans)).length ? { rubans: propre(h.rubans) } : {}), ...(entier(h?.chasse) ? { chasse: entier(h.chasse) } : {}), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}) };
 }
 
 /** Achète un objet et le met tout de suite. Renvoie false s'il manque de l'or ou s'il est déjà acheté. */
 /** Ce qui empêche d'acheter cet objet : { apres: l'objet à avoir d'abord } ou { rang: celui à atteindre }, sinon null. */
 export function verrou(h, o) {
   if (o.apres && !h.objets.includes(o.apres)) return { apres: ARTICLES.get(o.apres) };
-  if ((o.rang ?? 0) > rang(h.gagne).numero) return { rang: { nom: RANGS[o.rang][1], dessin: RANGS[o.rang][2] } };
+  if ((o.rang ?? 0) > rangDe(h).numero) return { rang: { nom: RANGS[o.rang][1], dessin: RANGS[o.rang][2] } };
   return null;
 }
 
-/** Plus le héros est gradé, plus un monstre battu rapporte. */
-export const PRIMES = [1, 1.25, 1.5, 2];
+/** Plus le héros est gradé, plus un monstre battu rapporte, sauf sur les morceaux faciles. */
+export const PRIMES = [1, 1.25, 1.5, 2, 2.25, 2.5, 2.75, 3];
+const primeDe = (h, rangee) => (rangee ? PRIMES[rangDe(h).numero] ?? 1 : 1);
+/** Le rang d'un héros : son or et ses régions libérées. */
+export const rangDe = (h) => rang(h.gagne, Object.keys(h.boss ?? {}).length);
 
 export function acheter(profil, id, maintenant = Date.now()) {
   const h = heros(profil);
@@ -286,12 +304,12 @@ export function attirail(profil) {
   };
 }
 
-/** Rang selon tout l'or gagné, et ce qui manque pour le suivant. */
-export function rang(gagne) {
-  const i = RANGS.findLastIndex(([seuil]) => gagne >= seuil);
+/** Rang selon tout l'or gagné et les régions libérées, et ce qui manque pour le suivant. */
+export function rang(gagne, regions = 0) {
+  const i = RANGS.findLastIndex(([seuil, , , libres]) => gagne >= seuil && regions >= libres);
   const [seuil, nom, dessin] = RANGS[i];
   const suivant = RANGS[i + 1] ?? null;
-  return { numero: i, nom, dessin, suivant: suivant && { nom: suivant[1], manque: suivant[0] - gagne, part: (gagne - seuil) / (suivant[0] - seuil) } };
+  return { numero: i, nom, dessin, suivant: suivant && { nom: suivant[1], manque: Math.max(0, suivant[0] - gagne), regions: Math.max(0, suivant[3] - regions), part: Math.min(1, (gagne - seuil) / (suivant[0] - seuil)) } };
 }
 
 export function activer(profil, actif, maintenant = Date.now()) {
@@ -303,28 +321,36 @@ const jour = (ms) => { const d = new Date(ms); return d.getFullYear() * 10000 + 
 /**
  * Le monstre est battu : range le butin dans le profil et dit ce qui a été gagné.
  * plein : combat féroce, ou joueur de 5 à 7 ans. Chaque nouvelle étoile rapporte, comptée à part pour les deux
- * combats ; rejouer sans faire mieux rapporte un peu, une fois par jour et par morceau.
+ * combats ; rejouer sans faire mieux rapporte de moins en moins, une fois par jour et par morceau.
+ * vitesse : part du tempo du morceau. Le carnet garde les étoiles multipliées par elle.
  */
-export function butin(profil, id, etoiles, plein = true, maintenant = Date.now(), monstre = null) {
+export function butin(profil, id, etoiles, plein = true, maintenant = Date.now(), monstre = null, vitesse = 1) {
   const h = heros(profil);
   if (!h.actif || etoiles < 1) return { or: 0, monte: null, tresor: null, libere: null, missions: [] };
   const carnet = plein ? h.pleins : h.demis;
-  const neuves = Math.max(0, etoiles - (carnet[id] ?? 0));
+  const valeur = Math.round(etoiles * Math.min(VITESSE_MAX, Math.max(0, vitesse)) * 100) / 100;
+  const neuves = Math.max(0, valeur - (carnet[id] ?? 0));
+  const niveau = Math.min(2, monstre?.rangee ?? 0);
   const aujourdhui = jour(maintenant);
   const trouvaille = plein ? attirail(profil).pouvoirs.or ?? 0 : 0; // ce que le compagnon déniche en plus
-  const prime = PRIMES[rang(h.gagne).numero] ?? 1;
-  let or = neuves ? Math.round(neuves * ((plein ? OR_PAR_ETOILE : OR_DOUX) + trouvaille) * prime) : h.battus[id] === aujourdhui ? 0 : OR_REJOUER;
+  const prime = primeDe(h, niveau);
+  let or = 0;
+  if (neuves) or = Math.round(neuves * (OR_ETOILE[niveau] * (plein ? 1 : 0.5) + trouvaille) * prime);
+  else if (h.battus[id] !== aujourdhui) {
+    or = Math.floor(OR_REJOUER[niveau] / 2 ** (h.fois[id] ?? 0));
+    if (or) h.fois[id] = (h.fois[id] ?? 0) + 1;
+  }
   // Le bestiaire : 1, ce monstre a été battu ; 2, il a laissé son trésor rare (trois étoiles en vrai combat, une seule fois).
   let tresor = null;
   if (monstre) {
     if (plein && etoiles >= 3 && (h.vus[monstre.dessin] ?? 0) < 2) {
-      tresor = { nom: monstre.tresor, or: Math.round((OR_TRESOR[monstre.rangee] ?? OR_TRESOR[0]) * prime) };
+      tresor = { nom: monstre.tresor, or: Math.round(OR_TRESOR[niveau] * prime) };
       or += tresor.or;
       h.vus[monstre.dessin] = 2;
     } else h.vus[monstre.dessin] = Math.max(h.vus[monstre.dessin] ?? 0, 1);
   }
-  const ancien = rang(h.gagne);
-  carnet[id] = Math.max(carnet[id] ?? 0, etoiles);
+  const ancien = rangDe(h);
+  carnet[id] = Math.max(carnet[id] ?? 0, valeur);
   h.battus[id] = aujourdhui;
   // Un boss battu en vrai combat libère sa région, une seule fois.
   let libere = null;
@@ -350,8 +376,17 @@ export function butin(profil, id, etoiles, plein = true, maintenant = Date.now()
   h.gagne += or;
   h.modif = maintenant;
   profil.heros = h;
-  const nouveau = rang(h.gagne);
+  const nouveau = rangDe(h);
   return { or, monte: nouveau.numero > ancien.numero ? nouveau : null, tresor, libere, missions };
+}
+
+/** Ce qu'un vrai combat peut encore rapporter sur ce morceau, trois étoiles à pleine vitesse et trésor compris. Pour l'écran des morceaux. */
+export function gainPossible(profil, id, niveau = 1) {
+  const h = heros(profil);
+  const monstre = monstreDe(id, niveau);
+  const reste = Math.max(0, 3 * (profil.petit ? 1 : VITESSE_MAX) - (h.pleins[id] ?? 0));
+  const prime = primeDe(h, monstre.rangee);
+  return Math.round(reste * (OR_ETOILE[monstre.rangee] + (attirail(profil).pouvoirs.or ?? 0)) * prime) + ((h.vus[monstre.dessin] ?? 0) < 2 ? Math.round(OR_TRESOR[monstre.rangee] * prime) : 0);
 }
 
 /* ---------- L'or du beau toucher (voir toucher.js) ---------- */
@@ -361,9 +396,9 @@ export const LIENS_PAR_PIECE = 4;
 export const OR_RUBAN_MAX = 10; // par morceau
 
 function encaisser(profil, h, or, maintenant) {
-  const ancien = rang(h.gagne);
+  const ancien = rangDe(h);
   profil.heros = { ...h, or: h.or + or, gagne: h.gagne + or, modif: maintenant };
-  const nouveau = rang(profil.heros.gagne);
+  const nouveau = rangDe(profil.heros);
   return { or, monte: nouveau.numero > ancien.numero ? nouveau : null };
 }
 
@@ -424,7 +459,7 @@ export function fusionnerHeros(a, b) {
   const objets = [...new Set([...x.objets, ...y.objets])].sort();
   return { heros: heros({ heros: {
     actif: recent.actif, gagne: Math.max(x.gagne, y.gagne), battus: plusGrand('battus'), pleins: plusGrand('pleins'), demis: plusGrand('demis'),
-    objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'), revers: plusGrand('revers'), vus: plusGrand('vus'), boss: plusGrand('boss'), quetes: plusGrand('quetes'), rubans: plusGrand('rubans'), chasse: Math.max(x.chasse ?? 0, y.chasse ?? 0),
+    objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'), revers: plusGrand('revers'), vus: plusGrand('vus'), boss: plusGrand('boss'), quetes: plusGrand('quetes'), rubans: plusGrand('rubans'), fois: plusGrand('fois'), chasse: Math.max(x.chasse ?? 0, y.chasse ?? 0),
     salon: (x.salon?.t ?? 0) >= (y.salon?.t ?? 0) ? x.salon : y.salon, ferme: Math.max(x.ferme ?? 0, y.ferme ?? 0),
     traces: Object.fromEntries([...new Set([...Object.keys(x.traces), ...Object.keys(y.traces)])].sort().map((k) => [k, meilleureTrace(x.traces[k], y.traces[k])])),
   } }) };

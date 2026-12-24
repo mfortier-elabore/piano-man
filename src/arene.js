@@ -145,7 +145,7 @@ export class Arene {
     const { monstre, suivant, gagner } = this.aventure;
     const { or, monte, tresor, libere, missions = [] } = gagner(etoiles, this.combat.feroce, trace);
     const ajout = duel();
-    return `<p class="butin">${esc(monstre.dessin)} battu !${or ? ` <b>💰 +${or}</b>` : ''}${this.combat.meilleure >= 8 ? ` <span>Série de ${this.combat.meilleure}</span>` : ''}</p>
+    return `<p class="butin">${esc(monstre.dessin)} battu !${or ? ` <b>💰 +${or}</b>` : ''}${or ? '' : ' <span>Tu le connais bien : joue-le plus vite, ou essaie un morceau plus difficile.</span>'}${this.combat.meilleure >= 8 ? ` <span>Série de ${this.combat.meilleure}</span>` : ''}</p>
       ${libere ? `<p class="promotion">🏆 ${esc(libere.nom)} est libérée !</p>` : ''}
       ${missions.map((m) => `<p class="tresor-rare mission">📜 ${esc(m.nom)} <b>+${m.or}</b></p>`).join('')}
       ${tresor ? `<p class="tresor-rare">💎 Trésor rare : ${esc(tresor.nom)} !</p>` : ''}
