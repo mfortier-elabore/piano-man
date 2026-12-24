@@ -88,8 +88,8 @@ test('le ruban repart quand on change de place', () => {
 
 test('l’or du toucher : seulement les nouvelles étoiles et les nouveaux records, gardé en fusionnant', () => {
   const p = { heros: { actif: true, gagne: 0 } };
-  assert.equal(orEndormi(p, 0, 3).or, 15);
-  assert.equal(orEndormi(p, 3, 2).or, 0);
+  assert.equal(orEndormi(p, 'endormi-a', 0, 3).or, 15);
+  assert.equal(orEndormi(p, 'endormi-a', 3, 2).or, 0);
   assert.equal(orRuban(p, 'clair', 9).or, 2);
   assert.equal(orRuban(p, 'clair', 9).or, 0);
   assert.equal(orRuban(p, 'clair', 900).or, OR_RUBAN_MAX - 2);
