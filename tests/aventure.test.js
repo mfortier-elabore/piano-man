@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orEndormi, rangDe, recommencer, BOUTIQUE, Combat, GENRES, MONSTRES, OR_ETOILE, OR_REJOUER, PARFAIT_MS, SERIE_SPECIALE, TENUE_MIN_MS, acheter, activer, attirail, butin, fusionnerHeros, heros, monstreDe, objet, porter, rang, OR_DUEL, defis, duel, ecrireTrace, garderTrace, lireTrace, scoreTrace, cleChant, etaler, etatRegion, partGagnee } from '../src/aventure.js';
+import { prevoir, etoilesContinues, ampleurDe, dureeS, rageDe, orEndormi, rangDe, recommencer, BOUTIQUE, Combat, GENRES, MONSTRES, OR_ETOILE, OR_REJOUER, PARFAIT_MS, SERIE_SPECIALE, TENUE_MIN_MS, acheter, activer, attirail, butin, fusionnerHeros, heros, monstreDe, objet, porter, rang, OR_DUEL, defis, duel, ecrireTrace, garderTrace, lireTrace, scoreTrace, cleChant, etaler, etatRegion, partGagnee, gainPossible } from '../src/aventure.js';
 import { fusionner, canonique } from '../src/synchro.js';
 
 const joueur = (h) => ({ id: 'a', nom: 'Léa', avatar: '🦊', lecons: {}, morceaux: {}, ...(h ? { heros: h } : {}) });
@@ -512,4 +512,43 @@ test('recommencer à zéro : tout repart, les défis restent, et un vieil appare
   recommencer(p, 10);
   assert.equal(heros(p).depart, 1001);
   assert.equal(fusionnerHeros(p, { heros: f }).heros.gagne, 0);
+});
+
+test('ampleur : un long morceau paie plus et cogne un peu plus fort, un tout petit air paie moins', () => {
+  const air = (temps, n, bpm = 60) => ({ notes: Array.from({ length: n }, (_, i) => ({ debut: (i * temps) / n, duree: temps / n, main: 'D' })), tempos: [{ temps: 0, bpm }] });
+  assert.equal(ampleurDe(air(30, 60)), 1);
+  assert.equal(ampleurDe(air(5, 6)), 0.5);
+  assert.equal(ampleurDe(air(600, 2000)), 2.5);
+  assert.ok(ampleurDe(air(20, 180)) > 1.3, 'court mais plein de notes');
+  assert.equal(ampleurDe({}), 1);
+  assert.equal(dureeS({ longueur: 8, tempos: [{ temps: 0, bpm: 60 }, { temps: 4, bpm: 120 }] }), 6);
+  const paie = (a, p = joueur({ actif: true })) => butin(p, 'x', 3, true, MIDI, null, 1, a).or;
+  assert.deepEqual([paie(0.5), paie(1), paie(2.5)], [6, 12, 30]);
+  assert.ok(rageDe(2, 2.5) > rageDe(2, 1) && rageDe(2, 0.5) < rageDe(2, 1));
+  // Ce qui est annoncé avant de jouer est bien ce qui est payé.
+  const p = joueur({ actif: true });
+  const m = monstreDe('x', 3);
+  const annonce = gainPossible(p, 'x', 3, 1.7);
+  assert.equal(butin(p, 'x', 3, true, MIDI, m, 1.2, 1.7).or, annonce);
+});
+
+test('l’or du tas est celui que le héros reçoit, à chaque étape et quand on rejoue', () => {
+  assert.deepEqual([0, 0.4, 0.55, 0.7, 0.8, 0.9, 1].map((p) => Math.round(etoilesContinues(p) * 100) / 100), [0, 1, 1.5, 2, 2.5, 3, 3]);
+  for (const niveau of [1, 2, 3]) for (const plein of [true, false]) for (const etoiles of [1, 1.37, 2, 2.6, 3]) {
+    const p = joueur({ actif: true, gagne: 400, pleins: { b: 1.5 } });
+    for (const id of ['a', 'b', 'a', 'a']) {
+      const m = monstreDe(id, niveau);
+      const [avant, tas] = [heros(p).or, prevoir(p, id, etoiles, plein, m, 1, 1.3, MIDI)];
+      const r = butin(p, id, etoiles, plein, MIDI, m, 1, 1.3);
+      assert.equal(r.combat, tas);
+      assert.equal(heros(p).or, avant + r.or, 'tout ce qui est annoncé est dans la bourse');
+      assert.ok(r.or >= tas);
+    }
+  }
+  // Le tas ne fait que grossir avec les bonnes notes, et ne promet rien quand tout est déjà gagné.
+  const p = joueur({ actif: true });
+  let avant = 0;
+  for (let part = 0; part <= 1; part += 0.02) { const or = prevoir(p, 'a', etoilesContinues(part), true, null, 1, 1, MIDI); assert.ok(or >= avant); avant = or; }
+  butin(p, 'a', 3, true, MIDI);
+  assert.equal(prevoir(p, 'a', 3, true, null, 1, 1, MIDI), 0);
 });

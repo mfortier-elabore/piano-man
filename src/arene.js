@@ -21,7 +21,7 @@ const PIECE = '<g><path d="M-10 0v4a10 4 0 0 0 20 0v-4z" fill="#b8740c"/><path d
 /** Bandeau : le héros, la ligne de vie et le monstre. aventure : voir LecteurMorceau. */
 export class Arene {
   static html(aventure, profil) {
-    return aventure ? `<div class="arene" hidden><b class="heros">${esc(profil.avatar)}<small>${esc((aventure.attirail ?? []).join(''))}</small></b>${aventure.gagner ? '<svg class="tas" viewBox="0 0 128 62" aria-hidden="true"></svg>' : ''}
+    return aventure ? `<div class="arene" hidden><b class="heros">${esc(profil.avatar)}<small>${esc((aventure.attirail ?? []).join(''))}</small></b>${aventure.gagner ? '<svg class="tas" viewBox="0 0 128 62" aria-hidden="true"></svg><output class="or-combat" aria-live="off"></output>' : ''}
         <em class="mot"></em><div class="vie" role="img"><i></i></div><span>${esc(aventure.monstre.nom)}${ELEMENTS[aventure.monstre.faiblesse] ? ` <i class="crainte" title="Craint ${ELEMENTS[aventure.monstre.faiblesse][1]}">${ELEMENTS[aventure.monstre.faiblesse][0]}</i>` : ''}</span><b class="monstre">${imageDe(aventure.monstre.dessin) ? `<img src="${imageDe(aventure.monstre.dessin)}" alt="">` : esc(aventure.monstre.dessin)}</b></div>` : '';
   }
 
@@ -47,9 +47,9 @@ export class Arene {
 
   $(s) { return this.el.querySelector(s); }
 
-  /** Remet le bandeau à neuf pour ce combat ; le cache si combat est null. */
-  preparer(combat) {
-    this.combat = combat;
+  /** Remet le bandeau à neuf pour ce combat ; le cache si combat est null. mesurer() → { etoiles, vitesse } : où en est la partie, pour compter l'or. */
+  preparer(combat, mesurer = null) {
+    Object.assign(this, { combat, mesurer, or: 0 });
     this.el.hidden = !combat;
     this.el.className = `arene ${combat?.feroce ? 'feroce' : ''}`;
     // Avant la première note : ce que le monstre craint, et si les notes du héros ont cet élément.
@@ -67,7 +67,7 @@ export class Arene {
   montrerVie() {
     const { vie = 1, equilibre = 0, feroce = false } = this.combat ?? {};
     const barre = this.$('.vie i');
-    this.empiler(this.combat ? this.combat.points / this.combat.total : 0);
+    this.compterOr();
     if (!feroce) {
       Object.assign(barre.style, { left: '', width: `${vie * 100}%` });
       this.$('.vie').setAttribute('aria-label', `Vie du monstre : ${Math.round(vie * 100)} %`);
@@ -78,11 +78,25 @@ export class Arene {
     this.$('.vie').setAttribute('aria-label', equilibre < 0 ? `Le monstre a l’avantage : ${Math.round(-equilibre * 100)} %` : `Tu as l’avantage : ${Math.round(equilibre * 100)} %`);
   }
 
-  /** Le tas d'or grossit avec les bonnes notes ; l'or est compté à la fin. part : de 0 à 1. Rien là où il n'y a pas d'or à gagner. */
-  empiler(part) {
+  /** Ce qui s'empile est ce que le héros recevra : l'or de la partie, si elle finissait avec ces notes-là. */
+  compterOr(etoiles = null) {
+    const compte = this.$('.or-combat');
+    if (!compte) return;
+    if (!this.combat || !this.mesurer) { this.empiler(0); compte.textContent = ''; return; }
+    const { feroce } = this.combat;
+    const m = this.mesurer();
+    const plafond = this.aventure.prevoir(3, feroce, m.vitesse);
+    this.or = this.aventure.prevoir(etoiles ?? m.etoiles, feroce, m.vitesse);
+    compte.textContent = plafond ? `💰 ${this.or}` : 'Or déjà gagné';
+    // Une pièce dessinée par pièce d'or tant qu'il y a la place, sinon le tas se remplit en proportion.
+    this.empiler(plafond <= PLACES.length ? this.or : Math.ceil((this.or / plafond) * PLACES.length));
+  }
+
+  /** Dessine un tas de tant de pièces. */
+  empiler(combien) {
     const tas = this.$('.tas');
     if (!tas) return;
-    const pieces = Math.min(PLACES.length, Math.floor(part * PLACES.length + 1e-9));
+    const pieces = Math.min(PLACES.length, combien);
     if (tas.childElementCount > pieces) tas.replaceChildren();
     // Seules les nouvelles pièces tombent ; chacune se glisse devant celles du fond et sur celles du dessous.
     for (let i = tas.childElementCount; i < pieces; i += 1) {
@@ -130,7 +144,15 @@ export class Arene {
     this.el.classList.add('defaite');
     this.$('.mot').textContent = '';
     const { dessin, nom } = this.aventure.monstre;
-    return `<p class="butin">${esc(dessin)} ${esc(nom)} a gagné cette fois…</p>`;
+    return `<p class="butin">${esc(dessin)} ${esc(nom)} a gagné cette fois…${this.orPerdu()}</p>`;
+  }
+
+  /** Le monstre repart avec l'or du tas : on le dit, et le tas disparaît. */
+  orPerdu() {
+    const { or } = this;
+    this.empiler(0);
+    if (this.$('.or-combat')) this.$('.or-combat').textContent = '';
+    return or ? ` <span>Il garde les ${or} pièces d’or. Bats-le pour les avoir !</span>` : '';
   }
 
   /** Fin du morceau : le monstre tombe et laisse son or, ou se sauve s'il n'y a aucune étoile. Renvoie ce qu'il faut montrer.
@@ -138,19 +160,21 @@ export class Arene {
   finir(etoiles, { trace = null, duel = () => '' } = {}) {
     this.el.classList.remove(...GESTES);
     this.$('.mot').textContent = '';
-    if (!etoiles) { this.el.classList.add('fuite'); return '<p class="butin">Le monstre s’est sauvé…</p>'; }
+    if (!etoiles) { this.el.classList.add('fuite'); return `<p class="butin">Le monstre s’est sauvé…${this.orPerdu()}</p>`; }
+    const valeur = Math.max(etoiles, this.mesurer?.().etoiles ?? 0);
     this.combat.achever();
     this.montrerVie();
+    this.compterOr(valeur);
     this.el.classList.add('vaincu');
-    const { monstre, suivant, gagner } = this.aventure;
-    const { or, monte, tresor, libere, missions = [] } = gagner(etoiles, this.combat.feroce, trace);
+    const { monstre, suivant, gagner, bourse } = this.aventure;
+    const { or, monte, tresor, libere, missions = [] } = gagner(valeur, this.combat.feroce, trace);
     const ajout = duel();
     return `<p class="butin">${esc(monstre.dessin)} battu !${or ? ` <b>💰 +${or}</b>` : ''}${or ? '' : ' <span>Tu le connais bien : joue-le plus vite, ou essaie un morceau plus difficile.</span>'}${this.combat.meilleure >= 8 ? ` <span>Série de ${this.combat.meilleure}</span>` : ''}</p>
-      ${libere ? `<p class="promotion">🏆 ${esc(libere.nom)} est libérée !</p>` : ''}
+      ${libere ? `<p class="promotion">🏆 ${esc(libere.nom)} est libérée ! <b>+${libere.or}</b></p>` : ''}
       ${missions.map((m) => `<p class="tresor-rare mission">📜 ${esc(m.nom)} <b>+${m.or}</b></p>`).join('')}
-      ${tresor ? `<p class="tresor-rare">💎 Trésor rare : ${esc(tresor.nom)} !</p>` : ''}
+      ${tresor ? `<p class="tresor-rare">💎 Trésor rare : ${esc(tresor.nom)} ! <b>+${tresor.or}</b></p>` : ''}
       ${monte ? `<p class="promotion">${esc(monte.dessin)} Te voilà ${esc(monte.nom)} !</p>` : ''}
-      ${ajout}${suivant ? `<p class="prochain">Prochain monstre : ${esc(suivant.dessin)} ${esc(suivant.nom)}</p>` : ''}`;
+      ${ajout}${bourse ? `<p class="butin bourse-finale">Dans ta bourse : 💰 ${bourse()}</p>` : ''}${suivant ? `<p class="prochain">Prochain monstre : ${esc(suivant.dessin)} ${esc(suivant.nom)}</p>` : ''}`;
   }
 }
 
