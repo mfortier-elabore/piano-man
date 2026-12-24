@@ -5,7 +5,7 @@ const FICHIERS = [
   ...['araignee', 'champignon', 'chauve-souris', 'croco', 'dragon', 'fantome', 'gobelin', 'kraken', 'limace', 'loup', 'ogre', 'rat', 'scorpion', 'squelette', 'troll', 'tyran', 'vampire', 'zombi'].map((n) => `images/monstres/${n}.webp`),
   ...['souris'].map((n) => `images/objets/${n}.webp`),
   'fonts/baloo2.woff2', 'fonts/bravura.woff2', 'icons/icone.svg', 'icons/icone-192.png', 'icons/icone-512.png',
-  ...['air-voix', 'app', 'arene', 'aventure', 'boss-impro', 'carte', 'chansons', 'chant', 'dessins', 'disposition', 'ecran-boss', 'essai', 'fichier-midi', 'grilles', 'importation', 'messages', 'recherche', 'lecon-maison', 'lecons', 'lecteur', 'liaison', 'midi', 'moteur', 'musicxml', 'musique', 'paroles', 'partition-texte', 'quatre-mains', 'repertoire', 'reseau', 'scene', 'seance', 'son', 'stockage', 'studio', 'synchro', 'touches', 'toucher', 'transcrire', 'version', 'voix'].map((n) => `src/${n}.js`),
+  ...['air-voix', 'app', 'arene', 'aventure', 'boss-impro', 'carte', 'chansons', 'chant', 'defis', 'dessins', 'disposition', 'ecran-boss', 'essai', 'fichier-midi', 'grilles', 'importation', 'messages', 'recherche', 'lecon-maison', 'lecons', 'lecteur', 'liaison', 'midi', 'moteur', 'musicxml', 'musique', 'paroles', 'partition-texte', 'quatre-mains', 'repertoire', 'reseau', 'scene', 'seance', 'son', 'stockage', 'studio', 'synchro', 'touches', 'toucher', 'transcrire', 'version', 'voix'].map((n) => `src/${n}.js`),
 ];
 
 self.addEventListener('install', (e) => {
