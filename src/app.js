@@ -438,9 +438,11 @@ function ecranInviter(importes) {
   }, { signal });
 }
 
-async function inviterDirect(avec, m, mode) {
+const horlogeDirect = () => performance.now() + (window.decalageHorlogeEssai ?? 0); // décalée exprès dans les essais
+
+async function inviterDirect(avec, m, mode, tentative = 1) {
   fermerDirect();
-  const lien = new Lien({ hote: true });
+  const lien = new Lien({ hote: true, maintenant: horlogeDirect });
   const d = { lien, avec, m, mode, vitesse: 100 };
   direct = d;
   ecranAttente(`En attente de ${avec.nom}…`, synchro.active ? 'L’invitation apparaît sur son accueil en moins d’une minute.' : 'L’invitation apparaît sur son accueil, sur cet appareil. Pour inviter un autre appareil, branche le code familial dans les réglages.');
@@ -449,14 +451,22 @@ async function inviterDirect(avec, m, mode) {
     clearInterval(d.guet);
     clearTimeout(d.limite);
     aventure.fermerSalon(profil); stock.sauver(); synchro.bientot(0);
-    const depart = lien.heure() + DELAI_DEPART_MS;
-    lien.envoyer(['p', { id: m.id, vitesse: d.vitesse, mode, depart }]);
-    lancerDirect(depart);
+    // L'autre appareil règle d'abord son horloge sur celle-ci et le dit ('o') ; alors seulement on fixe le départ.
+    const fixer = () => {
+      if (direct !== d || d.parti) return;
+      const depart = lien.heure() + DELAI_DEPART_MS;
+      // Le canal ne garantit pas l'arrivée : la proposition est dite trois fois.
+      for (const ms of [0, 300, 900]) setTimeout(() => lien.envoyer(['p', { id: m.id, vitesse: d.vitesse, mode, depart }]), ms);
+      lancerDirect(depart);
+    };
+    lien.addEventListener('message', ({ detail }) => { if (detail[0] === 'o') fixer(); });
+    setTimeout(fixer, 5000);
   });
   try {
     const offre = await lien.inviter();
     if (direct !== d) return;
     aventure.ouvrirSalon(profil, { avec: avec.id, genre: 'offre', texte: offre, id: m.id, vitesse: d.vitesse, mode });
+    d.offre = aventure.heros(profil).salon.t;
     stock.sauver();
     synchro.bientot(0);
   } catch { echecDirect('La liaison en direct n’a pas pu se préparer sur cet appareil.'); return; }
@@ -466,9 +476,14 @@ async function inviterDirect(avec, m, mode) {
     if (Date.now() - debut > aventure.SALON_MS) { echecDirect(`${avec.nom} n’a pas répondu. Tu peux lui lancer un défi par message.`); return; }
     await synchro.echanger().catch(() => {});
     const r = aventure.salonPourMoi(profil, stock.lire().profils, 'reponse');
-    if (direct !== d || d.conclu || !r || r.de.id !== avec.id) return;
+    // Seulement la réponse à cette invitation-ci, pas celle d'un essai précédent.
+    if (direct !== d || d.conclu || !r || r.de.id !== avec.id || r.pour !== d.offre) return;
     d.conclu = true;
-    d.limite = setTimeout(() => echecDirect('Les deux appareils n’ont pas réussi à se joindre directement. Lance plutôt un défi par message : il marche partout.'), ATTENTE_LIAISON_MS);
+    d.limite = setTimeout(() => {
+      if (direct !== d) return;
+      if (tentative < 2) inviterDirect(avec, m, mode, tentative + 1); // une deuxième tentative, sans rien demander
+      else echecDirect('Les deux appareils n’ont pas réussi à se joindre directement. Lance plutôt un défi par message : il marche partout.');
+    }, ATTENTE_LIAISON_MS);
     lien.conclure(r.texte).catch(() => { d.conclu = false; clearTimeout(d.limite); });
   }, 3000);
 }
@@ -481,25 +496,49 @@ async function rejoindreDirect() {
   if (!m) { ecranMessages('Ce morceau n’est pas encore arrivé sur cet appareil.'); return; }
   fermerDirect();
   if (!aventure.heros(profil).actif) aventure.activer(profil, true);
-  const lien = new Lien({ hote: false });
-  const d = { lien, avec: inv.de, m, mode: inv.mode, vitesse: inv.vitesse };
+  const lien = new Lien({ hote: false, maintenant: horlogeDirect });
+  const d = { lien, avec: inv.de, m, mode: inv.mode, vitesse: inv.vitesse, offre: inv.t };
   direct = d;
   ecranAttente(`Liaison avec ${inv.de.nom}…`, 'Les deux appareils se cherchent. Quelques secondes.');
   d.limite = setTimeout(() => echecDirect('Les deux appareils n’ont pas réussi à se joindre directement. Un défi par message marche partout.'), 60000);
-  lien.addEventListener('ouvert', () => { if (direct === d) { aventure.fermerSalon(profil); stock.sauver(); synchro.bientot(0); } });
+  lien.addEventListener('ouvert', () => {
+    if (direct !== d) return;
+    aventure.fermerSalon(profil); stock.sauver(); synchro.bientot(0);
+    lien.reglee().then(() => { for (const ms of [0, 250, 700]) setTimeout(() => lien.envoyer(['o']), ms); });
+  });
   lien.addEventListener('message', ({ detail }) => {
     if (direct !== d || d.parti || detail[0] !== 'p' || detail[1].id !== m.id) return;
     clearTimeout(d.limite);
-    Object.assign(d, { mode: detail[1].mode, vitesse: detail[1].vitesse });
-    lancerDirect(detail[1].depart);
+    clearInterval(d.guet);
+    Object.assign(d, { mode: detail[1].mode, vitesse: detail[1].vitesse, parti: true });
+    // Le départ est donné à l'heure de l'autre appareil : on attend que l'horloge soit réglée dessus.
+    lien.reglee().then(() => { if (direct === d) lancerDirect(detail[1].depart); });
   });
+  // Si l'autre appareil recommence la liaison, on le suit sans rien demander.
+  d.guet = setInterval(async () => {
+    if (direct !== d || d.parti || lien.ouvert) return;
+    await synchro.echanger().catch(() => {});
+    const neuve = aventure.salonPourMoi(profil, stock.lire().profils, 'offre');
+    if (direct === d && !d.parti && !lien.ouvert && neuve && neuve.de.id === inv.de.id && neuve.t !== d.offre) rejoindreDirect();
+  }, 3000);
   try {
     const reponse = await lien.accepter(inv.texte);
     if (direct !== d) return;
-    aventure.ouvrirSalon(profil, { avec: inv.de.id, genre: 'reponse', texte: reponse, id: m.id, vitesse: inv.vitesse, mode: inv.mode });
+    aventure.ouvrirSalon(profil, { avec: inv.de.id, genre: 'reponse', texte: reponse, id: m.id, vitesse: inv.vitesse, mode: inv.mode, pour: inv.t });
     stock.sauver();
     synchro.bientot(0);
   } catch { echecDirect('L’invitation n’est plus bonne. Demande à être invité de nouveau.'); }
+}
+
+/** Un départ fixé par l'autre appareil doit tomber dans quelques secondes. Sinon les horloges ne sont pas réglées : on part au plus court. */
+const delaiDepart = (ms) => (ms > 300 && ms < DELAI_DEPART_MS + 4000 ? ms : 1500);
+
+/** Retard entre le moment où l'application joue un son et celui où il sort du haut-parleur, en millisecondes. */
+function retardSon() {
+  if (!(reglages.sonTablette || !piano.sortie)) return 0; // le son sort du piano, sans retard notable
+  son.reveiller();
+  const s = (son.ctx?.outputLatency || 0) + (son.ctx?.baseLatency || 0);
+  return Math.max(0, Math.min(300, s * 1000));
 }
 
 /** Les deux appareils sont reliés : chacun ouvre le morceau, qui part au même instant des deux côtés. */
@@ -530,7 +569,8 @@ function lancerDirect(departCommun) {
     for (const ms of [0, 400, 1200]) setTimeout(() => lien.envoyer(['f', score]), ms);
   };
   const etat = {
-    depart: performance.now() + (departCommun - lien.heure()),
+    // Chaque appareil part un peu avant, du retard de sa propre sortie de son : les deux musiques sortent ensemble.
+    depart: performance.now() + delaiDepart(departCommun - lien.heure()) - retardSon(),
     lui: 0,
     marquer: (moi) => { partie.marquer('moi', moi); lien.envoyer(['c', moi, 0]); },
     tomber: (score) => { finir(score); return `<p class="promotion" data-direct>${resultat()}</p>`; },

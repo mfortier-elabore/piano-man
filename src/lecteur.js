@@ -144,6 +144,7 @@ export class LecteurMorceau {
     this.moteur = new Moteur(this.morceau, {
       mode: this.mode, mains: this.mains, vitesse: this.vitesse, boucle: this.boucle,
       // On entend la musique avec un léger retard : la marge est plus large après la note qu'avant.
+      ...(this.aventure?.fantome?.direct ? { gelMaxMs: 10000 } : {}),
       fenetreMs: this.profil.petit ? 320 : 220, apresMs: this.profil.petit ? 600 : 400, elanMs: this.profil.petit ? 200 : 140,
       envoyer: (on, midi, velocite, n) => this.accompagner(on, midi, velocite, n),
       pedaler: (valeur) => {
@@ -309,17 +310,18 @@ export class LecteurMorceau {
     const montrer = () => {
       const reste = depart - performance.now();
       if (!this.pret || this.ecouteurs.signal.aborted) return;
-      if (reste <= 0) { this.departFixe = false; this.partir(); return; }
+      if (reste <= 0) { this.departFixe = false; this.partir(depart); return; }
       this.montrerVoile(`<div class="depart"><p class="compte-depart">${Math.ceil(reste / 1000)}</p><p>Les deux joueurs partent ensemble. Mains sur le piano !</p></div>`, 'leger');
       setTimeout(montrer, Math.min(250, reste));
     };
     montrer();
   }
 
-  partir() {
+  /** quand : l'instant exact du départ, s'il est fixé d'avance. */
+  partir(quand = performance.now()) {
     this.pret = false;
     this.cacherVoile();
-    this.moteur.demarrer(performance.now());
+    this.moteur.demarrer(quand);
     this.afficherCommandes();
   }
 
@@ -495,7 +497,8 @@ export class LecteurMorceau {
       case 'envoyer': return this.surEnvoyer();
       case 'lancer-defi': return this.aventure.surDefier();
       case 'reprendre': return this.nouveau();
-      case 'pause': return this.moteur.enCours ? this.suspendre() : !this.fini && !this.bloque ? this.partir() : undefined;
+      case 'pause': if (this.aventure?.fantome?.direct && !this.fini) return undefined; // à deux, on ne s'arrête pas : l'autre continuerait seul
+        return this.moteur.enCours ? this.suspendre() : !this.fini && !this.bloque ? this.partir() : undefined;
       case 'reculer': return this.deplacer(this.moteur.mesure - 1);
       case 'avancer': return this.deplacer(this.moteur.mesure + 1);
       case 'partir': return this.bloque || this.departFixe ? undefined : this.partir();
