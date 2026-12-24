@@ -206,6 +206,45 @@ essai('aventure, combat féroce : les fausses notes font perdre, les notes bien 
   assert.equal(await page.locator('.arene.feroce').count(), 0);
 }, { profil: { heros: { actif: true } } });
 
+essai('aventure, boutique : acheter met l’objet, l’or baisse sans toucher au rang, l’attirail suit le héros', async (page) => {
+  await page.click('.carte-aventure');
+  await page.click('[data-a=boutique]');
+  assert.match(await page.textContent('.bourse-boutique'), /💰 190/);
+  assert.equal(await page.locator('[data-id=arc]').isDisabled(), false);
+  assert.equal(await page.locator('[data-id=lames]').isDisabled(), true, 'trop chère');
+  await page.click('[data-id=hache]');
+  assert.match(await page.textContent('.bourse-boutique'), /🪓.*💰 110/s);
+  assert.equal(await page.getAttribute('[data-id=hache]', 'aria-pressed'), 'true');
+  assert.equal(await page.locator('[data-id=arc]').isDisabled(), true);
+  await page.click('[data-id=feu]');
+  await page.click('[data-id=bouclier]');
+  assert.equal(await page.locator('[data-id=souris]').isDisabled(), true, 'plus assez d’or');
+  await page.click('[data-id=bouclier]'); // l'enlever
+  assert.equal(await page.textContent('[data-id=bouclier] small'), 'Mettre');
+  await page.click('[data-id=bouclier]');
+  const h = (await etat(page)).profils[0].heros;
+  assert.deepEqual([h.or, h.gagne, h.objets, h.porte], [10, 190, ['hache', 'feu', 'bouclier'], { arme: 'hache', notes: 'feu', armure: 'bouclier' }]);
+  await page.click('[data-a=aventure]');
+  assert.match(await page.textContent('.titre-heros'), /Aventurier/);
+  assert.match(await page.textContent('.duel'), /🪓🛡️/);
+  await page.click('[data-a=accueil]');
+  assert.match(await page.textContent('.carte-aventure'), /🪓🛡️/);
+  await ouvrir(page, 'clair');
+  assert.match(await page.textContent('.arene .heros'), /🪓🛡️/);
+}, { profil: { heros: { actif: true, gagne: 190 } } });
+
+essai('aventure, leçon : l’étape à jouer devient un combat, nommé clairement', async (page) => {
+  await page.click('.tuile[data-i="0"]');
+  await attendre(800);
+  await enfoncer(page, 60);
+  await page.waitForSelector('text=Trouve le do');
+  await enfoncer(page, 60);
+  await page.waitForSelector('.arene.feroce', { timeout: 4000 });
+  assert.equal(await page.getAttribute('[data-mode=tempo]', 'aria-pressed'), 'true');
+  assert.deepEqual(await page.locator('[data-mode] span').allTextContents(), ['Combat', 'Combat doux', 'Écouter']);
+  assert.match(await page.textContent('[data-v]'), /80/);
+}, { profil: { heros: { actif: true } } });
+
 essai('aventure, 5 à 7 ans : la musique attend toujours, et rapporte tout l’or', async (page) => {
   await ouvrir(page, 'clair');
   assert.equal(await page.locator('.arene').isVisible(), true);

@@ -54,6 +54,16 @@ let profil = null;
 let fermeture = null; // nettoyage de l'écran courant
 let debutSeance = 0;
 
+const CLE_RETOUR = 'piano-man:retour';
+let versionPrete = false;
+/** Une nouvelle version attend : on recharge, sauf au milieu d'un morceau, d'un enregistrement ou d'un formulaire. */
+function chargerNouvelleVersion() {
+  if (!versionPrete || racine.querySelector('.jeu, .etape, .studio, canvas, input, textarea')) return false;
+  if (profil) sessionStorage.setItem(CLE_RETOUR, profil.id);
+  location.reload();
+  return true;
+}
+
 /** Affiche un écran. actions : { nom: (bouton) => … } déclenchées par data-a. */
 function ecran(html, actions = {}, nettoyer = null) {
   fermeture?.();
@@ -62,6 +72,7 @@ function ecran(html, actions = {}, nettoyer = null) {
   racine.innerHTML = html;
   racine.scrollTop = 0;
   window.scrollTo(0, 0);
+  if (versionPrete) queueMicrotask(chargerNouvelleVersion);
   racine.addEventListener('click', (e) => {
     const b = e.target.closest('[data-a]');
     if (!b || b.disabled) return;
@@ -311,11 +322,14 @@ function ecranAccueil() {
 const remplirPaliers = () => racine.querySelectorAll('[data-part]').forEach((i) => { i.style.width = `${i.dataset.part * 100}%`; });
 
 /** Sur l'accueil : une invitation discrète, ou le héros avec son rang et son or. */
+/** Ce que porte le héros, à côté de son personnage. */
+const attirail = () => esc(aventure.attirail(profil).dessins.join(''));
+
 function carteAventure() {
   const h = aventure.heros(profil);
   if (!h.actif) return '<button class="carte-aventure discrete" data-a="aventure"><b>⚔️</b><span>Partir à l’aventure</span></button>';
   const r = aventure.rang(h.gagne);
-  return `<button class="carte-aventure" data-a="aventure"><b>${esc(profil.avatar)}</b>
+  return `<button class="carte-aventure" data-a="aventure"><b>${esc(profil.avatar)}<small>${attirail()}</small></b>
     <span>${r.dessin} ${r.nom}<i class="palier"><i data-part="${r.suivant?.part ?? 1}"></i></i></span><strong>💰 ${h.or}</strong></button>`;
 }
 
@@ -331,15 +345,42 @@ function ecranAventure() {
       ${h.gagne ? `<p class="tresor"><b>💰 ${h.or}</b><span>Ton or t’attend.</span></p>` : ''}`;
   ecran(`<main class="page centre"><div class="fiche large aventure">
       <h1>Aventure</h1>
-      <div class="duel"><b>${esc(profil.avatar)}</b><span>⚔️</span><b>🐉</b></div>
+      <div class="duel"><b>${esc(profil.avatar)}<small>${attirail()}</small></b><span>⚔️</span><b>🐉</b></div>
       ${fiche}
       <div class="rang"><button class="simple" data-a="accueil">Retour</button>
-      <button class="principal" data-a="basculer">${h.actif ? 'Quitter l’aventure' : 'Partir à l’aventure'}</button></div>
+      ${h.actif ? '<button class="simple" data-a="basculer">Quitter l’aventure</button><button class="principal" data-a="boutique">🛒 Boutique</button>'
+    : '<button class="principal" data-a="basculer">Partir à l’aventure</button>'}</div>
     </div></main>`, {
     ...navigation,
+    boutique: () => ecranBoutique(),
     basculer: () => { aventure.activer(profil, !h.actif); stock.sauver(); if (h.actif) ecranAccueil(); else ecranAventure(); },
   });
   remplirPaliers();
+}
+
+/** Dépenser son or : un objet acheté est mis tout de suite ; toucher un objet déjà acheté le met ou l'enlève. */
+function ecranBoutique() {
+  const h = aventure.heros(profil);
+  const article = (o) => {
+    const achete = h.objets.includes(o.id);
+    const mis = h.porte[o.genre] === o.id;
+    return `<button class="article ${achete ? 'achete' : ''}" data-a="article" data-id="${o.id}" aria-pressed="${mis}" ${achete || h.or >= o.prix ? '' : 'disabled'}>
+      <b>${o.dessin}</b><span>${o.nom}</span><small>${mis ? 'Porté' : achete ? 'Mettre' : `💰 ${o.prix}`}</small></button>`;
+  };
+  ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="aventure" aria-label="Retour">${ICONES.retour}</button><h1>Boutique</h1>
+      <strong class="bourse-boutique"><b>${esc(profil.avatar)}<small>${attirail()}</small></b> 💰 ${h.or}</strong></header>
+    ${aventure.GENRES.map(([genre, titre]) => `<section class="unite"><h2>${titre}</h2><div class="tuiles">${aventure.BOUTIQUE.filter((o) => o.genre === genre).map(article).join('')}</div></section>`).join('')}
+    </main>`, {
+    ...navigation,
+    article: (b) => {
+      const { id } = b.dataset;
+      if (!(h.objets.includes(id) ? aventure.porter(profil, id) : aventure.acheter(profil, id))) return;
+      stock.sauver();
+      const haut = window.scrollY;
+      ecranBoutique();
+      window.scrollTo(0, haut);
+    },
+  });
 }
 
 /* ---------- Messages ---------- */
@@ -496,7 +537,9 @@ const optionsJeu = () => ({ profil, piano, son, reglages, essai });
  */
 function combat(id, niveau = 1, suivant = null) {
   if (!aventure.heros(profil).actif) return {};
+  const { dessins, bonus, teintes } = aventure.attirail(profil);
   return { aventure: {
+    attirail: dessins, bonus, teintes,
     monstre: aventure.monstreDe(id, niveau),
     suivant: suivant && aventure.monstreDe(suivant.id, suivant.niveau),
     gagner: (gagnees, feroce) => {
@@ -507,10 +550,25 @@ function combat(id, niveau = 1, suivant = null) {
   } };
 }
 
+/** En aventure, pour les plus grands, une étape à jouer à son rythme devient un vrai combat, un peu ralenti. */
+function enCombat(etape) {
+  if (!aventure.heros(profil).actif || profil.petit || (etape.mode ?? 'attente') !== 'attente') return {};
+  return { mode: 'tempo', vitesse: etape.vitesse ?? 0.8 };
+}
+
+/** En aventure, un seul combat par morceau : l'étape à son rythme saute quand la même, au tempo, la suit. */
+function doubleCombat(etapes, n) {
+  const [e, s] = [etapes[n], etapes[n + 1]];
+  if (!aventure.heros(profil).actif || profil.petit || !s) return false;
+  const jouee = (x) => (x.type ?? 'jouer') === 'jouer';
+  return jouee(e) && jouee(s) && (e.mode ?? 'attente') === 'attente' && s.mode === 'tempo' && e.morceau === s.morceau && (e.mains ?? '') === (s.mains ?? '');
+}
+
 function lancerLecon(i, n = 0, meilleure = 0) {
   const lecon = LECONS[i];
   const etape = lecon.etapes[n];
   if (!etape) return finLecon(i, meilleure);
+  if (doubleCombat(lecon.etapes, n)) return lancerLecon(i, n + 1, meilleure);
   const suite = (e = meilleure) => lancerLecon(i, n + 1, e);
   const guide = { index: n, total: lecon.etapes.length };
   if (etape.type === 'image') return ecranImage(lecon, etape, guide, suite);
@@ -520,7 +578,7 @@ function lancerLecon(i, n = 0, meilleure = 0) {
   let lecteur = null;
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurMorceau(racine, {
-    ...optionsJeu(), ...combat(morceau, MORCEAUX[morceau].niveau), ...reste, morceau: MORCEAUX[morceau], titre: lecon.titre, guide,
+    ...optionsJeu(), ...combat(morceau, MORCEAUX[morceau].niveau), ...reste, ...enCombat(reste), morceau: MORCEAUX[morceau], titre: lecon.titre, guide,
     // Le dernier jeu compte ; terminer vaut toujours au moins une étoile.
     surFin: (bilan, mode) => { if (mode !== 'ecoute') resultat = Math.max(1, bilan.etoiles); },
     surSuite: () => suite(resultat),
@@ -929,9 +987,10 @@ function lancerMaison(m, n = 0) {
       <div class="rang"><button class="simple" data-a="encore">Rejouer</button><button class="principal" data-a="morceaux">Continuer</button></div></main>`,
     { ...navigation, encore: () => jouerMorceau(m) });
   }
+  if (doubleCombat(etapes, n)) return lancerMaison(m, n + 1);
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurMorceau(racine, {
-    ...optionsJeu(), ...combat(m.id, m.niveau), ...envoiDepuis(m, () => lancerMaison(m, n)), ...etapes[n], morceau: m, vue: profil.petit ? 'chute' : 'portee', guide: { index: n, total: etapes.length },
+    ...optionsJeu(), ...combat(m.id, m.niveau), ...envoiDepuis(m, () => lancerMaison(m, n)), ...etapes[n], ...enCombat(etapes[n]), morceau: m, vue: profil.petit ? 'chute' : 'portee', guide: { index: n, total: etapes.length },
     surFin: (bilan, mode) => { 
       if (mode === 'ecoute') return;
       const derniere = n === etapes.length - 1;
@@ -1132,12 +1191,15 @@ function ecranReglages(message = '') {
   signal.addEventListener('abort', lacher);
 }
 
-ecranProfils();
+// Après un rechargement pour une nouvelle version, le joueur retrouve son accueil.
+const revenu = stock.lire().profils.find((p) => p.id === sessionStorage.getItem(CLE_RETOUR));
+sessionStorage.removeItem(CLE_RETOUR);
+if (revenu) entrer(revenu); else ecranProfils();
 stock.viderAncienne().catch(() => {});
 synchro.suivre();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || new URLSearchParams(location.search).has('horsligne'))) {
-  // Une nouvelle version s'installe pendant qu'on regarde l'ancienne : on recharge si personne ne joue encore.
+  // Une nouvelle version s'installe pendant qu'on regarde l'ancienne : on recharge tout de suite, ou dès qu'on sort du jeu.
   const miseAJour = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (miseAJour && !profil) location.reload(); });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (miseAJour) { versionPrete = true; chargerNouvelleVersion(); } });
   navigator.serviceWorker.register('sw.js');
 }

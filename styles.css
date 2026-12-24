@@ -282,3 +282,12 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 @media (max-height: 520px) { .resultat:has(.butin) { gap: 4px; } .resultat:has(.butin) > p:not(.butin, .promotion) { display: none; } .butin, .promotion { font-size: 20px; } .prochain { display: none; } .arene .mot { width: 120px; font-size: 16px; } .arene { padding: 0 14px 2px; } .arene b { font-size: 30px; } .arene .monstre { font-size: 34px; } }
 @media (max-width: 700px) { .arene > span { display: none; } .arene .mot { width: 110px; font-size: 16px; } }
 .resultat:has(.butin) { gap: 10px; } .resultat:has(.butin) .etoile { width: 80px; height: 80px; } .resultat:has(.butin) .butin, .resultat:has(.butin) .promotion { font-size: 26px; } .resultat:has(.butin) .rang { margin-top: 0; }
+/* Boutique et attirail du héros */
+.carte-aventure > b small, .duel b small, .arene .heros small, .bourse-boutique b small { font-size: .5em; margin-left: 4px; letter-spacing: 2px; vertical-align: middle; }
+.arene .heros { white-space: nowrap; } .duel b { white-space: nowrap; }
+.bourse-boutique { display: flex; align-items: center; gap: 14px; font-size: 30px; white-space: nowrap; } .bourse-boutique b { font-size: 44px; line-height: 1; }
+.article { display: grid; justify-items: center; gap: 2px; width: 172px; padding: 14px 8px; border-radius: 22px; background: #fff; font-weight: 700; box-shadow: 0 4px 0 #d5dfd6; }
+.article b { font-size: 56px; line-height: 1.1; } .article small { font-size: 18px; font-weight: 800; color: #a8690a; }
+.article:disabled { opacity: .45; box-shadow: none; } .article.achete small { color: var(--texte-doux); }
+.article[aria-pressed=true] { background: var(--ambre); box-shadow: 0 4px 0 #c78312; } .article[aria-pressed=true] small { color: var(--encre); }
+.choix button > b { font-size: 24px; line-height: 1.15; }

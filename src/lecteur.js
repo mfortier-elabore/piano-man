@@ -7,6 +7,8 @@ import { VOIES } from './midi.js';
 import { Combat } from './aventure.js';
 
 const MODES = [['ecoute', 'oreille', 'Écouter'], ['attente', 'main', 'À mon rythme'], ['tempo', 'metronome', 'Au tempo']];
+// En aventure, les mêmes façons de jouer portent le nom du combat, le vrai combat en premier.
+const COMBATS = [['tempo', '⚔️', 'Combat'], ['attente', '🛡️', 'Combat doux'], ['ecoute', 'oreille', 'Écouter']];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const DO = 60;
 const MOTS = { critique: 'COUP CRITIQUE !', parfait: 'Parfait !', tot: 'Un peu tôt', tard: 'Un peu tard', tenue: 'Bien tenue', court: 'Trop court', long: 'Trop long' };
@@ -14,7 +16,8 @@ const MOTS = { critique: 'COUP CRITIQUE !', parfait: 'Parfait !', tot: 'Un peu t
 /**
  * options : morceau, mode, mains, vitesse, vue, titre, profil, piano, son, reglages, essai,
  *   guide (étape de leçon : { index, total }), surFin(bilan), surRetour(), surSuite(), surEnvoyer() facultatif,
- *   aventure facultatif : { monstre: { dessin, nom }, gagner(etoiles, feroce) → { or, monte }, suivant: { dessin, nom } ou null }
+ *   aventure facultatif : { monstre: { dessin, nom }, gagner(etoiles, feroce) → { or, monte }, suivant: { dessin, nom } ou null,
+ *     attirail: dessins de ce que porte le héros, bonus de son arme, teintes des notes }
  */
 export class LecteurMorceau {
   constructor(racine, options) {
@@ -48,7 +51,7 @@ export class LecteurMorceau {
         <button class="rond discret" data-a="outils" aria-label="Outils de pratique" aria-expanded="false">${ICONES.outils}</button>
       </header>
       <section class="outils" aria-label="Outils de pratique">
-        <div class="choix" role="group" aria-label="Façon de jouer">${MODES.map(([m, i, n]) => `<button data-mode="${m}" aria-label="${n}">${ICONES[i]}<span>${n}</span></button>`).join('')}</div>
+        <div class="choix" role="group" aria-label="Façon de jouer">${(this.aventure ? COMBATS : MODES).map(([m, i, n]) => `<button data-mode="${m}" aria-label="${n}">${ICONES[i] ?? `<b>${i}</b>`}<span>${n}</span></button>`).join('')}</div>
         ${this.presentes.length > 1 ? `<div class="choix" role="group" aria-label="Mains"><button data-mains="G">Gauche</button><button data-mains="D">Droite</button><button data-mains="DG">Les deux</button></div>` : ''}
         <label class="vitesse"><span data-v></span><input type="range" min="30" max="120" step="5" value="${this.vitesse * 100}" aria-label="Vitesse, en pourcentage"></label>
         <div class="choix">
@@ -59,7 +62,7 @@ export class LecteurMorceau {
         <div class="mesures" hidden aria-label="Choisir les mesures à répéter"></div>
       </section>
       <p class="avis" role="status" hidden></p>
-      ${this.aventure ? `<div class="arene" hidden><b class="heros">${esc(this.profil.avatar)}</b>
+      ${this.aventure ? `<div class="arene" hidden><b class="heros">${esc(this.profil.avatar)}<small>${esc((this.aventure.attirail ?? []).join(''))}</small></b>
         <em class="mot"></em><div class="vie" role="img"><i></i></div><span>${esc(this.aventure.monstre.nom)}</span><b class="monstre">${esc(this.aventure.monstre.dessin)}</b></div>` : ''}
       <div class="scene"><canvas></canvas><div class="decompte" hidden></div><div class="voile" hidden></div></div>
     </main>`;
@@ -143,7 +146,7 @@ export class LecteurMorceau {
       signaler: (e) => this.evenement(e),
     });
     this.scene = new Scene(this.canvas, this.morceau, {
-      vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit, zone: this.zone,
+      vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit, zone: this.zone, teintes: this.aventure?.teintes,
     });
     this.fini = false;
     this.preparerCombat();
@@ -158,12 +161,12 @@ export class LecteurMorceau {
 
   /* ---------- Aventure : le morceau est un monstre ---------- */
 
-  /** Pas de combat en écoutant ni en répétant un passage. Au tempo, le combat est féroce : on peut perdre. */
+  /** Pas de combat en écoutant ni en répétant un passage. Au tempo, le combat est féroce : on peut perdre, sauf les 5 à 7 ans. */
   preparerCombat() {
     this.perdu = false;
     this.tenues = new Map(); // notes justes encore enfoncées : touche → { debut, dureeMs, parfaite }
     if (!this.aventure) return;
-    this.combat = this.mode === 'ecoute' || this.boucle ? null : new Combat(this.moteur.eleve.length, this.mode === 'tempo');
+    this.combat = this.mode === 'ecoute' || this.boucle ? null : new Combat(this.moteur.eleve.length, this.mode === 'tempo' && !this.profil.petit, this.aventure.bonus ?? 0);
     const arene = this.$('.arene');
     arene.hidden = !this.combat;
     arene.className = `arene ${this.combat?.feroce ? 'feroce' : ''}`;
@@ -257,7 +260,7 @@ export class LecteurMorceau {
     const { dessin, nom } = this.aventure.monstre;
     this.montrerVoile(`<div class="resultat"><p class="butin">${esc(dessin)} ${esc(nom)} a gagné cette fois…</p>
       <button class="ligne" data-a="ralentir"><b>🐢</b> Plus lentement</button>
-      <button class="ligne" data-a="doux"><b>🛡️</b> À mon rythme, sans riposte</button>
+      <button class="ligne" data-a="doux"><b>🛡️</b> Combat doux : la musique t’attend</button>
       <div class="rang"><button class="gros" data-a="reprendre" aria-label="Recommencer le combat">${ICONES.reprendre}<small>${touchDo}</small></button></div></div>`);
     this.afficherCommandes();
   }
@@ -485,7 +488,7 @@ export class LecteurMorceau {
   }
 
   changerVue() {
-    this.scene = new Scene(this.canvas, this.morceau, { vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit, zone: this.zone });
+    this.scene = new Scene(this.canvas, this.morceau, { vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit, zone: this.zone, teintes: this.aventure?.teintes });
     this.afficherCommandes();
   }
 

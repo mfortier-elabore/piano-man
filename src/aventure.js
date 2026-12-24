@@ -25,6 +25,34 @@ export const TENUE_MIN_MS = 350;
 /** La note est bien tenue si on la relâche entre ces parts de sa durée, avec un quart de seconde de grâce à la fin. */
 const TENUE = { de: 0.6, a: 1.4, graceMs: 250 };
 
+/**
+ * La boutique. genre : une seule chose portée par genre. bonus : ajouté aux chiffres de dégâts d'une arme.
+ * teintes : couleurs des notes qui tombent, main droite et main gauche.
+ */
+export const GENRES = [['arme', 'Armes'], ['armure', 'Armures'], ['compagnon', 'Compagnons'], ['notes', 'Couleurs des notes']];
+export const BOUTIQUE = [
+  { id: 'dague', genre: 'arme', dessin: '🗡️', nom: 'Dague', prix: 30, bonus: 1 },
+  { id: 'hache', genre: 'arme', dessin: '🪓', nom: 'Hache', prix: 80, bonus: 3 },
+  { id: 'arc', genre: 'arme', dessin: '🏹', nom: 'Arc', prix: 120, bonus: 4 },
+  { id: 'lames', genre: 'arme', dessin: '⚔️', nom: 'Lames jumelles', prix: 200, bonus: 6 },
+  { id: 'trident', genre: 'arme', dessin: '🔱', nom: 'Trident', prix: 350, bonus: 9 },
+  { id: 'baguette', genre: 'arme', dessin: '🪄', nom: 'Baguette magique', prix: 500, bonus: 12 },
+  { id: 'bouclier', genre: 'armure', dessin: '🛡️', nom: 'Bouclier', prix: 40 },
+  { id: 'casque', genre: 'armure', dessin: '🪖', nom: 'Casque', prix: 90 },
+  { id: 'chapeau', genre: 'armure', dessin: '🎩', nom: 'Chapeau de barde', prix: 150 },
+  { id: 'couronne', genre: 'armure', dessin: '👑', nom: 'Couronne', prix: 600 },
+  { id: 'souris', genre: 'compagnon', dessin: '🐭', nom: 'Souris', prix: 50 },
+  { id: 'chat', genre: 'compagnon', dessin: '🐱', nom: 'Chat', prix: 100 },
+  { id: 'perroquet', genre: 'compagnon', dessin: '🦜', nom: 'Perroquet', prix: 150 },
+  { id: 'louveteau', genre: 'compagnon', dessin: '🐺', nom: 'Louveteau', prix: 250 },
+  { id: 'dragonnet', genre: 'compagnon', dessin: '🐲', nom: 'Dragonnet', prix: 500 },
+  { id: 'feu', genre: 'notes', dessin: '🔥', nom: 'Feu', prix: 60, teintes: { D: '#ff8a5c', G: '#ffd24a' } },
+  { id: 'glace', genre: 'notes', dessin: '❄️', nom: 'Glace', prix: 60, teintes: { D: '#9fe8ff', G: '#b9a8ff' } },
+  { id: 'magie', genre: 'notes', dessin: '✨', nom: 'Magie', prix: 60, teintes: { D: '#d3a6ff', G: '#ff9bd2' } },
+];
+const ARTICLES = new Map(BOUTIQUE.map((o) => [o.id, o]));
+export const objet = (id) => ARTICLES.get(id) ?? null;
+
 /** Toujours le même monstre pour le même morceau. niveau : 1 à 3. */
 export function monstreDe(id, niveau = 1) {
   const rangee = MONSTRES[Math.min(3, Math.max(1, Math.round(niveau) || 1)) - 1];
@@ -39,7 +67,47 @@ const entier = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 export function heros(profil) {
   const h = profil?.heros;
   const propre = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, v]) => Number.isFinite(v)));
-  return { actif: h?.actif === true, or: entier(h?.or), gagne: entier(h?.gagne), battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), modif: entier(h?.modif) };
+  const gagne = entier(h?.gagne);
+  // Seulement ce que la boutique vend, et ce que l'or gagné a pu payer.
+  let depense = 0;
+  const objets = [];
+  for (const id of new Set(Array.isArray(h?.objets) ? h.objets : [])) {
+    const o = ARTICLES.get(id);
+    if (!o || depense + o.prix > gagne) continue;
+    depense += o.prix;
+    objets.push(id);
+  }
+  const porte = {};
+  for (const [genre] of GENRES) { const o = ARTICLES.get(h?.porte?.[genre]); if (o?.genre === genre && objets.includes(o.id)) porte[genre] = o.id; }
+  // L'or qui reste se calcule : ce qui a été gagné, moins ce qui a été acheté.
+  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, modif: entier(h?.modif) };
+}
+
+/** Achète un objet et le met tout de suite. Renvoie false s'il manque de l'or ou s'il est déjà acheté. */
+export function acheter(profil, id, maintenant = Date.now()) {
+  const h = heros(profil);
+  const o = ARTICLES.get(id);
+  if (!o || h.objets.includes(id) || h.or < o.prix) return false;
+  profil.heros = { ...h, or: h.or - o.prix, objets: [...h.objets, id], porte: { ...h.porte, [o.genre]: id }, modif: maintenant };
+  return true;
+}
+
+/** Met un objet déjà acheté, ou l'enlève s'il est porté. */
+export function porter(profil, id, maintenant = Date.now()) {
+  const h = heros(profil);
+  const o = ARTICLES.get(id);
+  if (!o || !h.objets.includes(id)) return false;
+  const porte = { ...h.porte };
+  if (porte[o.genre] === id) delete porte[o.genre]; else porte[o.genre] = id;
+  profil.heros = { ...h, porte, modif: maintenant };
+  return true;
+}
+
+/** Ce que le héros porte : { dessins: arme, armure et compagnon, bonus de l'arme, teintes des notes ou null }. */
+export function attirail(profil) {
+  const { porte } = heros(profil);
+  const mis = ['arme', 'armure', 'compagnon'].map((g) => ARTICLES.get(porte[g])).filter(Boolean);
+  return { dessins: mis.map((o) => o.dessin), bonus: ARTICLES.get(porte.arme)?.bonus ?? 0, teintes: ARTICLES.get(porte.notes)?.teintes ?? null };
 }
 
 /** Rang selon tout l'or gagné, et ce qui manque pour le suivant. */
@@ -79,14 +147,17 @@ export function butin(profil, id, etoiles, plein = true, maintenant = Date.now()
   return { or, monte: nouveau.numero > ancien.numero ? nouveau : null };
 }
 
-/** Deux appareils : l'aventure la plus avancée gagne, la plus récente si elles sont égales. Rien si personne n'a commencé. */
+/** Deux appareils : l'or gagné, les étoiles et les achats ne se perdent pas ; pour le reste, le plus récent gagne. Rien si personne n'a commencé. */
 export function fusionnerHeros(a, b) {
   if (!a?.heros && !b?.heros) return {};
   const [x, y] = [heros(a), heros(b)];
-  const garde = x.gagne !== y.gagne ? (x.gagne > y.gagne ? x : y) : x.modif >= y.modif ? x : y;
-  const recent = x.modif >= y.modif ? x : y;
+  const [recent, ancien] = x.modif > y.modif || (x.modif === y.modif && x.gagne >= y.gagne) ? [x, y] : [y, x];
   const plusGrand = (c) => { const r = { ...x[c] }; for (const [k, v] of Object.entries(y[c])) r[k] = Math.max(r[k] ?? 0, v); return r; };
-  return { heros: { ...garde, actif: recent.actif, modif: recent.modif, battus: plusGrand('battus'), pleins: plusGrand('pleins'), demis: plusGrand('demis') } };
+  const objets = [...new Set([...x.objets, ...y.objets])].sort();
+  return { heros: heros({ heros: {
+    actif: recent.actif, gagne: Math.max(x.gagne, y.gagne), battus: plusGrand('battus'), pleins: plusGrand('pleins'), demis: plusGrand('demis'),
+    objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif,
+  } }) };
 }
 
 /**
@@ -94,9 +165,11 @@ export function fusionnerHeros(a, b) {
  * les bonnes notes la poussent vers le monstre, les erreurs vers le héros, qui perd si elle arrive au bout.
  */
 export class Combat {
-  constructor(total, feroce = false) {
+  /** bonus : ce que l'arme du héros ajoute aux chiffres de dégâts. */
+  constructor(total, feroce = false, bonus = 0) {
     this.total = Math.max(1, total);
     this.feroce = feroce;
+    this.bonus = bonus;
     this.points = 0;
     this.serie = 0;
     this.meilleure = 0;
@@ -115,7 +188,7 @@ export class Combat {
 
   frapper(force) {
     this.equilibre = Math.min(1, this.equilibre + force * this.poussee);
-    return Math.round(force * (10 + Math.min(10, this.serie)));
+    return Math.round(force * (10 + Math.min(10, this.serie))) + this.bonus;
   }
 
   /**
