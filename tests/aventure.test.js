@@ -100,7 +100,7 @@ test('combat féroce : la durée compte, attaque et relâchement au bon moment',
 
 test('butin : rien sans le mode, chaque nouvelle étoile rapporte, rejouer rapporte un peu une fois par jour', () => {
   const p = joueur();
-  assert.deepEqual(butin(p, 'clair', 3, true, MIDI), { or: 0, monte: null, tresor: null });
+  assert.deepEqual(butin(p, 'clair', 3, true, MIDI), { or: 0, monte: null, tresor: null, libere: null, missions: [] });
   assert.equal(p.heros, undefined);
   activer(p, true, MIDI);
   assert.equal(butin(p, 'clair', 0, true, MIDI).or, 0);
@@ -129,15 +129,15 @@ test('rang : monte avec l’or gagné, et le butin l’annonce', () => {
 });
 
 test('aventure reçue d’ailleurs : ce qui est étrange est corrigé', () => {
-  assert.deepEqual(heros(joueur({ actif: 'oui', or: -4, gagne: 'x', objets: ['dague', 'licorne'], porte: { arme: 'dague' }, battus: { a: 1, b: 'z' }, modif: 3.7 })), { actif: false, or: 0, gagne: 0, battus: { a: 1 }, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, vus: {}, modif: 3 });
-  assert.deepEqual(heros({}), { actif: false, or: 0, gagne: 0, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, vus: {}, modif: 0 });
+  assert.deepEqual(heros(joueur({ actif: 'oui', or: -4, gagne: 'x', objets: ['dague', 'licorne'], porte: { arme: 'dague' }, battus: { a: 1, b: 'z' }, modif: 3.7 })), { actif: false, or: 0, gagne: 0, battus: { a: 1 }, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, vus: {}, boss: {}, quetes: {}, modif: 3 });
+  assert.deepEqual(heros({}), { actif: false, or: 0, gagne: 0, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, vus: {}, boss: {}, quetes: {}, modif: 0 });
 });
 
 test('deux appareils : l’or ne se perd pas, le dernier choix d’activer gagne, l’ordre ne compte pas', () => {
   const ici = joueur({ actif: true, or: 30, gagne: 50, battus: { a: 20261224 }, pleins: { a: 2 }, demis: { a: 3 }, modif: 10 });
   const ailleurs = joueur({ actif: false, or: 10, gagne: 10, battus: { a: 20261223, b: 20261222 }, pleins: { a: 3, b: 1 }, modif: 20 });
   const f = fusionnerHeros(ici, ailleurs).heros;
-  assert.deepEqual(f, { actif: false, or: 50, gagne: 50, battus: { a: 20261224, b: 20261222 }, pleins: { a: 3, b: 1 }, demis: { a: 3 }, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, vus: {}, modif: 20 });
+  assert.deepEqual(f, { actif: false, or: 50, gagne: 50, battus: { a: 20261224, b: 20261222 }, pleins: { a: 3, b: 1 }, demis: { a: 3 }, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, vus: {}, boss: {}, quetes: {}, modif: 20 });
   assert.deepEqual(fusionnerHeros(ailleurs, ici).heros, f);
   assert.deepEqual(fusionnerHeros(joueur(), joueur()), {});
   assert.equal(fusionnerHeros(joueur(), ici).heros.or, 50);
@@ -150,7 +150,7 @@ test('deux appareils : l’or ne se perd pas, le dernier choix d’activer gagne
 
 test('aventure venue du réseau : vérifiée avant d’être gardée', async () => {
   const { verifier } = await import('../src/synchro.js');
-  assert.deepEqual(verifier('profil', 'a', JSON.stringify(joueur({ actif: true, or: 'beaucoup', gagne: 12 }))).heros, { actif: true, or: 12, gagne: 12, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, vus: {}, modif: 0 });
+  assert.deepEqual(verifier('profil', 'a', JSON.stringify(joueur({ actif: true, or: 'beaucoup', gagne: 12 }))).heros, { actif: true, or: 12, gagne: 12, battus: {}, pleins: {}, demis: {}, objets: [], porte: {}, traces: {}, duels: {}, revers: {}, vus: {}, boss: {}, quetes: {}, modif: 0 });
   assert.equal('heros' in verifier('profil', 'a', JSON.stringify(joueur())), false);
 });
 
@@ -312,7 +312,7 @@ test('images des monstres : chaque image existe, est légère et se trouve dans 
   const { IMAGES_MONSTRES, IMAGES_OBJETS, imageDe, imageObjet } = await import('../src/aventure.js');
   const fs = await import('node:fs');
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(IMAGES_MONSTRES.length >= 17);
+  assert.ok(IMAGES_MONSTRES.length >= 18);
   assert.equal(imageObjet(objet('souris')), 'images/objets/souris.webp');
   assert.equal(imageObjet(objet('chat')), null);
   for (const chemin of [...IMAGES_MONSTRES, ...IMAGES_OBJETS]) {
@@ -321,7 +321,7 @@ test('images des monstres : chaque image existe, est légère et se trouve dans 
     assert.ok(sw.includes(`'${chemin.split('/').pop().replace('.webp', '')}'`), `${chemin} manque dans sw.js`);
   }
   assert.equal(imageDe('🦂'), 'images/monstres/scorpion.webp');
-  assert.equal(imageDe('🕷️'), null, 'sans image, le dessin reste');
+  assert.equal(imageDe('🐸'), null, 'sans image, le dessin reste');
   assert.equal(monstreDe('clair', 1).image, imageDe(monstreDe('clair', 1).dessin));
 });
 
@@ -373,4 +373,68 @@ test('trésor rare : trois étoiles en vrai combat, une seule fois par monstre, 
   assert.equal(fusionnerHeros(q, p).heros.vus[m.dessin], 2);
   // Sans monstre donné (ancien appel), rien ne change.
   assert.equal(butin(p, 'encore', 3, true, MIDI).tresor, null);
+});
+
+test('carte : la moitié des monstres fait sortir le boss, le battre en vrai combat libère la région une seule fois', async () => {
+  const { REGIONS, OR_BOSS, RAGE_BOSS, bossDe, idBoss, etatRegion, ELEMENTS, rageDe } = await import('../src/aventure.js');
+  assert.equal(new Set(REGIONS.map((r) => r.cle)).size, REGIONS.length);
+  for (const r of REGIONS) { const b = bossDe(r.cle); assert.ok(ELEMENTS[b.faiblesse] && b.tresor && b.boss === r.cle && b.region === r.nom, r.nom); }
+  assert.equal(bossDe('inconnue'), null);
+  assert.ok(RAGE_BOSS > rageDe(3));
+  const p = joueur();
+  activer(p, true, MIDI);
+  const ids = ['a', 'b', 'c', 'd', 'e'];
+  assert.deepEqual(etatRegion(p, 'comptines', ids), { battus: 0, total: 5, seuil: 3, ouvert: false, libere: false });
+  butin(p, 'a', 1, true, MIDI);
+  butin(p, 'b', 1, false, MIDI);
+  assert.equal(etatRegion(p, 'comptines', ids).ouvert, false);
+  butin(p, 'c', 2, true, MIDI + JOUR);
+  assert.equal(etatRegion(p, 'comptines', ids).ouvert, true);
+  assert.equal(etatRegion(p, 'comptines', ['a']).seuil, 1);
+  const chef = bossDe('comptines');
+  // En combat doux, le boss n'est pas vaincu pour de bon.
+  assert.equal(butin(p, idBoss('comptines'), 2, false, MIDI + 2 * JOUR, chef).libere, null);
+  assert.equal(etatRegion(p, 'comptines', ids).libere, false);
+  const b = butin(p, idBoss('comptines'), 1, true, MIDI + 2 * JOUR, chef);
+  assert.deepEqual(b.libere, { nom: 'Prairie des Comptines', or: OR_BOSS });
+  assert.ok(b.missions.some((m) => m.nom === 'Une région libérée'));
+  assert.equal(etatRegion(p, 'comptines', ids).libere, true);
+  assert.equal(butin(p, idBoss('comptines'), 3, true, MIDI + 3 * JOUR, chef).libere, null);
+  // Entre deux appareils, la région reste libérée.
+  const q = joueur();
+  activer(q, true, MIDI - 5);
+  assert.equal(fusionnerHeros(q, p).heros.boss.comptines, 1);
+});
+
+test('missions : la chasse du jour et les quêtes sont payées une fois, dès qu’elles sont atteintes', async () => {
+  const { OR_CHASSE, QUETES, missions } = await import('../src/aventure.js');
+  const p = joueur();
+  activer(p, true, MIDI);
+  assert.deepEqual(missions(p, MIDI)[0], { nom: 'Chasse du jour : bats 3 monstres aujourd’hui', or: OR_CHASSE, fait: 0, sur: 3, reussie: false });
+  assert.deepEqual(butin(p, 'm1', 1, true, MIDI).missions, []);
+  butin(p, 'm2', 1, true, MIDI);
+  assert.equal(missions(p, MIDI)[0].fait, 2);
+  const b = butin(p, 'm3', 1, true, MIDI);
+  assert.deepEqual(b.missions, [{ nom: 'Chasse du jour', or: OR_CHASSE }]);
+  assert.equal(b.or, OR_PAR_ETOILE + OR_CHASSE);
+  assert.equal(missions(p, MIDI)[0].reussie, true);
+  // Pas deux fois le même jour, mais de nouveau le lendemain.
+  assert.deepEqual(butin(p, 'm4', 1, true, MIDI).missions, []);
+  assert.equal(missions(p, MIDI + JOUR)[0].reussie, false);
+  for (const id of ['n1', 'n2']) butin(p, id, 1, true, MIDI + JOUR);
+  assert.deepEqual(butin(p, 'n3', 1, true, MIDI + JOUR).missions, [{ nom: 'Chasse du jour', or: OR_CHASSE }]);
+  // Dixième monstre différent : la première quête.
+  for (const id of ['o1', 'o2']) butin(p, id, 1, true, MIDI + 2 * JOUR);
+  const dix = butin(p, 'o3', 1, true, MIDI + 2 * JOUR);
+  assert.deepEqual(dix.missions.map((m) => m.nom), ['Chasse du jour', '10 monstres battus']);
+  assert.equal(heros(p).quetes.m10, 1);
+  const suite = missions(p, MIDI + 2 * JOUR).find((m) => m.nom.includes('monstres battus'));
+  assert.deepEqual([suite.nom, suite.fait, suite.sur, suite.reussie], ['25 monstres battus', 10, 25, false]);
+  assert.ok(QUETES.every(([g, n, prix]) => 'mtr'.includes(g) && n > 0 && prix > 0));
+  // L'or gagné reste juste, et la chasse suit d'un appareil à l'autre.
+  const q = joueur();
+  activer(q, true, MIDI - 5);
+  const f = fusionnerHeros(q, p).heros;
+  assert.equal(f.chasse, heros(p).chasse);
+  assert.equal(f.quetes.m10, 1);
 });

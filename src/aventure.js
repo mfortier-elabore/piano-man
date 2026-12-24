@@ -7,7 +7,7 @@
 
 /** Du plus doux au plus coriace : le niveau du morceau choisit la rangée. */
 export const MONSTRES = [
-  [['🦇', 'Chauve-souris', 'chauve-souris'], ['🕷️', 'Araignée'], ['🐀', 'Rat des caves', 'rat'], ['🍄', 'Champignon grognon', 'champignon'], ['🐌', 'Limace géante', 'limace'], ['🦂', 'Scorpion', 'scorpion']],
+  [['🦇', 'Chauve-souris', 'chauve-souris'], ['🕷️', 'Araignée', 'araignee'], ['🐀', 'Rat des caves', 'rat'], ['🍄', 'Champignon grognon', 'champignon'], ['🐌', 'Limace géante', 'limace'], ['🦂', 'Scorpion', 'scorpion']],
   [['👺', 'Gobelin', 'gobelin'], ['💀', 'Squelette', 'squelette'], ['🐺', 'Loup gris', 'loup'], ['👻', 'Fantôme', 'fantome'], ['🧟', 'Zombi', 'zombi'], ['🐊', 'Croco des marais', 'croco']],
   [['👹', 'Ogre', 'ogre'], ['🐉', 'Dragon', 'dragon'], ['🧌', 'Troll', 'troll'], ['🦑', 'Kraken', 'kraken'], ['🧛', 'Vampire', 'vampire'], ['🦖', 'Tyran', 'tyran']],
 ];
@@ -45,6 +45,29 @@ const SECRETS = {
 };
 /** Or d'un trésor rare, selon la rangée du monstre ; le rang du héros le multiplie comme le reste. */
 export const OR_TRESOR = [20, 35, 50];
+
+/**
+ * La carte : une région par groupe de morceaux, de la plus douce à la plus rude. Quand la moitié de ses monstres
+ * sont battus, son boss se montre ; le battre en vrai combat libère la région et rapporte OR_BOSS, une seule fois.
+ * boss : dessin, nom, élément qu'il craint, trésor rare.
+ */
+export const REGIONS = [
+  { cle: 'comptines', dessin: '🌼', nom: 'Prairie des Comptines', boss: ['🐸', 'Roi Crapaud', 'feu', 'Couronne de nénuphar'] },
+  { cle: 'ici', dessin: '🌲', nom: 'Forêt Boréale', boss: ['🫎', 'Orignal géant', 'feu', 'Bois d’orignal doré'] },
+  { cle: 'ancienne', dessin: '🏛️', nom: 'Ruines Anciennes', boss: ['🗿', 'Colosse de pierre', 'magie', 'Cœur de pierre'] },
+  { cle: 'noel', dessin: '🏔️', nom: 'Monts Enneigés', boss: ['⛄', 'Géant de givre', 'feu', 'Flocon éternel'] },
+  { cle: 'ailleurs', dessin: '🏝️', nom: 'Îles Lointaines', boss: ['🦈', 'Requin des brumes', 'glace', 'Dent d’écume'] },
+  { cle: 'classiques', dessin: '🏰', nom: 'Château des Maîtres', boss: ['🎭', 'Maestro masqué', 'magie', 'Baguette du maestro'] },
+];
+export const OR_BOSS = 100;
+/** Le boss frappe plus fort que les monstres du niveau le plus dur. */
+export const RAGE_BOSS = 1.5;
+/** La chasse du jour : trois monstres battus le même jour. */
+export const CHASSE = 3;
+export const OR_CHASSE = 15;
+/** Les quêtes : genre (t trésors rares, m monstres battus, r régions libérées), combien, or. Payées une fois, dès que c'est atteint. */
+export const QUETES = [['m', 10, 20], ['m', 25, 50], ['m', 50, 120], ['t', 3, 30], ['t', 6, 60], ['t', 10, 100], ['t', 18, 250], ['r', 1, 50], ['r', 3, 150], ['r', 6, 400]];
+const NOMS_QUETES = { m: (n) => `${n} monstres battus`, t: (n) => `${n} trésors rares`, r: (n) => (n > 1 ? `${n} régions libérées` : 'Une région libérée') };
 
 /**
  * La boutique. genre : une seule chose portée par genre. bonus : ajouté aux chiffres de dégâts d'une arme.
@@ -125,6 +148,15 @@ function secretDe(dessin, nom) {
 /** Tous les monstres, rangée par rangée, pour le bestiaire. */
 export const bestiaire = () => MONSTRES.map((rangee, i) => rangee.map(([dessin, nom]) => ({ ...secretDe(dessin, nom), dessin, nom, image: imageDe(dessin), rangee: i })));
 
+/** Le boss d'une région, ou null. Son combat se range sous l'identifiant idBoss(cle). */
+export function bossDe(cle) {
+  const r = REGIONS.find((x) => x.cle === cle);
+  if (!r) return null;
+  const [dessin, nom, faiblesse, tresor] = r.boss;
+  return { dessin, nom, faiblesse, tresor, image: imageDe(dessin), rangee: 2, boss: cle, region: r.nom };
+}
+export const idBoss = (cle) => `boss-${cle}`;
+
 export function monstreDe(id, niveau = 1) {
   const rangee = MONSTRES[Math.min(3, Math.max(1, Math.round(niveau) || 1)) - 1];
   let h = 0;
@@ -196,7 +228,7 @@ export function heros(profil) {
   // Une invitation fermée ne revient pas d'un autre appareil : on retient quand elle l'a été.
   const ferme = entier(h?.ferme);
   const salon = [salonValide(h?.salon)].find((x) => x && x.t > ferme);
-  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), vus: propre(h?.vus), modif: entier(h?.modif), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}) };
+  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), vus: propre(h?.vus), boss: propre(h?.boss), quetes: propre(h?.quetes), modif: entier(h?.modif), ...(entier(h?.chasse) ? { chasse: entier(h.chasse) } : {}), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}) };
 }
 
 /** Achète un objet et le met tout de suite. Renvoie false s'il manque de l'or ou s'il est déjà acheté. */
@@ -275,7 +307,7 @@ const jour = (ms) => { const d = new Date(ms); return d.getFullYear() * 10000 + 
  */
 export function butin(profil, id, etoiles, plein = true, maintenant = Date.now(), monstre = null) {
   const h = heros(profil);
-  if (!h.actif || etoiles < 1) return { or: 0, monte: null, tresor: null };
+  if (!h.actif || etoiles < 1) return { or: 0, monte: null, tresor: null, libere: null, missions: [] };
   const carnet = plein ? h.pleins : h.demis;
   const neuves = Math.max(0, etoiles - (carnet[id] ?? 0));
   const aujourdhui = jour(maintenant);
@@ -294,12 +326,63 @@ export function butin(profil, id, etoiles, plein = true, maintenant = Date.now()
   const ancien = rang(h.gagne);
   carnet[id] = Math.max(carnet[id] ?? 0, etoiles);
   h.battus[id] = aujourdhui;
+  // Un boss battu en vrai combat libère sa région, une seule fois.
+  let libere = null;
+  if (monstre?.boss && plein && !h.boss[monstre.boss]) {
+    libere = { nom: monstre.region, or: Math.round(OR_BOSS * prime) };
+    or += libere.or;
+    h.boss[monstre.boss] = 1;
+  }
+  // La chasse du jour et les quêtes atteintes sont payées tout de suite.
+  const missions = [];
+  if (h.chasse !== aujourdhui && Object.values(h.battus).filter((j) => j === aujourdhui).length >= CHASSE) {
+    h.chasse = aujourdhui;
+    missions.push({ nom: 'Chasse du jour', or: OR_CHASSE });
+  }
+  const compte = compterQuetes(h);
+  for (const [genre, combien, prix] of QUETES) {
+    if (h.quetes[genre + combien] || compte[genre] < combien) continue;
+    h.quetes[genre + combien] = 1;
+    missions.push({ nom: NOMS_QUETES[genre](combien), or: prix });
+  }
+  for (const m of missions) or += m.or;
   h.or += or;
   h.gagne += or;
   h.modif = maintenant;
   profil.heros = h;
   const nouveau = rang(h.gagne);
-  return { or, monte: nouveau.numero > ancien.numero ? nouveau : null, tresor };
+  return { or, monte: nouveau.numero > ancien.numero ? nouveau : null, tresor, libere, missions };
+}
+
+const compterQuetes = (h) => ({
+  m: new Set([...Object.keys(h.pleins), ...Object.keys(h.demis)]).size,
+  t: Object.values(h.vus).filter((v) => v === 2).length,
+  r: Object.keys(h.boss).length,
+});
+
+/** Où en sont les missions : la chasse du jour, puis la prochaine quête de chaque genre (ou la dernière, faite). */
+export function missions(profil, maintenant = Date.now()) {
+  const h = heros(profil);
+  const aujourdhui = jour(maintenant);
+  const compte = compterQuetes(h);
+  const chasse = Object.values(h.battus).filter((j) => j === aujourdhui).length;
+  const liste = [{ nom: `Chasse du jour : bats ${CHASSE} monstres aujourd’hui`, or: OR_CHASSE, fait: Math.min(CHASSE, chasse), sur: CHASSE, reussie: h.chasse === aujourdhui }];
+  for (const genre of ['m', 't', 'r']) {
+    const paliers = QUETES.filter(([g]) => g === genre);
+    const [, combien, prix] = paliers.find(([, n]) => !h.quetes[genre + n]) ?? paliers.at(-1);
+    liste.push({ nom: NOMS_QUETES[genre](combien), or: prix, fait: Math.min(combien, compte[genre]), sur: combien, reussie: !!h.quetes[genre + combien] });
+  }
+  return liste;
+}
+
+/**
+ * Une région sur la carte. ids : ses morceaux. Renvoie { battus, total, seuil, ouvert (le boss se montre), libere }.
+ */
+export function etatRegion(profil, cle, ids) {
+  const h = heros(profil);
+  const battus = ids.filter((id) => h.pleins[id] || h.demis[id]).length;
+  const seuil = Math.min(ids.length, Math.max(2, Math.ceil(ids.length / 2)));
+  return { battus, total: ids.length, seuil, ouvert: battus >= seuil, libere: !!h.boss[cle] };
 }
 
 /** Deux appareils : l'or gagné, les étoiles et les achats ne se perdent pas ; pour le reste, le plus récent gagne. Rien si personne n'a commencé. */
@@ -311,7 +394,7 @@ export function fusionnerHeros(a, b) {
   const objets = [...new Set([...x.objets, ...y.objets])].sort();
   return { heros: heros({ heros: {
     actif: recent.actif, gagne: Math.max(x.gagne, y.gagne), battus: plusGrand('battus'), pleins: plusGrand('pleins'), demis: plusGrand('demis'),
-    objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'), revers: plusGrand('revers'), vus: plusGrand('vus'),
+    objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'), revers: plusGrand('revers'), vus: plusGrand('vus'), boss: plusGrand('boss'), quetes: plusGrand('quetes'), chasse: Math.max(x.chasse ?? 0, y.chasse ?? 0),
     salon: (x.salon?.t ?? 0) >= (y.salon?.t ?? 0) ? x.salon : y.salon, ferme: Math.max(x.ferme ?? 0, y.ferme ?? 0),
     traces: Object.fromEntries([...new Set([...Object.keys(x.traces), ...Object.keys(y.traces)])].sort().map((k) => [k, meilleureTrace(x.traces[k], y.traces[k])])),
   } }) };

@@ -323,3 +323,13 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .arene .crainte { font-style: normal; font-size: .8em; }
 .tresor-rare { font-size: 26px; color: #2f7fb0; } @media (max-height: 520px) { .tresor-rare { font-size: 20px; } }
 .unite .tuiles:has(.bete) { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+/* Carte : régions, boss et missions */
+.carte { display: grid; gap: 0; margin-top: 18px; }
+.region { display: flex; align-items: center; gap: 22px; padding: 18px 22px; border-radius: 26px; background: #fff; box-shadow: 0 4px 0 #d5dfd6; }
+.region > b { font-size: 72px; line-height: 1; } .region > div { flex: 1; display: grid; gap: 8px; justify-items: start; } .region h2 { margin: 0; } .region p { margin: 0; font-weight: 600; }
+.region .palier.grande { width: min(520px, 100%); } .region .chef { font-size: 20px; font-weight: 700; } .region.libre { background: #fff6dc; box-shadow: 0 4px 0 #e5c36d; } .region .chef.libre { color: #a8690a; }
+.sentier { justify-self: center; width: 6px; height: 26px; border-left: 6px dotted #b9c9bf; }
+.missions { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
+.missions li { display: grid; gap: 6px; padding: 14px 18px; border-radius: 20px; background: #fff; font-weight: 700; box-shadow: 0 4px 0 #d5dfd6; }
+.missions li.reussie { background: #eaf6ec; } .missions small { font-size: 17px; color: var(--texte-doux); }
+.tresor-rare.mission { color: var(--vert); } .tresor-rare b { color: var(--ambre); margin-left: 6px; }

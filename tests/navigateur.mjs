@@ -422,6 +422,30 @@ essai('aventure, 5 à 7 ans : la musique attend toujours, et rapporte tout l’o
   assert.equal(await page.textContent('.butin b'), `💰 +${gagnees * 10 + (gagnees === 3 ? 20 : 0)}`);
 }, { profil: { petit: true, heros: { actif: true } } });
 
+essai('aventure, carte : le boss sort quand la moitié des monstres sont battus, le vaincre libère la région', async (page) => {
+  await page.click('[data-a=aventure]');
+  await page.click('[data-a=carte]');
+  assert.equal(await page.locator('.region').count(), 6);
+  // La Forêt Boréale (8 morceaux) a déjà 4 monstres battus : son boss attend. Les autres sont cachés.
+  assert.equal(await page.locator('[data-a=boss]').count(), 1);
+  assert.match(await page.textContent('.region:has([data-a=boss])'), /Forêt Boréale.*4 monstres battus sur 8.*Orignal géant t’attend/s);
+  assert.match(await page.textContent('.missions'), /Chasse du jour.*0 sur 3.*10 monstres battus.*4 sur 10/s);
+  await page.click('[data-a=boss][data-cle=ici]');
+  await page.waitForSelector('canvas');
+  assert.match(await page.textContent('.arene'), /Orignal géant/);
+  await toutJouer(page, 'moine');
+  await page.waitForSelector('.resultat', { timeout: 40000 });
+  assert.match(await page.textContent('.resultat'), /Forêt Boréale est libérée/);
+  const p = (await etat(page)).profils[0];
+  assert.equal(p.heros.boss.ici, 1);
+  assert.ok(p.heros.gagne >= 100 + 10);
+  // Continuer ramène à la carte, où la région est libérée.
+  await page.click('.resultat [data-a=suite]');
+  await page.waitForSelector('.region.libre');
+  assert.match(await page.textContent('.region.libre'), /Forêt Boréale.*région libérée/s);
+  assert.match(await page.textContent('.bourse-boutique'), /1 sur 6/);
+}, { profil: { petit: true, heros: { actif: true, pleins: { alouette: 1, fontaine: 2, 'saint-malo': 1, aviron: 1 } } } });
+
 essai('accompagnement : attend l’étudiant, sort sur le canal 11, s’éteint en quittant', async (page) => {
   await ouvrir(page, 'clair');
   await attendre(1500);
