@@ -17,6 +17,7 @@ import { ecrire, lire, Horloge } from './liaison.js';
 export const SERVEURS = [{ urls: 'stun:stun.l.google.com:19302' }];
 const ATTENTE_ADRESSES_MS = 4000;
 const BATTEMENT_MS = 2000;
+const MESURES_DEPART = 5; // allers-retours faits d'un coup à l'ouverture, pour régler l'horloge avant de jouer
 const TAILLE_OFFRE_MAX = 20000;
 
 /** Attend que l'appareil ait trouvé ses adresses, sans attendre indéfiniment un serveur muet. */
@@ -65,12 +66,24 @@ export class Lien extends EventTarget {
   brancher(canal) {
     this.canal = canal;
     canal.addEventListener('open', () => {
-      this.battre();
+      for (let i = 0; i < MESURES_DEPART; i++) setTimeout(() => this.battre(), i * 120);
       this.battement = setInterval(() => this.battre(), BATTEMENT_MS);
       this.dispatchEvent(new Event('ouvert'));
     });
     canal.addEventListener('close', () => this.fermer());
     canal.addEventListener('message', (e) => this.recevoir(e.data));
+  }
+
+  /** Se résout quand l'horloge de l'invité est réglée sur celle de l'hôte (tout de suite chez l'hôte), ou après attenteMs. */
+  reglee(attenteMs = 3000) {
+    return new Promise((fini) => {
+      const debut = Date.now();
+      const voir = () => {
+        if (this.hote || this.horloge.mesures >= 3 || Date.now() - debut > attenteMs || this.ferme) fini(this.horloge.prete);
+        else setTimeout(voir, 60);
+      };
+      voir();
+    });
   }
 
   battre() { if (!this.hote) this.envoyer(['h', this.maintenant()]); }

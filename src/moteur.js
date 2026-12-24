@@ -14,9 +14,9 @@ const FENETRE_AVANCE_TEMPS = 1.25; // en attente, l'étudiant peut devancer d'un
 export class Moteur {
   constructor(morceau, {
     mode = 'attente', mains = 'DG', vitesse = 1, boucle = null, accompagnement = true,
-    fenetreMs = 220, apresMs = 380, elanMs = 0, envoyer = () => {}, pedaler = () => {}, signaler = () => {},
+    fenetreMs = 220, apresMs = 380, elanMs = 0, gelMaxMs = 250, envoyer = () => {}, pedaler = () => {}, signaler = () => {},
   } = {}) {
-    Object.assign(this, { morceau, mode, mains, vitesse, boucle, accompagnement, fenetreMs, apresMs, elanMs, envoyer, pedaler, signaler });
+    Object.assign(this, { morceau, mode, mains, vitesse, boucle, accompagnement, fenetreMs, apresMs, elanMs, gelMaxMs, envoyer, pedaler, signaler });
     // La pédale d'un enregistrement s'entend à l'écoute ; on ne la demande jamais à l'étudiant.
     this.pedale = mode === 'ecoute' ? morceau.pedale ?? [] : [];
     this.pedaleBasse = false;
@@ -116,7 +116,8 @@ export class Moteur {
 
   avancer(maintenant) {
     if (!this.enCours || this.termine) return;
-    const dt = Math.max(0, Math.min(maintenant - this.dernier, 250)); // un gel de l'écran ne fait pas sauter le morceau
+    // Un gel de l'écran ne fait pas sauter le morceau. À deux en direct, gelMaxMs est grand : mieux vaut sauter que se décaler de l'autre.
+    const dt = Math.max(0, Math.min(maintenant - this.dernier, this.gelMaxMs));
     this.dernier = maintenant;
     let cible = this.pos + this.enTemps(dt);
     this.enAttente = false;

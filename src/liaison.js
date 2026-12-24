@@ -62,6 +62,7 @@ export class Horloge {
     this.hote = hote;
     this.ecart = 0;
     this.trajet = hote ? 0 : Infinity;
+    this.mesures = 0;
   }
 
   get prete() { return this.trajet < Infinity; }
@@ -70,6 +71,7 @@ export class Horloge {
   mesurer(t0, t1, t2) {
     if (this.hote) return;
     const trajet = t2 - t0;
+    if (trajet >= 0) this.mesures += 1;
     if (trajet < 0 || trajet >= this.trajet) return;
     this.trajet = trajet;
     this.ecart = t1 - (t0 + trajet / 2);

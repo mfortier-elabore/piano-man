@@ -364,7 +364,8 @@ essai('jeu à deux en direct : invitation, liaison, départ commun, pointages et
   const erreurs = [];
   autre.on('pageerror', (e) => erreurs.push(e.message));
   await autre.addInitScript({ path: path.join(racine, 'tests/faux-midi.js') });
-  await autre.addInitScript((f) => { localStorage['piano-man:v1'] ??= f; }, famille);
+  // L'horloge de cet appareil est décalée de deux minutes : le départ doit quand même être commun.
+  await autre.addInitScript((f) => { localStorage['piano-man:v1'] ??= f; window.decalageHorlogeEssai = 120000; }, famille);
   await autre.goto(url);
   await autre.click('[data-a=choisir] >> nth=1');
   await autre.click('[data-a=ouvrir]');
@@ -376,11 +377,17 @@ essai('jeu à deux en direct : invitation, liaison, départ commun, pointages et
   const reponse = await autre.evaluate(() => JSON.parse(localStorage['piano-man:v1']).profils[1].heros);
   await page.evaluate(async (h) => { const stock = await import('./src/stockage.js'); stock.lire().profils[1].heros = h; }, reponse);
   await Promise.all([page.waitForSelector('.compte-depart', { timeout: 20000 }), autre.waitForSelector('.compte-depart', { timeout: 20000 })]);
+  assert.ok(Number(await autre.textContent('.compte-depart')) <= 5, 'le décompte reste court malgré les horloges décalées');
+  for (const p of [page, autre]) {
+    await p.evaluate(() => new MutationObserver(() => { const d = document.querySelector('.decompte'); if (d && !d.hidden) window.tDepart ??= Date.now(); }).observe(document.body, { subtree: true, attributes: true, childList: true }));
+  }
   assert.equal((await etat(page)).profils[0].heros.salon, undefined, 'l’invitation est fermée une fois reliés');
   if (process.env.VUE) await page.screenshot({ path: '/tmp/direct-depart.png' });
   await Promise.all([jouerAuTempo(page, 'clair'), jouerAuTempo(autre, 'clair', { fausses: true })]);
   await page.waitForFunction(() => Number(document.querySelector('[data-moi]').textContent) > 0, null, { timeout: 15000 });
   await autre.waitForFunction(() => Number(document.querySelector('[data-lui]').textContent) > 0, null, { timeout: 15000 });
+  const departs = [await page.evaluate(() => window.tDepart), await autre.evaluate(() => window.tDepart)];
+  assert.ok(Math.abs(departs[0] - departs[1]) < 150, `les deux appareils partent ensemble (écart ${departs[0] - departs[1]} ms)`);
   await page.waitForSelector('.resultat [data-direct]', { timeout: 60000 });
   await page.waitForFunction(() => /Tu gagnes : \d+ contre \d+/.test(document.querySelector('[data-direct]').textContent), null, { timeout: 60000 });
   await autre.waitForFunction(() => /Test gagne : \d+ contre \d+/.test(document.querySelector('.resultat')?.textContent ?? ''), null, { timeout: 60000 });

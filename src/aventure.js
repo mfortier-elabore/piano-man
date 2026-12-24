@@ -75,11 +75,12 @@ const MODES_DIRECT = ['coop', 'bataille'];
 /** `genre` : 'offre' (j'invite) ou 'reponse' (j'accepte). `texte` : ce que src/reseau.js donne à porter. */
 function salonValide(s) {
   if (!s || typeof s !== 'object') return null;
-  const { avec, genre, texte, id, vitesse, mode, t } = s;
+  const { avec, genre, texte, id, vitesse, mode, t, pour } = s;
   if (typeof avec !== 'string' || !avec || avec.length > 100 || !['offre', 'reponse'].includes(genre)) return null;
   if (typeof texte !== 'string' || !texte || texte.length > 20000 || !Number.isFinite(t)) return null;
   if (typeof id !== 'string' || !/^[A-Za-z0-9_.-]{1,100}$/.test(id) || !Number.isInteger(vitesse) || vitesse < 30 || vitesse > 150 || !MODES_DIRECT.includes(mode)) return null;
-  return { avec, genre, texte, id, vitesse, mode, t };
+  // pour : l'instant de l'invitation à laquelle cette réponse répond, pour ne pas en confondre deux.
+  return { avec, genre, texte, id, vitesse, mode, t, ...(Number.isFinite(pour) ? { pour } : {}) };
 }
 
 /** Écrit mon invitation ou ma réponse dans mon profil. */
