@@ -66,7 +66,7 @@ export class LecteurMorceau {
       </section>
       <p class="avis" role="status" hidden></p>
       ${Arene.html(this.aventure, this.profil)}
-      ${this.aventure ? `<p class="pointage" hidden><span><b>${esc(this.profil.avatar)}</b> <i data-moi>0</i></span><span>👻 <b>${esc(this.aventure.fantome?.avatar ?? '')}</b> ${esc(this.aventure.fantome?.nom ?? '')} <i data-lui>0</i></span></p>` : ''}
+      ${this.aventure ? `<p class="pointage" hidden><span><b>${esc(this.profil.avatar)}</b> <i data-moi>0</i></span><span>${this.aventure.fantome?.direct ? '🔗' : '👻'} <b>${esc(this.aventure.fantome?.avatar ?? '')}</b> ${esc(this.aventure.fantome?.nom ?? '')} <i data-lui>0</i></span></p>` : ''}
       <div class="scene"><canvas></canvas><div class="decompte" hidden></div><div class="voile" hidden></div></div>
     </main>`;
     this.$ = (s) => this.racine.querySelector(s);
@@ -194,7 +194,8 @@ export class LecteurMorceau {
   /** Défi en différé : le fantôme refait son combat pendant le mien. Il faut le même morceau, note pour note. */
   preparerDuel() {
     const { fantome } = this.aventure;
-    this.duel = fantome && this.combat?.feroce && fantome.forces.length === this.moteur.eleve.length ? { suivant: 0, somme: 0, affiche: '' } : null;
+    // fantome.direct : un joueur en direct. Son pointage arrive par le réseau (direct.lui) au lieu d'une trace.
+    this.duel = fantome && this.combat?.feroce && (fantome.direct || fantome.forces.length === this.moteur.eleve.length) ? { suivant: 0, somme: 0, affiche: '' } : null;
     this.racine.querySelector('.jeu').classList.toggle('en-duel', !!fantome);
     this.$('.pointage').hidden = !this.duel;
     if (fantome && !this.duel && this.combat) { this.$('.avis').textContent = 'Ce morceau a changé depuis le combat du fantôme : pas de duel cette fois.'; this.$('.avis').hidden = false; }
@@ -206,10 +207,12 @@ export class LecteurMorceau {
     const d = this.duel;
     if (!d) return;
     const { eleve, pos } = this.moteur;
-    while (d.suivant < eleve.length && eleve[d.suivant].debut <= pos + 1e-6 && this.moteur.enCours) d.somme += this.aventure.fantome.forces[d.suivant++];
-    const [moi, lui] = [this.combat.score, Math.round(d.somme * 10)];
+    const { direct, forces } = this.aventure.fantome;
+    while (!direct && d.suivant < eleve.length && eleve[d.suivant].debut <= pos + 1e-6 && this.moteur.enCours) d.somme += forces[d.suivant++];
+    const [moi, lui] = [this.combat.score, direct ? direct.lui : Math.round(d.somme * 10)];
     if (d.affiche === `${moi}/${lui}`) return;
     d.affiche = `${moi}/${lui}`;
+    direct?.marquer(moi);
     this.$('[data-moi]').textContent = moi;
     this.$('[data-lui]').textContent = lui;
     this.$('.pointage').classList.toggle('devant', moi > lui);
@@ -223,6 +226,8 @@ export class LecteurMorceau {
 
   finirDuel() {
     if (!this.duel) return '';
+    // En direct, le résultat dépend aussi de la fin de l'autre joueur : l'application le compose.
+    if (this.aventure.fantome.direct) return this.aventure.finDuel(this.combat.score);
     const { nom, score } = this.aventure.fantome;
     this.$('[data-lui]').textContent = score;
     const { gagne, or } = this.aventure.finDuel(this.combat.score);
@@ -275,7 +280,7 @@ export class LecteurMorceau {
     this.moteur.pause();
     this.piano.toutCouper();
     this.son.toutCouper();
-    this.montrerVoile(`<div class="resultat">${this.arene.perdre()}
+    this.montrerVoile(`<div class="resultat">${this.arene.perdre()}${this.duel ? this.aventure.fantome.direct?.tomber(this.combat.score) ?? '' : ''}
       <button class="ligne" data-a="ralentir"><b>🐢</b> Plus lentement</button>
       <button class="ligne" data-a="doux"><b>🛡️</b> Combat doux : la musique t’attend</button>
       <div class="rang"><button class="gros" data-a="reprendre" aria-label="Recommencer le combat">${ICONES.reprendre}<small>${touchDo}</small></button></div></div>`);
@@ -286,12 +291,29 @@ export class LecteurMorceau {
   finirCombat(bilan) {
     if (!this.combat) return '';
     this.scene.reagir(bilan.etoiles ? 'vaincu' : 'fuite', performance.now());
-    return this.arene.finir(bilan.etoiles, { trace: bilan.etoiles ? this.traceDuCombat() : null, duel: () => this.finirDuel() });
+    const fin = this.arene.finir(bilan.etoiles, { trace: bilan.etoiles ? this.traceDuCombat() : null, duel: () => this.finirDuel() });
+    // En direct, l'autre joueur attend ma fin même si le monstre s'est sauvé.
+    return !bilan.etoiles && this.aventure.fantome?.direct ? fin + this.finirDuel() : fin;
   }
 
   montrerDepart() {
+    const depart = this.aventure?.fantome?.direct?.depart;
+    if (depart > performance.now()) return this.compterDepart(depart);
     this.montrerVoile(`<div class="depart"><button class="gros" data-a="partir" aria-label="Partir">${ICONES.metronome}</button>
       <p>Joue la première note, puis suis le décompte.</p></div>`, 'leger');
+  }
+
+  /** À deux en direct : les deux appareils partent au même instant, sans attendre une première note. */
+  compterDepart(depart) {
+    this.departFixe = true;
+    const montrer = () => {
+      const reste = depart - performance.now();
+      if (!this.pret || this.ecouteurs.signal.aborted) return;
+      if (reste <= 0) { this.departFixe = false; this.partir(); return; }
+      this.montrerVoile(`<div class="depart"><p class="compte-depart">${Math.ceil(reste / 1000)}</p><p>Les deux joueurs partent ensemble. Mains sur le piano !</p></div>`, 'leger');
+      setTimeout(montrer, Math.min(250, reste));
+    };
+    montrer();
   }
 
   partir() {
@@ -379,7 +401,7 @@ export class LecteurMorceau {
     if (this.bloque) return;
     if (this.pret) {
       this.scene.enfoncer(midi, 'libre');
-      if (this.moteur.groupes[0]?.notes.some((n) => n.midi === midi)) this.partir();
+      if (!this.departFixe && this.moteur.groupes[0]?.notes.some((n) => n.midi === midi)) this.partir();
       return;
     }
     if (!this.moteur.enCours) return;
@@ -428,6 +450,7 @@ export class LecteurMorceau {
       ${bilan.etoiles ? etoiles(bilan.etoiles) : '<button class="ligne" data-a="ralentir"><b>🐢</b> Plus lentement</button>'}
       ${butin}
       ${this.profil.petit ? '' : `<p>${Math.round(bilan.precision * 100)} % des notes ${this.mode === 'attente' ? 'justes du premier coup' : 'jouées à temps'}</p>`}
+      ${bilan.etoiles && this.combat?.feroce && this.aventure?.surDefier ? '<button class="ligne" data-a="lancer-defi"><b>✉️</b> Défier quelqu’un sur ce morceau</button>' : ''}
       ${!this.profil.petit && faibles ? `<button class="ligne" data-a="revoir">${ICONES.boucle} Revoir ${faibles.nom}</button>` : ''}
       <div class="rang"><button class="gros second" data-a="reprendre" aria-label="Rejouer">${ICONES.reprendre}</button>
       <button class="gros" data-a="suite" aria-label="Continuer">${ICONES.jouer}<small>${touchDo}</small></button></div></div>`);
@@ -470,11 +493,12 @@ export class LecteurMorceau {
     switch (b.dataset.a) {
       case 'retour': return this.surRetour();
       case 'envoyer': return this.surEnvoyer();
+      case 'lancer-defi': return this.aventure.surDefier();
       case 'reprendre': return this.nouveau();
       case 'pause': return this.moteur.enCours ? this.suspendre() : !this.fini && !this.bloque ? this.partir() : undefined;
       case 'reculer': return this.deplacer(this.moteur.mesure - 1);
       case 'avancer': return this.deplacer(this.moteur.mesure + 1);
-      case 'partir': return this.bloque ? undefined : this.partir();
+      case 'partir': return this.bloque || this.departFixe ? undefined : this.partir();
       case 'ecouter': this.mode = 'ecoute'; return this.nouveau();
       case 'doux': this.mode = 'attente'; return this.nouveau();
       case 'ralentir':

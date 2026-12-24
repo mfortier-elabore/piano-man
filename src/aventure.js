@@ -92,8 +92,9 @@ export function ouvrirSalon(profil, salon, maintenant = Date.now()) {
 
 export function fermerSalon(profil, maintenant = Date.now()) {
   if (!profil.heros?.salon) return;
-  const h = heros(profil);
-  profil.heros = { ...h, ferme: Math.max(maintenant, h.salon.t), modif: maintenant };
+  const { salon, ...h } = heros(profil);
+  if (!salon) return;
+  profil.heros = { ...h, ferme: Math.max(maintenant, salon.t), modif: maintenant };
 }
 
 /** Ce qu'un autre joueur m'adresse en ce moment : son invitation ('offre') ou sa réponse à la mienne. */

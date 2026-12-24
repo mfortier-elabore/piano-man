@@ -335,9 +335,7 @@ essai('aventure, défi par message : on le reçoit, on le relève, on en lance u
   await jouerAuTempo(page, 'clair');
   await page.waitForSelector('.resultat', { timeout: 40000 });
   assert.match(await page.textContent('.resultat .promotion'), /Tu bats le fantôme de Léa/);
-  await page.click('.resultat [data-a=suite]');
-  await page.waitForSelector('[data-a=lancer]');
-  await page.click('[data-a=lancer]');
+  await page.click('.resultat [data-a=lancer-defi]');
   assert.match(await page.textContent('h1'), /Qui veux-tu défier/);
   await page.click('text=Ose m’affronter !');
   await page.click('form .principal');
@@ -348,6 +346,48 @@ essai('aventure, défi par message : on le reçoit, on le relève, on en lance u
   await page.waitForSelector('[data-a=lancer]');
   assert.match(await page.textContent('main'), /Mes défis lancés.*Léa n’a pas encore relevé ton défi sur « Au clair de la lune »/s);
 }, { profil: {} });
+
+essai('jeu à deux en direct : invitation, liaison, départ commun, pointages et résultat des deux côtés', async (page, contexte) => {
+  const lea = { id: 'p2', nom: 'Léa', avatar: '🐸', petit: false, notes: 'solfege', lecons: {}, morceaux: {}, heros: { actif: true } };
+  await page.evaluate(async (l) => { const stock = await import('./src/stockage.js'); stock.lire().profils.push(l); stock.sauver(); }, lea);
+  await page.click('.carte-aventure');
+  await page.click('[data-a=defis]');
+  await page.click('[data-a=inviter]');
+  await page.selectOption('[name=morceau]', 'clair');
+  await page.selectOption('[name=mode]', 'bataille');
+  await page.click('form .principal');
+  await page.waitForFunction(() => JSON.parse(localStorage['piano-man:v1']).profils[0].heros?.salon?.genre === 'offre');
+  // L'autre appareil : il reçoit l'état de la famille comme le ferait la synchronisation.
+  const famille = await page.evaluate(() => localStorage['piano-man:v1']);
+  const ailleurs = await nav.newContext({ viewport: { width: 1280, height: 752 }, locale: 'fr-CA' });
+  const autre = await ailleurs.newPage();
+  const erreurs = [];
+  autre.on('pageerror', (e) => erreurs.push(e.message));
+  await autre.addInitScript({ path: path.join(racine, 'tests/faux-midi.js') });
+  await autre.addInitScript((f) => { localStorage['piano-man:v1'] ??= f; }, famille);
+  await autre.goto(url);
+  await autre.click('[data-a=choisir] >> nth=1');
+  await autre.click('[data-a=ouvrir]');
+  await autre.click('text=Continuer');
+  await autre.waitForSelector('.courrier.direct');
+  assert.match(await autre.textContent('.courrier.direct'), /Test t’invite à jouer en direct, maintenant, l’un contre l’autre/);
+  await autre.click('[data-a=rejoindre]');
+  await autre.waitForFunction(() => JSON.parse(localStorage['piano-man:v1']).profils[1].heros?.salon?.genre === 'reponse');
+  const reponse = await autre.evaluate(() => JSON.parse(localStorage['piano-man:v1']).profils[1].heros);
+  await page.evaluate(async (h) => { const stock = await import('./src/stockage.js'); stock.lire().profils[1].heros = h; }, reponse);
+  await Promise.all([page.waitForSelector('.compte-depart', { timeout: 20000 }), autre.waitForSelector('.compte-depart', { timeout: 20000 })]);
+  assert.equal((await etat(page)).profils[0].heros.salon, undefined, 'l’invitation est fermée une fois reliés');
+  if (process.env.VUE) await page.screenshot({ path: '/tmp/direct-depart.png' });
+  await Promise.all([jouerAuTempo(page, 'clair'), jouerAuTempo(autre, 'clair', { fausses: true })]);
+  await page.waitForFunction(() => Number(document.querySelector('[data-moi]').textContent) > 0, null, { timeout: 15000 });
+  await autre.waitForFunction(() => Number(document.querySelector('[data-lui]').textContent) > 0, null, { timeout: 15000 });
+  await page.waitForSelector('.resultat [data-direct]', { timeout: 60000 });
+  await page.waitForFunction(() => /Tu gagnes : \d+ contre \d+/.test(document.querySelector('[data-direct]').textContent), null, { timeout: 60000 });
+  await autre.waitForFunction(() => /Test gagne : \d+ contre \d+/.test(document.querySelector('.resultat')?.textContent ?? ''), null, { timeout: 60000 });
+  if (process.env.VUE) { await page.screenshot({ path: '/tmp/direct-a.png' }); await autre.screenshot({ path: '/tmp/direct-b.png' }); }
+  assert.deepEqual(erreurs, []);
+  await ailleurs.close();
+}, { profil: { heros: { actif: true } } });
 
 essai('aventure, 5 à 7 ans : la musique attend toujours, et rapporte tout l’or', async (page) => {
   await ouvrir(page, 'clair');

@@ -296,6 +296,7 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .pointage span { display: flex; align-items: center; gap: 6px; opacity: .75; } .pointage b { font-size: 26px; line-height: 1; } .pointage i { font-style: normal; font-size: 24px; color: var(--ambre); min-width: 2.2em; }
 .pointage span:last-child { opacity: 1; } .pointage.devant span:first-child { opacity: 1; } .pointage.devant span:last-child { opacity: .75; }
 .jeu.en-duel [data-a=outils], .jeu.en-duel .outils { display: none; }
+.compte-depart { font-size: 84px; font-weight: 700; line-height: 1; margin: 0; }
 .note-defis { margin-bottom: 18px; color: var(--texte-doux); } .courrier.defi small { display: block; }
 /* Combat dans Chanter */
 .annonce-combat { font-weight: 700; } .annonce-combat b { font-size: 34px; line-height: 1; vertical-align: middle; }
