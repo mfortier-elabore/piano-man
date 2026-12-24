@@ -349,12 +349,12 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 @keyframes boss-frappe { 40% { transform: translateX(60px) scale(1.18); } }
 .tour-impro { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; } .tour-impro p { margin: 0; }
 .annonce { font-size: clamp(28px, 6vh, 52px); font-weight: 800; line-height: 1.1; text-align: center; min-height: 1.1em; color: var(--ivoire); }
-[data-phase=boss] .annonce { color: var(--corail); } [data-phase=parade] .annonce { color: var(--bleu); } [data-phase=impro] .annonce { color: var(--ambre); }
+[data-phase=boss] .annonce { color: var(--corail); } [data-phase=souffle] .annonce, [data-phase=parade] .annonce { color: var(--bleu); } [data-phase=impro] .annonce { color: var(--ambre); }
 .annonce.pop { animation: annonce .35s; } @keyframes annonce { from { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.08); } }
 .combat-impro .cases { flex: 1; } .combat-impro .case { cursor: default; }
 .motif { position: relative; flex: none; height: 64px; margin-right: 44px; border-radius: 14px; background: var(--encre); box-shadow: 44px 0 0 var(--encre); }
 .motif b { position: absolute; top: 9px; min-width: 42px; height: 46px; display: grid; place-items: center; padding: 0 6px; border-radius: 12px; background: var(--feutre-clair); color: var(--ivoire); font-size: 20px; line-height: 1; }
-.motif .ici { background: var(--corail); color: var(--encre); } .motif .juste, .motif .accord { background: var(--vert); color: var(--encre); } .motif .fort { background: var(--ambre); color: var(--encre); } .motif .sure { background: #cfe8d2; color: var(--encre); } .motif .fausse { background: var(--rouge); color: #fff; }
+.motif .ici { background: var(--corail); color: var(--encre); } .motif .juste, .motif .accord { background: var(--vert); color: var(--encre); } .motif .fort { background: var(--ambre); color: var(--encre); } .motif .sure { background: #cfe8d2; color: var(--encre); } .motif .esquivee { opacity: .45; text-decoration: line-through; } .motif .fausse { background: var(--rouge); color: #fff; }
 .combat-impro .voile { z-index: 2; } .curseur { position: absolute; z-index: 1; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--ivoire); }
 .ensuite { font-size: 22px; font-weight: 700; text-align: center; color: var(--ambre); height: 28px; line-height: 28px; } [data-phase=impro] .ensuite, .combat-impro .puissance { display: none; }
 [data-phase=impro] .puissance { display: block; height: 20px; margin: 4px 0; border-radius: 10px; background: var(--encre); overflow: hidden; } .puissance i { display: block; height: 100%; background: linear-gradient(90deg, var(--vert), var(--ambre)); transition: width .15s; }
