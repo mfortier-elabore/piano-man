@@ -514,6 +514,20 @@ test('recommencer à zéro : tout repart, les défis restent, et un vieil appare
   assert.equal(fusionnerHeros(p, { heros: f }).heros.gagne, 0);
 });
 
+test('niveaux du chant : un niveau plus exigeant rapporte plus, et son fantôme se fait au même niveau', () => {
+  const cle = cleChant('clair');
+  const or = (niveau) => butin(joueur({ actif: true }), cle, 3, true, 1e12, null, 1, 1, niveau).or;
+  assert.deepEqual([0, 1, 2].map(or), [1, 1.25, 1.5].map((x) => Math.round(3 * x * OR_ETOILE[0])));
+  const p = joueur({ actif: true });
+  butin(p, cle, 3, true, 1e12, null, 1, 1, 0);
+  assert.equal(butin(p, cle, 3, true, 1e12, null, 1, 1, 2).or, Math.round(1.5 * OR_ETOILE[0]), 'on touche seulement la différence');
+  assert.equal(garderTrace(p, cle, '4444', 100, 1), true);
+  assert.equal(heros(p).traces[cle].n, undefined);
+  assert.equal(garderTrace(p, cle, '4442', 100, 1, 2), true, 'presque aussi bien, mais en difficile');
+  assert.equal(heros(p).traces[cle].n, 2);
+  assert.equal(garderTrace(p, cle, '4444', 100, 1, 0), false);
+});
+
 test('ampleur : un long morceau paie plus et cogne un peu plus fort, un tout petit air paie moins', () => {
   const air = (temps, n, bpm = 60) => ({ notes: Array.from({ length: n }, (_, i) => ({ debut: (i * temps) / n, duree: temps / n, main: 'D' })), tempos: [{ temps: 0, bpm }] });
   assert.equal(ampleurDe(air(30, 60)), 1);
@@ -538,7 +552,7 @@ test('l’or du tas est celui que le héros reçoit, à chaque étape et quand o
     const p = joueur({ actif: true, gagne: 400, pleins: { b: 1.5 } });
     for (const id of ['a', 'b', 'a', 'a']) {
       const m = monstreDe(id, niveau);
-      const [avant, tas] = [heros(p).or, prevoir(p, id, etoiles, plein, m, 1, 1.3, MIDI)];
+      const [avant, tas] = [heros(p).or, prevoir(p, id, etoiles, plein, m, 1, 1.3, 0, MIDI)];
       const r = butin(p, id, etoiles, plein, MIDI, m, 1, 1.3);
       assert.equal(r.combat, tas);
       assert.equal(heros(p).or, avant + r.or, 'tout ce qui est annoncé est dans la bourse');
@@ -548,7 +562,7 @@ test('l’or du tas est celui que le héros reçoit, à chaque étape et quand o
   // Le tas ne fait que grossir avec les bonnes notes, et ne promet rien quand tout est déjà gagné.
   const p = joueur({ actif: true });
   let avant = 0;
-  for (let part = 0; part <= 1; part += 0.02) { const or = prevoir(p, 'a', etoilesContinues(part), true, null, 1, 1, MIDI); assert.ok(or >= avant); avant = or; }
+  for (let part = 0; part <= 1; part += 0.02) { const or = prevoir(p, 'a', etoilesContinues(part), true, null, 1, 1, 0, MIDI); assert.ok(or >= avant); avant = or; }
   butin(p, 'a', 3, true, MIDI);
-  assert.equal(prevoir(p, 'a', 3, true, null, 1, 1, MIDI), 0);
+  assert.equal(prevoir(p, 'a', 3, true, null, 1, 1, 0, MIDI), 0);
 });
