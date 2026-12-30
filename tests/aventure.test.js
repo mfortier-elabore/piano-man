@@ -312,7 +312,7 @@ test('images des monstres : chaque image existe, est légère et se trouve dans 
   const { IMAGES_MONSTRES, IMAGES_OBJETS, imageDe, imageObjet } = await import('../src/aventure.js');
   const fs = await import('node:fs');
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(IMAGES_MONSTRES.length >= 18);
+  assert.ok(IMAGES_MONSTRES.length >= 33);
   assert.equal(imageObjet(objet('souris')), 'images/objets/souris.webp');
   assert.equal(imageObjet(objet('chat')), null);
   for (const chemin of [...IMAGES_MONSTRES, ...IMAGES_OBJETS]) {
@@ -321,7 +321,8 @@ test('images des monstres : chaque image existe, est légère et se trouve dans 
     assert.ok(sw.includes(`'${chemin.split('/').pop().replace('.webp', '')}'`), `${chemin} manque dans sw.js`);
   }
   assert.equal(imageDe('🦂'), 'images/monstres/scorpion.webp');
-  assert.equal(imageDe('🐸'), null, 'sans image, le dessin reste');
+  assert.equal(imageDe('🐸'), 'images/monstres/roi-crapaud.webp');
+  assert.equal(imageDe('🎁'), null, 'sans image, le dessin reste');
   assert.equal(monstreDe('clair', 1).image, imageDe(monstreDe('clair', 1).dessin));
 });
 
