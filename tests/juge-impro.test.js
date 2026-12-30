@@ -97,3 +97,15 @@ test('assez rapide pour juger à chaque note', () => {
   const durees = Array.from({ length: 50 }, () => { const debut = performance.now(); juger(notes, o); return performance.now() - debut; });
   assert.ok(Math.min(...durees) < 5, `${Math.min(...durees)} ms`);
 });
+
+test('plaquer n’importe quelles notes ensemble ne coûte rien, même sans les frapper tout à fait en même temps', () => {
+  const air = suite(CHANT);
+  const seul = juger(air, o).note;
+  for (const ajouts of [[-4], [-7], [-12], [-3, -7], [-1], [-1, -2, -6], [-12, -17, -24]]) {
+    for (const ecart of [0, 0.03]) {
+      const plaque = air.flatMap((n) => [...ajouts.map((d, i) => ({ ...n, t: n.t + ecart * i, midi: n.midi + d })), { ...n, t: n.t + ecart * ajouts.length }]);
+      const { note } = juger(plaque, o);
+      assert.ok(Math.abs(note - seul) <= 3, `${ajouts} ${ecart} : ${note} au lieu de ${seul}`);
+    }
+  }
+});

@@ -12,7 +12,7 @@ import { segments, swinguer } from './grilles.js';
 
 export const POIDS = { accords: 0.3, rythme: 0.22, melodie: 0.23, idee: 0.25 };
 export const EGALITE = 11; // points : sous cet écart, personne ne gagne. À l’écoute, 7 et 10 points sonnaient pareil ; 12, non.
-const ENSEMBLE = 0.09; // en temps : des notes aussi proches forment un accord
+export const ENSEMBLE = 0.12; // en temps : des notes aussi proches sont plaquées ensemble, même si les doigts ne tombent pas tout à fait en même temps
 const RETARD_MAX = 0.12; // en temps : un retard constant, dû au joueur ou à l'appareil, n'est pas compté
 const PAS_RYTHME = [[1 / 2, 1], [1 / 3, 0.95], [1 / 4, 0.95]]; // croches, triolets, doubles
 const DUREES = [0.25, 0.5, 1, 1.5, 2, 3, 4];
@@ -80,6 +80,8 @@ function jugerAccords(coups, { liste, sures, temps, debut }) {
   let somme = 0;
   let poids = 0;
   coups.forEach((c, i) => {
+    // Plaquer n'importe quelles notes ensemble ne coûte jamais rien : la mélodie, en haut, compte comme si elle était seule.
+    // Les autres notes n'ajoutent rien non plus : une poignée de touches au hasard contient toujours une bonne note.
     const t = debut + c.place;
     const k = Math.max(0, liste.findIndex((s) => t < s.fin - EPS));
     // Une note jouée juste avant le changement d'accord appartient souvent au suivant.
@@ -87,13 +89,13 @@ function jugerAccords(coups, { liste, sures, temps, debut }) {
     const suite = coups[i + 1];
     const fort = c.place % temps < EPS || (temps === 4 && c.place % 2 < EPS);
     const appui = Math.min(2, c.ecart) + (fort ? 0.6 : 0);
-    const valeurs = c.touches.map(({ midi }) => {
+    const valeurDe = (midi) => {
       if (duAccord.includes(pc(midi))) return 1;
       const resolue = suite && c.ecart <= 1 && Math.abs(suite.midi - midi) <= 2 && suite.midi !== midi;
       if (sures.includes(pc(midi))) return resolue ? 0.85 : 0.55;
       return resolue ? 0.5 : 0;
-    });
-    somme += appui * moyenne(valeurs);
+    };
+    somme += appui * valeurDe(c.midi);
     poids += appui;
   });
   return echelle(somme / poids, 0.5, 0.92);
@@ -131,13 +133,14 @@ const pasDe = (d) => { const a = Math.abs(d); return Math.sign(d) * (a === 0 ? 0
 
 /** Part des coups qui prolongent une boucle courte déjà entendue trois fois, notes et durées pareilles. */
 function partBoucle(coups) {
+  const cles = coups.map((c) => c.touches.map((n) => n.midi).sort((a, b) => a - b).join(' ')); // la même note sur un autre accord, c'est du neuf
   const suites = Array(BOUCLE_MAX + 1).fill(0);
   let pris = 0;
   coups.forEach((c, i) => {
     let boucle = false;
     for (let p = 1; p <= BOUCLE_MAX; p++) {
       const avant = coups[i - p];
-      suites[p] = avant && avant.midi === c.midi && (avant.valeur === c.valeur || i === coups.length - 1) ? suites[p] + 1 : 0;
+      suites[p] = avant && cles[i - p] === cles[i] && (avant.valeur === c.valeur || i === coups.length - 1) ? suites[p] + 1 : 0;
       if (suites[p] > 2 * p) boucle = true;
     }
     if (boucle) pris += 1;

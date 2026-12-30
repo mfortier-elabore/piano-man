@@ -6,7 +6,7 @@
 // où il a été joué : la grille les répète pour la parade du héros et pour l'essai du boss.
 // Entre le motif et la parade, une mesure de souffle laisse le temps de se placer.
 
-import { EGALITE, comparer, inventerImpro, juger } from './juge-impro.js';
+import { EGALITE, ENSEMBLE, comparer, inventerImpro, juger } from './juge-impro.js';
 import { lireAccord, segments, swinguer } from './grilles.js';
 
 export const BOSS = { dessin: '🐉', nom: 'Dragon virtuose', faiblesse: null, image: 'images/monstres/dragon-virtuose.webp' };
@@ -35,7 +35,8 @@ const FORCE_SOLO = 0.3; // ce que vaut un solo qui l'emporte nettement
 const RELEVE = -0.7; // où un compagnon gardien relève le héros qui allait perdre
 const COMBO = 0.2; // ce qu'un motif repris ajoute à la puissance
 const PUISSANCE_MAX = 1.5;
-const ENSEMBLE = 0.08; // en temps : des notes aussi proches forment un accord
+const PLAQUEES_MAX = 6; // autant de touches ensemble au plus pour accompagner la note à parer : au-delà, c'est taper partout
+const MELODIE = 0.6; // dans un accord à rejouer, ce que vaut la note du haut ; les autres se partagent le reste
 const BOUCLE_MAX = 8;
 // Le dosage de l'antimartelage. Un trait de doubles croches, un motif repris ou une phrase déjà entendue passent.
 const DEJA_VU = 12; // autant de coups de suite pareils à ceux d'une attaque passée : le boss les connaît
@@ -165,7 +166,7 @@ function dessinMesure(notes, m, temps) {
   const cases = new Map();
   for (const n of notes) {
     const t = Math.round(n.t * 2) / 2;
-    if (n.genre && Math.floor(t / temps) === m && !cases.has(t)) cases.set(t, n.midi);
+    if (n.genre && Math.floor(t / temps) === m) cases.set(t, Math.max(n.midi, cases.get(t) ?? 0)); // d'un accord, la note du haut
   }
   if (cases.size < 3 || cases.size > 6) return null;
   const l = [...cases].sort(([a], [b]) => a - b);
@@ -216,7 +217,7 @@ export class Jeu {
   }
 
   /** Genre d'une note d'impro : 'fort' (de l'accord, sur un temps fort), 'accord', 'sure', 'passage' (elle relie par un petit pas), ou null si elle tombe à côté. */
-  genre(midi, t, avant = null) {
+  genre(midi, t, avant = []) {
     const k = this.segments.findIndex((s) => t < s.fin - EPS);
     const { accord, fin } = this.segments[k];
     // Juste avant un changement d'accord, la note peut déjà appartenir au suivant.
@@ -226,7 +227,7 @@ export class Jeu {
       return [...this.forts, this.temps].some((b) => Math.abs(dans - b) <= SUR_LE_TEMPS) ? 'fort' : 'accord';
     }
     if (this.grille.sures.includes(pc(midi))) return 'sure';
-    return avant?.genre && avant.genre !== 'passage' && avant.midi !== midi && Math.abs(avant.midi - midi) <= 2 && t - avant.quand <= 1.1 ? 'passage' : null;
+    return [avant].flat().some((n) => n.genre && n.genre !== 'passage' && n.midi !== midi && Math.abs(n.midi - midi) <= 2 && t - n.quand <= 1.1) ? 'passage' : null;
   }
 
   /** Sur une grille swing, les croches du boss balancent avec l'accompagnement. */
@@ -238,8 +239,15 @@ export class Jeu {
   /** Garde une note d'impro telle que jouée. t : temps du combat ; debut : celui de l'impro. */
   garder(midi, t, debut, velocite) {
     const u = Math.max(t, debut);
-    const n = { t: u - debut, quand: u, midi, velocite, duree: null, genre: this.genre(midi, u, this.jouees.at(-1)) };
+    // Les notes plaquées avec celle-ci, et le geste d'avant, qu'une note de passage peut prolonger.
+    const geste = this.jouees.filter((x) => u - x.quand <= ENSEMBLE);
+    const debutGeste = geste[0]?.quand ?? u;
+    const dernier = this.jouees.findLast((x) => x.quand < debutGeste)?.quand;
+    const avant = this.jouees.filter((x) => x.quand < debutGeste && dernier - x.quand <= ENSEMBLE);
+    const n = { t: u - debut, quand: u, midi, velocite, duree: null, genre: this.genre(midi, u, avant) };
     this.jouees.push(n);
+    // Toutes les combinaisons sont permises : une note qui sonne bien porte celles qui sont plaquées avec elle.
+    if ([...geste, n].some((x) => x.genre)) for (const x of [...geste, n]) x.genre ??= 'passage';
     this.tenues.set(midi, n);
     return n;
   }
@@ -256,14 +264,41 @@ export class Jeu {
   /** Quelle note du motif cette touche rejoue, s'il y en a une : la plus proche dans le temps. debut : celui de la reprise. */
   attendue(midi, t, debut, marge = MARGE_REPRISE) {
     const ecart = (n) => Math.abs(debut + n.t - t);
-    return this.attendues.filter((n) => !n.faite && pc(n.midi) === pc(midi) && ecart(n) <= marge).sort((a, b) => ecart(a) - ecart(b))[0];
+    // Une note déjà comptée à moitié, parce qu'elle a sonné trop tôt, peut encore être jouée au bon moment.
+    const libre = (n) => !n.faite || (n.decalee && marge === MARGE_REPRISE);
+    // Dans un même geste, la même note à une autre octave ne prend pas la place d'une note qui vient plus tard.
+    const deja = this.geste?.justes.find((n) => pc(n.midi) === pc(midi));
+    const possibles = this.attendues.filter((n) => libre(n) && pc(n.midi) === pc(midi) && ecart(n) <= marge && (!deja || Math.abs(n.t - deja.t) <= ENSEMBLE)).sort((a, b) => ecart(a) - ecart(b));
+    // Dans un accord avec une octave, la touche exacte passe avant l'autre octave.
+    return possibles.find((n) => n.midi === midi && ecart(n) - ecart(possibles[0]) <= ENSEMBLE) ?? possibles[0];
+  }
+
+  /** Les touches enfoncées ensemble forment un seul geste. */
+  suivreGeste(t) {
+    if (!this.geste || Math.abs(t - this.geste.t) > ENSEMBLE) this.geste = { t, touches: 0, justes: [], autres: 0, cout: 0 };
+    return this.geste;
+  }
+
+  /** Accompagner la bonne note avec d'autres ne coûte rien, sauf si on tape partout. */
+  compterGeste() {
+    const g = this.geste;
+    const cout = g.justes.length && g.touches <= PLAQUEES_MAX ? 0 : g.autres;
+    const plus = cout - g.cout;
+    this.fautes += plus;
+    g.cout = cout;
+    return plus > 0;
   }
 
   /** Le héros rejoue le motif. large : une bonne note décalée peut encore compter. Renvoie vrai si la note a servi. */
   rejouer(midi, t, debut, large = true) {
+    const g = this.suivreGeste(t);
     const juste = this.attendue(midi, t, debut);
-    const n = juste ?? (large ? this.attendue(midi, t, debut, DECALEE) : null);
+    // Une note plaquée avec la bonne n'est pas une note en avance.
+    const n = juste ?? (large && !g.justes.length ? this.attendue(midi, t, debut, DECALEE) : null);
     if (!n) return false;
+    g.touches += 1;
+    if (juste) g.justes.push(n);
+    this.compterGeste();
     Object.assign(n, { faite: true, decalee: !juste });
     this.signaler({ type: 'juste', rang: this.attendues.indexOf(n), decalee: n.decalee });
     return true;
@@ -271,15 +306,23 @@ export class Jeu {
 
   /** Une touche qui n'était pas attendue. Redoubler une note qu'on vient de réussir ne compte pas. */
   manquer(midi, t, debut) {
-    if (this.attendues.some((n) => n.faite && pc(n.midi) === pc(midi) && Math.abs(debut + n.t - t) <= DECALEE)) return;
-    this.fautes += 1;
-    this.signaler({ type: 'faux' });
+    const g = this.suivreGeste(t);
+    g.touches += 1;
+    if (!this.attendues.some((n) => n.faite && pc(n.midi) === pc(midi) && Math.abs(debut + n.t - t) <= DECALEE)) g.autres += 1;
+    if (this.compterGeste()) this.signaler({ type: 'faux' });
   }
 
-  /** Part du motif rejouée, de 0 à 1 ; deux fausses notes en annulent une bonne, une note décalée en vaut la moitié. */
+  /** Part du motif rejouée, de 0 à 1 ; deux fausses notes en annulent une bonne, une note décalée en vaut la moitié. Un accord compte pour un coup, surtout par sa note du haut. */
   get partRejouee() {
-    const bonnes = this.attendues.reduce((s, n) => s + (n.faite ? (n.decalee ? 0.5 : 1) : 0), 0);
-    return Math.max(0, Math.min(1, (bonnes - this.fautes / 2) / this.attendues.length));
+    const coups = [];
+    for (const n of this.attendues) if (coups.length && n.t - coups.at(-1)[0].t <= ENSEMBLE) coups.at(-1).push(n); else coups.push([n]);
+    const valeur = (n) => (n.faite ? (n.decalee ? 0.5 : 1) : 0);
+    const bonnes = coups.reduce((somme, c) => {
+      const haut = c.reduce((a, b) => (b.midi > a.midi ? b : a));
+      const reste = c.filter((n) => n !== haut);
+      return somme + (reste.length ? MELODIE * valeur(haut) + ((1 - MELODIE) * reste.reduce((s, n) => s + valeur(n), 0)) / reste.length : valeur(haut));
+    }, 0);
+    return Math.max(0, Math.min(1, (bonnes - this.fautes / 2) / coups.length));
   }
 }
 
@@ -320,7 +363,7 @@ export class CombatImpro extends Jeu {
     if (this.avant) Object.assign(this, this.avant);
     this.avant = { equilibre: this.equilibre, serie: this.serie, bonds: this.bonds, chances: this.chances };
     const { boss, solo } = this.echange;
-    Object.assign(this, { fautes: 0, jouees: [], tenues: new Map(), combos: 0, riposte: false, pret: false, verdict: null });
+    Object.assign(this, { fautes: 0, geste: null, jouees: [], tenues: new Map(), combos: 0, riposte: false, pret: false, verdict: null });
     this.defi = []; // ce que le boss joue après le héros : { t, midi, duree, velocite, reussie, couac, bond, faite, degats }
     if (solo) {
       const { notes } = this.echange.lui;
