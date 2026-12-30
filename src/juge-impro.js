@@ -11,7 +11,7 @@
 import { segments, swinguer } from './grilles.js';
 
 export const POIDS = { accords: 0.3, rythme: 0.22, melodie: 0.23, idee: 0.25 };
-export const EGALITE = 4; // points : sous cet écart, personne ne gagne
+export const EGALITE = 11; // points : sous cet écart, personne ne gagne. À l’écoute, 7 et 10 points sonnaient pareil ; 12, non.
 const ENSEMBLE = 0.09; // en temps : des notes aussi proches forment un accord
 const RETARD_MAX = 0.12; // en temps : un retard constant, dû au joueur ou à l'appareil, n'est pas compté
 const PAS_RYTHME = [[1 / 2, 1], [1 / 3, 0.95], [1 / 4, 0.95]]; // croches, triolets, doubles
