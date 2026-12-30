@@ -122,7 +122,28 @@ try {
     assert.deepEqual((await x.profils()).map((y) => y.nom), ['Léa'], x.nom);
     assert.equal((await x.dans('(s) => s.morceauxImportes()')).length, 64, x.nom);
   }
-  fait('suppression : elle suit partout et ne revient pas');
+  for (const x of [A, B]) assert.deepEqual(await x.dans('(s) => s.joueursJetes().map((p) => [p.nom, p.lecons])'), [['Tom', { l01: 1 }]], x.nom);
+  await A.dans("(s) => s.recupererProfil('b2')");
+  await A.echanger();
+  await B.echanger();
+  assert.deepEqual((await B.profils()).map((y) => y.nom).sort(), ['Léa', 'Tom'], 'récupéré partout');
+  await A.dans("(s) => s.supprimerProfil('b2')");
+  await A.echanger();
+  await B.echanger();
+  await B.dans("(s) => s.oublierProfil('b2')");
+  await B.echanger();
+  await A.echanger();
+  for (const x of [A, B]) assert.equal(await x.dans('(s) => s.lire().profils.length + s.joueursJetes().length'), 1, x.nom);
+  fait('suppression : à la corbeille partout, récupérée partout, puis effacée pour de bon');
+
+  // Le même joueur gagne de l'or hors ligne sur les deux appareils.
+  const butin = "async (s, _, airs) => { const a = await import('/src/aventure.js'); const p = s.lire().profils.find((x) => x.nom === 'Léa'); a.activer(p, true); const avant = a.heros(p).gagne; for (const id of airs) a.butin(p, id, 3, true, Date.now(), a.monstreDe(id, 2)); s.sauver(); return a.heros(p).gagne - avant; }";
+  const [gA, gB] = [await A.dans(butin, ['x1', 'x2']), await B.dans(butin, ['y1'])];
+  await A.echanger();
+  await B.echanger();
+  await A.echanger();
+  for (const x of [A, B]) assert.equal((await x.profils()).find((y) => y.nom === 'Léa').heros.gagne, gA + gB, x.nom);
+  fait('or gagné sur deux appareils : additionné');
 
   await A.dans(`async (s, y, p) => { await s.restaurer(JSON.stringify({ format: 'piano-man', version: 1, etat: { profils: [p], reglages: {} } })); y.apresRestauration(); }`, profil('b2', 'Tom'));
   await A.echanger();

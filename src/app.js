@@ -111,8 +111,7 @@ function ecran(html, actions = {}, nettoyer = null) {
 }
 
 /** Ce qui ne se défait pas demande de garder le doigt deux secondes sur le bouton. */
-function surMaintien(signal, agir) {
-  const b = racine.querySelector('[data-maintenir]');
+function surMaintien(signal, agir, b = racine.querySelector('[data-maintenir]')) {
   let minuterie = 0;
   const lacher = () => { clearTimeout(minuterie); b.classList.remove('tenu'); };
   b.addEventListener('pointerdown', () => { b.classList.add('tenu'); minuterie = setTimeout(agir, 2000); }, { signal });
@@ -131,8 +130,9 @@ function ecranProfils() {
     <div class="profils">
       ${profils.map((p) => `<button class="profil" data-a="choisir" data-id="${esc(p.id)}"><i class="bulle" hidden></i><b>${esc(p.avatar)}</b><span>${esc(p.nom)}</span></button>`).join('')}
       <button class="profil nouveau" data-a="nouveau"><b>${ICONES.plus}</b><span>Ajouter</span></button>
-    </div>
+    </div>${corbeilleJoueurs()}
   </main>`, {
+    'joueurs-jetes': () => ecranJoueursJetes(),
     choisir: (b) => entrer(profils.find((p) => p.id === b.dataset.id)),
     nouveau: () => ecranNouveauProfil(),
   });
@@ -146,6 +146,21 @@ function ecranProfils() {
     }
   });
 }
+const corbeilleJoueurs = () => { const n = stock.joueursJetes().length; return n ? `<button type="button" class="simple" data-a="joueurs-jetes">🗑️ Corbeille (${n})</button>` : ''; };
+
+/** Les joueurs supprimés attendent ici trente jours, avec tout ce qu'ils ont gagné. */
+function ecranJoueursJetes() {
+  const jetes = stock.joueursJetes();
+  const signal = ecran(`<main class="page"><div class="rang gauche"><button class="simple" data-a="annuler">Retour</button><h1>Joueurs supprimés</h1></div>
+    <p class="note-corbeille">${jetes.length ? `Un joueur reste ici ${stock.JOURS_CORBEILLE} jours, avec ses étoiles, son or et ses enregistrements. Ensuite, il disparaît de tous les appareils.` : 'La corbeille est vide.'}</p>
+    ${jetes.map((p) => `<article class="courrier jete"><b>${esc(p.avatar)}</b><p><strong>${esc(p.nom)}</strong><small>Supprimé le ${jourDe(p.jete)}</small></p>
+      <button class="oter" data-tenir="${esc(p.id)}">Maintenir pour effacer pour de bon</button><button class="principal" data-a="recuperer" data-id="${esc(p.id)}">Récupérer</button></article>`).join('')}</main>`, {
+    annuler: () => ecranProfils(),
+    recuperer: (b) => { stock.recupererProfil(b.dataset.id); ecranProfils(); },
+  });
+  for (const b of racine.querySelectorAll('[data-tenir]')) surMaintien(signal, () => { stock.oublierProfil(b.dataset.tenir); ecranJoueursJetes(); }, b);
+}
+
 // Sur l'accueil d'un héros, on regarde plus souvent : une invitation à jouer en direct n'attend pas une minute.
 setInterval(() => { if (!document.hidden && profil && !profil.petit && aventure.heros(profil).actif && racine.querySelector('[data-courrier]')) synchro.bientot(0); }, 15000);
 // Un joueur ajouté sur un autre appareil apparaît tout seul.
@@ -179,8 +194,9 @@ function ecranNouveauProfil() {
       </div>
       <p class="alerte" role="alert"></p>
       <div class="rang">${premier ? '' : '<button type="button" class="simple" data-a="annuler">Annuler</button>'}<button class="principal">C’est parti</button></div>
-      ${premier && !synchro.active ? '<button type="button" class="simple" data-a="famille">J’ai un code familial</button>' : ''}
+      ${premier && !synchro.active ? '<button type="button" class="simple" data-a="famille">J’ai un code familial</button>' : ''}${premier ? corbeilleJoueurs() : ''}
     </form></main>`, {
+    'joueurs-jetes': () => ecranJoueursJetes(),
     famille: () => ecranFamille(ecranProfils),
     avatar: (b) => { avatar = b.dataset.v; marquer(); },
     age: (b) => { petit = b.dataset.v === 'petit'; marquer(); },
@@ -1951,6 +1967,7 @@ function ecranReglages(message = '') {
       <label>Rappels de posture <input type="checkbox" name="posture" ${profil.posture === false ? '' : 'checked'}></label>
       <label>Ouvrir toutes les leçons <input type="checkbox" name="toutOuvert" ${profil.toutOuvert ? 'checked' : ''}></label>
       <button class="danger" data-maintenir>Maintenir pour supprimer ce joueur${synchro.active ? ' partout' : ''}</button>
+      <p>Il reste ${stock.JOURS_CORBEILLE} jours dans la corbeille, à l’écran « Qui joue ? ».</p>
     </section>
     <section class="reglages"><h2>Son</h2>
       <label>Instrument de l’accompagnement <select name="instrument">${INSTRUMENTS.map(([n], i) => `<option value="${i}" ${reglages.instrument === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -2022,6 +2039,16 @@ sessionStorage.removeItem(CLE_RETOUR);
 if (revenu) entrer(revenu); else ecranProfils();
 stock.viderAncienne().catch(() => {});
 synchro.suivre();
+// L'application est ouverte ailleurs sur cet appareil : cette fenêtre vient de reprendre ce que l'autre a gagné.
+stock.surAilleurs(() => synchro.dispatchEvent(new Event('recu')));
+let alertePlein = null;
+stock.surPlein((oui) => {
+  if (!oui) { alertePlein?.remove(); alertePlein = null; return; }
+  if (alertePlein) return;
+  alertePlein = Object.assign(document.createElement('p'), { className: 'alerte-pleine', textContent: 'L’appareil n’a plus de place : ce qui est gagné maintenant ne sera pas gardé. Libère de l’espace, ou enregistre une sauvegarde dans les réglages.' });
+  alertePlein.setAttribute('role', 'alert');
+  document.body.append(alertePlein);
+});
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || new URLSearchParams(location.search).has('horsligne'))) {
   // Une nouvelle version s'installe pendant qu'on regarde l'ancienne : on recharge tout de suite, ou dès qu'on sort du jeu.
   const miseAJour = !!navigator.serviceWorker.controller;

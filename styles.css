@@ -454,8 +454,10 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 @media (max-height: 560px) { .tempo { font-size: 18px; } .tempo .rond { width: 48px; height: 48px; } }
 .resultat .defauts { font-size: 20px; color: var(--ambre); }
 @media (max-height: 520px) { .chant .resultat .defauts { display: none; } }
+.alerte-pleine { position: fixed; z-index: 50; left: 16px; right: 16px; bottom: 16px; margin: 0; padding: 12px 20px; border-radius: 18px; background: #b3261e; color: #fff; font-weight: 700; text-align: center; pointer-events: none; }
 .vers-coffre { display: flex; align-items: center; gap: 18px; } .vers-coffre .palier { flex: 1; max-width: none; } .coffre { flex: none; width: 96px; height: 96px; object-fit: contain; }
 @media (max-width: 700px) { .coffre { width: 64px; height: 64px; } .fiche-geant { flex-wrap: wrap; justify-content: center; } .fiche-geant > div { flex-basis: 100%; order: 3; } }
+@media (max-width: 900px) { .courrier.jete { flex-wrap: wrap; } .courrier.jete > p { flex-basis: calc(100% - 90px); } .courrier.jete > button { flex: 1 1 auto; } .courrier.jete > .principal { order: 1; } .courrier.jete > .oter { order: 2; } }
 .halte.chef.cache b img { filter: brightness(0); opacity: .45; } /* le boss caché : on ne voit que son ombre */
 .combat-impro .voile li img { height: 1.6em; width: auto; vertical-align: middle; }
 .saison h2 img { height: 1.6em; width: auto; vertical-align: middle; }
