@@ -62,12 +62,12 @@ function pulsation(coups) {
   return mieux;
 }
 
-/** Place les coups sur la pulsation et mesure le temps jusqu'au suivant. Une croche swing redevient une croche. */
+/** Place les coups sur la pulsation et mesure le temps jusqu'au suivant. Une croche swing redevient une croche ; de vraies doubles restent des doubles. */
 function placer(coups, { pas, retard }, swing, fin) {
   const cases = coups.map((c) => {
     const u = c.t - retard;
     const dans = u - Math.floor(u);
-    return swing && dans > 0.4 && dans < 0.8 ? Math.floor(u) + 0.5 : Math.max(0, Math.round(u / pas) * pas);
+    return swing && pas > 0.3 && dans > 0.4 && dans < 0.8 ? Math.floor(u) + 0.5 : Math.max(0, Math.round(u / pas) * pas);
   });
   return coups.map((c, i) => {
     const ecart = Math.max(0.2, (cases[i + 1] ?? fin) - cases[i]);
@@ -145,10 +145,8 @@ function partBoucle(coups) {
   return pris / coups.length;
 }
 
-function jugerIdee(coups) {
-  const boucle = partBoucle(coups);
-  // Une cellule : l'écart jusqu'à la note suivante, et le chemin pour y aller.
-  const cellules = coups.slice(0, -1).map((c, i) => ({ v: c.valeur, d: pasDe(coups[i + 1].midi - c.midi), exact: coups[i + 1].midi - c.midi }));
+/** Part des cellules qui reviennent dans un motif, de 0 à 1. */
+function partReprise(cellules) {
   const n = cellules.length;
   const reprise = Array(n).fill(0);
   for (let i = 0; i < n; i++) {
@@ -165,7 +163,24 @@ function jugerIdee(coups) {
       if (valeur) for (let k = 0; k < longueur; k++) for (const x of [i + k, j + k]) reprise[x] = Math.max(reprise[x], valeur);
     }
   }
-  const rappel = echelle(moyenne(reprise), 0, 0.6);
+  return moyenne(reprise);
+}
+
+/** Les mêmes cellules dans un autre ordre, toujours le même : k change le mélange. */
+function battre(cellules, k) {
+  let graine = 7919 * (k + 1);
+  return cellules.map((c) => { graine = (graine * 1103515245 + 12345) % 2147483648; return [graine, c]; }).sort(([a], [b]) => a - b).map(([, c]) => c);
+}
+
+function jugerIdee(coups) {
+  const boucle = partBoucle(coups);
+  // Une cellule : l'écart jusqu'à la note suivante, et le chemin pour y aller.
+  const cellules = coups.slice(0, -1).map((c, i) => ({ v: c.valeur, d: pasDe(coups[i + 1].midi - c.midi), exact: coups[i + 1].midi - c.midi }));
+  const n = cellules.length;
+  // Beaucoup de notes au hasard finissent par se répéter : seul compte ce qui revient plus que dans les mêmes notes mélangées.
+  const chance = moyenne([0, 1, 2, 3].map((k) => partReprise(battre(cellules, k))));
+  const reprise = Math.max(0, partReprise(cellules) - chance) / Math.max(0.2, 1 - chance);
+  const rappel = echelle(reprise, 0, 0.5);
   // Ce qui est neuf : les cellules différentes (chemin exact et durée), pour ne pas récompenser le sur-place.
   const neuf = n ? new Set(cellules.map((c) => `${c.v} ${c.exact}`)).size / Math.min(n, 8) : 0;
   const richesse = echelle(neuf, 0.12, 0.5);

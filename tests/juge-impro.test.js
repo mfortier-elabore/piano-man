@@ -38,6 +38,17 @@ test('le hasard perd presque toujours', () => {
   assert.ok(perdus >= 196, `${perdus}`);
 });
 
+test('des doubles croches au hasard ne passent pas pour un motif, même sur un blues swing', () => {
+  const h = de(3);
+  const blanches = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79];
+  const blues = GRILLES.find((g) => g.id === 'blues');
+  for (const mesures of [2, 4]) {
+    const points = Array.from({ length: 100 }, () => juger(Array.from({ length: mesures * 16 }, (_, i) => ({ t: i / 4 + h() * 0.04, midi: blanches[Math.floor(h() * 12)] })), { grille: blues, mesures }).note);
+    const mediane = points.sort((a, b) => a - b)[50];
+    assert.ok(mediane <= 52, `${mesures} mesures : ${mediane}`);
+  }
+});
+
 test('jouer vite ou répéter un motif exprès n’est pas puni', () => {
   const vite = [0, 1].flatMap((k) => suite(CHANT).map((n) => ({ ...n, t: n.t / 2 + k * 8 })));
   assert.ok(juger(vite, { ...o, liste: [{ debut: 0, fin: 16, accord: grille.cases[0][0] }] }).note >= 60);
