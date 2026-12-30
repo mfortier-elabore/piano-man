@@ -224,6 +224,7 @@ essai('aventure, combat féroce : les fausses notes font perdre, les notes bien 
 }, { profil: { heros: { actif: true } } });
 
 essai('aventure, boutique : acheter met l’objet, l’or baisse sans toucher au rang, l’attirail suit le héros', async (page) => {
+  const noms = (ou) => page.$$eval(`${ou} img`, (l) => l.map((i) => i.getAttribute('src').split('/').pop()));
   await page.click('.carte-aventure');
   await page.click('[data-a=boutique]');
   assert.match(await page.textContent('.bourse-boutique'), /💰 190/);
@@ -233,7 +234,7 @@ essai('aventure, boutique : acheter met l’objet, l’or baisse sans toucher au
   assert.match(await page.textContent('[data-id=dague] i'), /Frappe un peu plus fort/);
   await page.click('[data-id=dague]');
   await page.click('[data-id=hache]');
-  assert.match(await page.textContent('.bourse-boutique'), /🪓.*💰 80/s);
+  assert.match(await page.textContent('.bourse-boutique'), /💰 80/);
   assert.match(await page.textContent('[data-id=arc] small'), /💰 120/, 'la hache ouvre les deux voies');
   assert.equal(await page.getAttribute('[data-id=hache]', 'aria-pressed'), 'true');
   assert.equal(await page.locator('[data-id=arc]').isDisabled(), true);
@@ -246,11 +247,11 @@ essai('aventure, boutique : acheter met l’objet, l’or baisse sans toucher au
   assert.deepEqual([h.or, h.gagne, h.objets, h.porte], [40, 190, ['dague', 'hache', 'bouclier'], { arme: 'hache', armure: 'bouclier' }]);
   await page.click('[data-a=aventure]');
   assert.match(await page.textContent('.titre-heros'), /Aventurier/);
-  assert.match(await page.textContent('.duel'), /🪓🛡️/);
+  assert.deepEqual(await noms('.duel small'), ['hache.webp', 'bouclier.webp']);
   await page.click('[data-a=accueil]');
-  assert.match(await page.textContent('.carte-aventure'), /🪓🛡️/);
+  assert.deepEqual(await noms('.carte-aventure small'), ['hache.webp', 'bouclier.webp']);
   await ouvrir(page, 'clair');
-  assert.match(await page.textContent('.arene .heros'), /🪓🛡️/);
+  assert.deepEqual(await noms('.arene .heros'), ['hache.webp', 'bouclier.webp']);
 }, { profil: { heros: { actif: true, gagne: 190 } } });
 
 essai('aventure, pouvoirs : le compagnon arrête le premier coup du monstre, les pièces s’empilent', async (page) => {
@@ -1075,10 +1076,11 @@ essai('combat d’impro : parer, improviser, voir le boss essayer et le compagno
   await page.screenshot({ path: '/tmp/impro-replique.png' });
   await page.waitForSelector('.verdict:not([hidden])', { timeout: 20000 });
   await attendre(120);
+  // Avant la capture : elle prend parfois plus de temps que la foudre, qui dure une demi-seconde.
+  assert.ok(await page.evaluate(() => { const c = document.querySelector('.eclats-impro'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((x) => x); }), 'la foudre se voit');
   await page.screenshot({ path: '/tmp/impro-eclat.png' });
   assert.equal(await page.evaluate(() => document.querySelector('.combat-impro').ecran.solos[0].gagnant), 'heros');
   assert.match(await page.textContent('.arene .mot'), /TONNERRE/);
-  assert.ok(await page.evaluate(() => { const c = document.querySelector('.eclats-impro'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((x) => x); }), 'la foudre se voit');
   await attendre(900);
   await page.screenshot({ path: '/tmp/impro-verdict.png' });
   const [moi, lui] = (await page.locator('.note-solo strong').allTextContents()).map(Number);

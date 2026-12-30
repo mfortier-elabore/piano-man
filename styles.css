@@ -317,6 +317,8 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .duel b > img { height: 110px; width: auto; vertical-align: middle; } .butin > img { height: 52px; width: auto; vertical-align: middle; } .arene .mot img { height: 34px; width: auto; vertical-align: middle; }
 @media (max-width: 700px), (max-height: 520px) { :is(.carte-aventure > b, .arene .heros, .bourse-boutique b, .duel b) small img { height: 26px; margin: 0 1px; } .arene .mot img { height: 24px; } .butin > img { height: 34px; } }
  .duel b { white-space: nowrap; }
+@media (max-width: 700px) { .duel { gap: 14px; font-size: 64px; } .duel span { font-size: 32px; } .duel b > img { height: 84px; } .duel b small { display: block; margin: 8px 0 0; } .bourse-boutique > b:first-child { display: none; } .bourse-boutique { font-size: 24px; } header:has(> .bourse-boutique) h1 { font-size: 26px; } }
+.note-solo span img { height: 1.2em; width: 1.2em; object-fit: contain; vertical-align: middle; }
 .bourse-boutique { display: flex; align-items: center; gap: 14px; font-size: 30px; white-space: nowrap; } .bourse-boutique b { font-size: 44px; line-height: 1; }
 .article { display: grid; justify-items: center; gap: 2px; width: 172px; padding: 14px 8px; border-radius: 22px; background: #fff; font-weight: 700; box-shadow: 0 4px 0 #d5dfd6; }
 .article b { font-size: 56px; line-height: 1.1; } .article i { font-style: normal; font-size: 15px; font-weight: 600; line-height: 1.2; color: var(--texte-doux); min-height: 54px; } .article small { font-size: 18px; font-weight: 800; color: #a8690a; }
@@ -337,7 +339,7 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 @media (max-width: 480px) { .arene { gap: 6px; padding: 0 12px 4px; } .arene .mot { width: 98px; font-size: 14px; } }
 @media (max-height: 560px) { .chant .scene:has(.resultat) + .paroles { display: none; } .chant .resultat { gap: 6px; } .chant .resultat .avis-chant { font-size: 18px; line-height: 1.25; } .chant .resultat .rang { margin-top: 0; } .chant .resultat :is(.principal, .simple) { min-height: 52px; } }
 /* Bestiaire, faiblesses et trésors rares */
-.article b img { display: block; height: 62px; width: auto; }
+.article b img { display: block; height: 84px; width: auto; }
 .bete { display: grid; justify-items: center; gap: 2px; padding: 14px 8px; border-radius: 22px; background: #fff; font-weight: 700; text-align: center; box-shadow: 0 4px 0 #d5dfd6; }
 .bete b { font-size: 64px; line-height: 1.1; } .bete b img { display: block; height: 110px; width: auto; }
 .bete i { font-style: normal; font-size: 16px; font-weight: 600; color: var(--texte-doux); } .bete small { font-size: 15px; font-weight: 700; color: var(--texte-doux); }

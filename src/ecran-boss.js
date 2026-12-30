@@ -318,7 +318,7 @@ export class EcranBoss {
         const heros = e.gagnant === 'heros';
         this.montrerVerdict(tableau(
           !e.gagnant ? 'Égalité !' : `${heros ? 'Tu gagnes' : `${BOSS.nom} gagne`} de ${points(ecart)} !`,
-          [{ dessin: this.profil.avatar, nom: 'Toi', note: e.moi, gagne: heros }, { dessin: BOSS.dessin, nom: BOSS.nom, note: e.lui, gagne: e.gagnant === 'boss' }],
+          [{ dessin: this.profil.avatar, nom: 'Toi', note: e.moi, gagne: heros }, { dessin: `<img src="${BOSS.image}" alt="">`, nom: BOSS.nom, note: e.lui, gagne: e.gagnant === 'boss' }],
           [!e.gagnant ? TROP_PROCHE : heros && TEXTES.force[e.raison], !heros && `💡 ${TEXTES.conseil[e.conseil]}.`],
         ));
         if (heros) { arene.animer('special', this.frapper() ?? 'Ton solo frappe !'); arene.degats(Math.round(e.coup * 100), '', true); this.secouer('encaisse'); }
