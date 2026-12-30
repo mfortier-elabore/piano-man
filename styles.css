@@ -461,3 +461,15 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .halte.chef.cache b img { filter: brightness(0); opacity: .45; } /* le boss caché : on ne voit que son ombre */
 .combat-impro .voile li img { height: 1.6em; width: auto; vertical-align: middle; }
 .saison h2 img { height: 1.6em; width: auto; vertical-align: middle; }
+/* Résumé de fin : il se resserre selon la place qui reste, et défile si ça ne suffit pas (jamais de bouton hors d'atteinte). */
+.voile:has(.resultat) { container: resume / size; justify-content: safe center; overflow-y: auto; }
+.voile .resultat { width: 100%; }
+@container resume (max-height: 560px) {
+  .voile .resultat.resultat { gap: 8px; font-size: 24px; line-height: 1.25; } .voile .resultat.resultat .rang { margin-top: 0; }
+  .voile .resultat.resultat .etoile { width: 64px; height: 64px; } .voile .resultat.resultat :is(.butin, .promotion) { font-size: 24px; } .voile .resultat.resultat .butin > img { width: 56px; height: 56px; }
+}
+@container resume (max-height: 440px) {
+  .voile .resultat.resultat { gap: 4px; font-size: 20px; } .voile .resultat.resultat .etoile { width: 48px; height: 48px; }
+  .voile .resultat.resultat :is(.butin, .promotion, .bilan-ruban) { font-size: 20px; } .voile .resultat.resultat .butin > img { width: 44px; height: 44px; } .voile .resultat.resultat .butin span, .voile .resultat.resultat .prochain { font-size: 18px; }
+  .voile .resultat.resultat .ligne { min-height: 48px; padding-block: 4px; } .voile .resultat.resultat .gros { width: 76px; height: 76px; }
+}

@@ -149,6 +149,7 @@ export class LecteurMorceau {
 
   nouveau() {
     this.moteur?.pause();
+    this.replies = false;
     // Un duel se joue dans les conditions du fantôme : vrai combat, tout le morceau, à sa vitesse.
     if (this.aventure?.fantome) Object.assign(this, { mode: 'tempo', mains: this.presentes, boucle: null, vitesse: this.aventure.fantome.vitesse / 100 });
     this.adapter();
@@ -354,6 +355,7 @@ export class LecteurMorceau {
   perdre() {
     if (this.fini || this.ecouteurs.signal.aborted) return;
     this.fini = performance.now();
+    this.replies = true; // les outils laissent la place au résumé, jusqu'à la prochaine partie
     this.perdu = true;
     this.moteur.pause();
     this.piano.toutCouper();
@@ -521,6 +523,7 @@ export class LecteurMorceau {
   terminer(bilan) {
     if (this.ecouteurs.signal.aborted) return;
     this.fini = performance.now();
+    this.replies = true; // les outils laissent la place au résumé, jusqu'à la prochaine partie
     // Avant de noter les étoiles : le butin dépend de celles qu'on avait déjà.
     // Le ruban est payé d'abord, pour que la bourse montrée à la fin du combat soit la vraie.
     const ruban = this.mode === 'ecoute' ? '' : this.finirRuban();
@@ -599,7 +602,7 @@ export class LecteurMorceau {
         this.$('input').value = this.vitesse * 100;
         return this.nouveau();
       case 'suite': return this.suite();
-      case 'outils': this.outils = !this.outils; return this.afficherCommandes();
+      case 'outils': this.outils = this.replies || !this.outils; this.replies = false; return this.afficherCommandes();
       case 'vue': this.vue = this.vue === 'chute' ? 'portee' : 'chute'; return this.changerVue();
       case 'accompagnement':
         this.accompagnement = !this.accompagnement;
@@ -674,8 +677,9 @@ export class LecteurMorceau {
     mains.hidden = !['D', 'G'].some((m) => placer(this.complet.notes, m));
     mains.innerHTML = `<b>${AFFICHAGES[this.affichageMains()][0]}</b><span>${AFFICHAGES[this.affichageMains()][1]}</span>`;
     this.$('[data-v]').textContent = `${Math.round(this.vitesse * 100)} %`;
-    this.$('.outils').hidden = !this.outils;
-    this.$('[data-a=outils]').setAttribute('aria-expanded', String(this.outils));
+    const ouverts = this.outils && !this.replies;
+    this.$('.outils').hidden = !ouverts;
+    this.$('[data-a=outils]').setAttribute('aria-expanded', String(ouverts));
     const p = this.$('[data-a=pause]');
     p.innerHTML = this.moteur.enCours ? ICONES.pause : ICONES.jouer;
     p.setAttribute('aria-label', this.moteur.enCours ? 'Pause' : 'Jouer');
