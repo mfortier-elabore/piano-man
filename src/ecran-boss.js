@@ -2,6 +2,8 @@
 
 import { Seance } from './seance.js';
 import { BOSS, CombatImpro, MARGE_REPRISE, TEMPO_MAX } from './boss-impro.js';
+import { EGALITE, TEXTES } from './juge-impro.js';
+import { declencher, Eclats } from './eclats.js';
 import { ecrireSymbole } from './grilles.js';
 import { Arene } from './arene.js';
 import { attirail, heros, imageDe, imageObjet, objet } from './aventure.js';
@@ -18,6 +20,13 @@ const CORAIL = '#ff9b7a'; // les notes du boss
 const VOIX_BOSS = 0; // la piste de Seance où le boss joue
 const CLAVECIN = 5; // rang dans INSTRUMENTS : on distingue le boss des cordes et du piano
 const JUGEMENTS = { fort: ['special', 'Coup fort !'], accord: ['touche', 'Touché !'], sure: ['touche', 'Bien'], passage: ['touche', 'De passage'], faux: ['rate', 'Ça glisse…'], vite: ['rate', 'Facile pour lui…'], varie: ['rate', 'Facile pour lui : varie !'] };
+const points = (n) => `${n} point${n > 1 ? 's' : ''}`;
+const pourcent = (x) => `${Math.round(Math.abs(x) * 100)} %`;
+/** Le tableau après deux solos : une barre et une note par joueur, le meilleur en avant. lignes : [{ dessin, nom, note, gagne }] */
+export const tableau = (titre, lignes, phrases) => `<p class="qui-gagne">${titre}</p>
+  ${lignes.map((l) => `<div class="note-solo ${l.gagne ? 'gagne' : ''}"><span>${l.dessin} ${l.nom}</span><i><b style="width:${Math.max(2, l.note)}%"></b></i><strong>${l.note}</strong></div>`).join('')}
+  ${phrases.filter(Boolean).map((p) => `<p>${p}</p>`).join('')}`;
+export const TROP_PROCHE = `Il faut ${EGALITE} points d’écart pour frapper.`;
 const mesures = (n) => `${n} mesure${n > 1 ? 's' : ''}`;
 
 /**
@@ -32,7 +41,7 @@ export class EcranBoss {
     this.oreille = !!this.reglages.combatOreille;
     // L'attirail de l'aventure suit le héros ici aussi ; son compagnon le défend contre le boss.
     const porte = heros(this.profil).actif ? heros(this.profil).porte : {};
-    this.attirail = heros(this.profil).actif ? attirail(this.profil) : { dessins: [], teintes: null };
+    this.attirail = heros(this.profil).actif ? attirail(this.profil) : { dessins: [], teintes: null, eclats: [], pouvoirs: {} };
     this.compagnon = objet(porte.compagnon);
     this.combat = this.creerCombat();
     this.seance = new Seance({
@@ -46,7 +55,7 @@ export class EcranBoss {
     this.image = requestAnimationFrame(() => this.trame());
   }
 
-  creerCombat() { return new CombatImpro(this.grille, { signaler: (e) => this.reagir(e), pouvoirs: this.compagnon?.pouvoir }); }
+  creerCombat() { return new CombatImpro(this.grille, { signaler: (e) => this.reagir(e), pouvoirs: this.attirail.pouvoirs }); }
 
   /* ---------- Écran ---------- */
 
@@ -81,9 +90,10 @@ export class EcranBoss {
           <p class="annonce" role="status"></p>
           <p class="ensuite"></p>
           <div class="puissance" role="img" aria-label="Puissance de ton attaque"><i></i></div>
-          <div class="piste-impro"><canvas></canvas></div>
+          <div class="piste-impro"><canvas></canvas><div class="verdict" role="status" hidden></div></div>
         </div>
         <div class="decompte" hidden></div><div class="voile" hidden></div>
+        <canvas class="eclats-impro" aria-hidden="true"></canvas>
       </section>
     </main>`;
     this.$el = this.racine.querySelector('.combat-impro');
@@ -93,6 +103,8 @@ export class EcranBoss {
     // Le tas montre ce que le héros recevrait si le combat finissait maintenant.
     this.arene.preparer(this.combat, this.or && (() => ({ etoiles: 3 * Math.max(0, this.combat.equilibre), vitesse: 1 })));
     this.poserScene();
+    this.eclats = new Eclats(matchMedia('(prefers-reduced-motion: reduce)').matches);
+    this.solos = []; // le résultat de chaque manche solo
     this.observateur = new ResizeObserver(() => this.scene.taille());
     this.observateur.observe(this.$('canvas'));
     const { signal } = this.ecouteurs;
@@ -124,11 +136,15 @@ export class EcranBoss {
   /** Ce que la scène dessine : les notes à venir et celles que le combat a jugées. D : le héros, G : le boss. */
   moteur(pos) {
     const { combat, oreille } = this;
-    const { boss, parade, impro, essai } = combat.echange;
+    const { boss, parade, impro, essai, solo, replique } = combat.echange;
     const { phase } = combat;
     const fini = combat.gagne !== null;
     const notes = [];
     const poser = (place, main, l, etat) => l.forEach((n, i) => notes.push({ midi: n.midi, debut: place.debut + n.t, duree: n.duree ?? 0.5, main, etat: etat(n, i) }));
+    if (solo && !fini) {
+      const lui = phase === 'replique' ? combat.defi : [];
+      return this.enSolo(pos, [...this.monterNotes(pos, solo, combat.jouees, 'D'), ...this.monterNotes(pos, replique, lui, 'G')], lui.filter((n) => pos >= replique.debut + n.t && pos < replique.debut + n.t + n.duree));
+    }
     if (!fini) {
       if (!oreille) poser(boss, 'G', combat.motif, () => 'attente');
       // À l'oreille, seule la première note est montrée ; les autres apparaissent une fois trouvées.
@@ -147,6 +163,22 @@ export class EcranBoss {
     };
   }
 
+  /** Pendant un solo rien ne tombe : ce qui vient d'être joué monte du clavier, comme une fumée. */
+  monterNotes(pos, place, notes, main) {
+    return notes.filter((n) => place.debut + n.t <= pos).map((n) => {
+      const debut = place.debut + n.t;
+      const fin = Math.max(debut + 0.12, Math.min(pos, debut + (n.duree ?? 8)));
+      return { midi: n.midi, debut: 2 * pos - fin, duree: fin - debut, main, etat: 'attente' };
+    });
+  }
+
+  enSolo(pos, notes, sonnent = []) {
+    return {
+      pos, notes, actives: new Map(sonnent.map((n) => [n.midi, { midi: n.midi, main: 'G' }])), mode: 'tempo', apresMs: RETARD_MS, vitesse: 1, enAttente: false,
+      deLEtudiant: () => true, attendues: () => this.aJouer(pos),
+    };
+  }
+
   /** Touches éclairées : la prochaine note du motif à parer, ou les notes de l'accord pendant l'impro. */
   aJouer(pos) {
     const { combat } = this;
@@ -156,8 +188,8 @@ export class EcranBoss {
       const k = combat.attendues.findIndex((n) => !n.faite && pos < combat.echange.parade.debut + n.t + MARGE_REPRISE);
       return k < 0 || (this.oreille && k > 0) ? [] : [{ midi: combat.attendues[k].midi, main: 'D' }];
     }
-    if (phase !== 'impro') return [];
-    const { debut, fin } = combat.echange.impro;
+    if (!combat.libre) return [];
+    const { debut, fin } = combat.place;
     const t = Math.max(debut, Math.min(pos, fin - 1e-3));
     const { accord } = combat.segments.find((s) => t < s.fin);
     const classes = accord.intervalles.map((i) => (accord.racine + i) % 12);
@@ -171,7 +203,7 @@ export class EcranBoss {
     const jusqua = this.or?.prevoir(1, this.toutOreille);
     this.montrerVoile(`<div class="depart">
       <p>${reprise ? 'Joue une note pour reprendre.' : 'Joue une note pour commencer.'}</p>
-      <ol><li><b>Écoute</b> le motif du boss.</li><li><b>Pare</b> : après « 3, 2, 1 », rejoue-le sur les mêmes accords.</li><li><b>Attaque</b> : improvise ! Les notes de l’accord <i class="accord"></i> frappent fort, les <i class="sure"></i> sonnent toujours bien.</li><li>Le boss <b>essaie</b> de rejouer ton impro : chaque note ratée lui fait mal${this.compagnon ? `, et ${this.compagnon.dessin} l’embête` : ''}.</li></ol>
+      <ol><li><b>Séquence</b> : rejoue le motif du boss pour le parer, puis envoie-lui ton impro. S’il trébuche, il a mal${this.compagnon ? `, et ${this.compagnon.dessin} l’embête` : ''}.</li><li><b>Solo</b> : improvise librement, le boss répond sur les mêmes accords. Le meilleur solo frappe !</li><li>Les notes de l’accord <i class="accord"></i> et les <i class="sure"></i> sonnent bien.</li></ol>
       <div class="choix" role="group" aria-label="Comment parer">
         <button data-a="allumees" aria-pressed="${!oreille}">💡<span>Touches allumées</span></button><button data-a="oreille" aria-pressed="${oreille}">👂<span>À l’oreille</span></button></div>
       <small>${oreille ? 'Seule la première note du motif est montrée.' : 'Les touches du motif s’allument.'}${jusqua ? ` <b class="or-promis">Jusqu’à 💰 ${jusqua}</b>` : ''}</small></div>`);
@@ -198,14 +230,28 @@ export class EcranBoss {
   /** Une partie de l'échange commence : son titre, et ce qui vient après. */
   montrerPhase({ phase, echange }) {
     this.$el.dataset.phase = phase;
+    if (phase !== 'verdict') this.$('.verdict').hidden = true;
+    const { solo } = echange;
     this.annoncer({
+      solo: solo && `Ton solo : ${mesures(solo.mesures)} !`, replique: 'Le solo du boss…', verdict: '',
       boss: this.combat.renvoi ? 'Il te renvoie ton motif !' : 'Le boss attaque : écoute !', souffle: 'Prépare-toi…', parade: this.oreille ? 'Pare à l’oreille !' : 'Pare ! Rejoue son motif',
-      impro: `Impro : ${mesures(echange.impro.mesures)} !`, essai: this.combat.riposte ? 'Trop facile pour lui…' : this.combat.defi.length ? 'Le boss essaie ton impro…' : 'Rien à rejouer…',
+      impro: !solo && `Impro : ${mesures(echange.impro.mesures)} !`, essai: this.combat.riposte ? 'Trop facile pour lui…' : this.combat.defi.length ? 'Le boss essaie ton impro…' : 'Rien à rejouer…',
     }[phase]);
-    this.$('.ensuite').textContent = { parade: `Ensuite, impro : ${mesures(echange.impro.mesures)}`, souffle: 'Place tes doigts' }[phase] ?? '';
-    if (phase === 'souffle' && !this.oreille) this.touchesVues = true;
-    this.scene.points = phase === 'impro' ? this.grille.sures : [];
+    this.$('.ensuite').textContent = { parade: !solo && `Ensuite, impro : ${mesures(echange.impro.mesures)}`, souffle: solo ? 'Manche solo : invente ce que tu veux' : 'Place tes doigts', solo: 'Libre ! Le meilleur solo frappe', replique: 'Mêmes accords que toi' }[phase] ?? '';
+    if (phase === 'souffle' && !solo && !this.oreille) this.touchesVues = true;
+    this.scene.points = this.combat.libre ? this.grille.sures : [];
     this.montrerPuissance();
+  }
+
+  /** Le tableau du verdict, à la place des notes. */
+  montrerVerdict(html) { const v = this.$('.verdict'); v.innerHTML = html; v.hidden = false; }
+
+  /** Les effets de l'arme et du compagnon frappent le boss. Renvoie le mot de l'arme, s'il y en a un. */
+  frapper() {
+    const { mot, montrer, tonnerre } = declencher(this.attirail.eclats, true);
+    for (const e of montrer) this.eclats.lancer(e, performance.now());
+    if (tonnerre) this.son.tonnerre(tonnerre);
+    return mot;
   }
 
   annoncer(texte) {
@@ -218,7 +264,7 @@ export class EcranBoss {
 
   montrerPuissance() { this.$('.puissance i').style.width = `${Math.min(1, this.combat.puissance / 1.5) * 100}%`; }
 
-  get preparation() { return 'Prépare-toi…'; }
+  get preparation() { return this.combat.echange.solo ? 'À toi le solo…' : 'Prépare-toi…'; }
 
   /** Le décompte du souffle, un battement à la fois. */
   compter(t) {
@@ -246,6 +292,7 @@ export class EcranBoss {
       case 'juste': arene.animer('esquive', e.decalee ? 'Bonne note, décalée' : 'Oui !'); break;
       case 'faux': arene.animer('rate', 'Raté…'); break;
       case 'note':
+        if (e.solo) { if (e.genre) arene.animer('touche', { fort: 'Oui !', accord: 'Bien !' }[e.genre] ?? ''); break; }
         arene.animer(...JUGEMENTS[e.esquive ?? e.genre ?? 'faux']);
         this.montrerPuissance();
         break;
@@ -258,13 +305,28 @@ export class EcranBoss {
       case 'defi': if (e.valeur >= 1) arene.animer('special', 'Défi géant !'); else if (e.notes) arene.animer('touche', 'Défi lancé !'); break;
       case 'essai':
         if (e.reussie) { arene.animer('esquive', 'Il l’a eue…'); this.secouer('joue'); break; }
-        if (e.bond || e.couac) arene.animer('special', e.bond ? `${this.compagnon?.dessin ?? ''} le fait rater !` : 'Couac ! Il trébuche !');
+        if (e.bond) arene.animer('special', `${this.compagnon?.dessin ?? ''} le fait rater !`); else if (e.couac) arene.animer('special', this.frapper() ?? 'Couac ! Il trébuche !');
         if (e.degats) arene.degats(Math.max(1, Math.round(e.degats * 100)), '', e.bond);
         this.secouer('encaisse');
         if (e.bond) this.secouer('bondit', '.compagnon');
         arene.montrerVie();
         break;
-      case 'riposte': arene.animer('riposte', 'Facile ! Il te le renvoie…'); this.secouer('frappe'); break;
+      case 'riposte': arene.animer('riposte', 'Facile ! Il va te le renvoyer…'); this.secouer('frappe'); break;
+      case 'releve': arene.animer('garde', `${this.compagnon?.dessin ?? ''} te relève !`); break;
+      case 'verdict': {
+        this.solos.push(e);
+        const ecart = Math.abs(e.moi - e.lui);
+        const heros = e.gagnant === 'heros';
+        this.montrerVerdict(tableau(
+          !e.gagnant ? 'Égalité !' : `${heros ? 'Tu gagnes' : `${BOSS.nom} gagne`} de ${points(ecart)} !`,
+          [{ dessin: this.profil.avatar, nom: 'Toi', note: e.moi, gagne: heros }, { dessin: BOSS.dessin, nom: BOSS.nom, note: e.lui, gagne: e.gagnant === 'boss' }],
+          [!e.gagnant ? TROP_PROCHE : heros && TEXTES.force[e.raison], !heros && `💡 ${TEXTES.conseil[e.conseil]}.`],
+        ));
+        if (heros) { arene.animer('special', this.frapper() ?? 'Ton solo frappe !'); arene.degats(Math.round(e.coup * 100), '', true); this.secouer('encaisse'); }
+        if (e.gagnant === 'boss') { arene.animer('riposte', 'Son solo frappe !'); arene.degats(Math.round(e.lui - e.moi), 'heros', true); this.secouer('frappe'); }
+        arene.montrerVie();
+        break;
+      }
       case 'fin': this.conclure(e.gagne); break;
       default:
     }
@@ -275,6 +337,7 @@ export class EcranBoss {
     this.arene.montrerVie();
     // Versé tout de suite : quitter pendant l'accord final ne fait rien perdre.
     if (gagne && this.or) this.butin = this.or.gagner(this.combat.equilibre, this.toutOreille);
+    this.$('.verdict').hidden = true;
     this.$('.annonce').textContent = gagne ? 'Le boss tombe !' : 'Le boss garde l’avantage…';
     this.$('.ensuite').textContent = '';
     this.$el.dataset.phase = 'fin';
@@ -286,11 +349,19 @@ export class EcranBoss {
     this.afficher();
   }
 
+  /** Qui a gagné, et de combien. */
+  bilan() {
+    const { equilibre } = this.combat;
+    const gagnes = (qui) => this.solos.filter((s) => s.gagnant === qui).length;
+    return `<p class="bilan">${equilibre >= 1 - 1e-6 ? 'Victoire totale' : equilibre <= -1 + 1e-6 ? 'Le boss l’emporte complètement' : equilibre > 0 ? `Tu gagnes avec ${pourcent(equilibre)} d’avance` : `Le boss a ${pourcent(equilibre)} d’avance`}${this.solos.length ? `<br>Solos : toi ${gagnes('heros')}, le boss ${gagnes('boss')}${gagnes(null) ? `, égalité ${gagnes(null)}` : ''}` : ''}</p>`;
+  }
+
   montrerResultat() {
     const { gagne } = this.combat;
     if (gagne) this.son.bravo();
     const perdu = !gagne && this.or?.prevoir(1, this.toutOreille);
     this.montrerVoile(`<div class="resultat"><p class="butin">${gagne ? `${BOSS.dessin} ${BOSS.nom} est battu !` : `${BOSS.dessin} ${BOSS.nom} a gagné cette fois…${perdu ? ` <span>Il garde ses ${perdu} pièces d’or. Bats-le pour les avoir !</span>` : ''}`}${this.butin?.combat ? ` <b>💰 +${this.butin.combat}</b>` : ''}</p>
+      ${this.bilan()}
       ${this.butin?.tresor ? `<p class="tresor-rare">💎 Trésor rare : ${this.butin.tresor.nom} ! <b>+${this.butin.tresor.or}</b></p>` : ''}
       ${(this.butin?.missions ?? []).map((m) => `<p class="tresor-rare mission">📜 ${m.nom} <b>+${m.or}</b></p>`).join('')}
       ${this.butin?.monte ? `<p class="promotion">${this.butin.monte.dessin} Te voilà ${this.butin.monte.nom} !</p>` : ''}
@@ -402,6 +473,27 @@ export class EcranBoss {
     const pos = this.seance.enCours ? this.seance.position(maintenant) : this.combat.debut - this.combat.temps;
     if (this.seance.enCours) this.compter(pos);
     this.scene.dessiner(this.moteur(this.seance.enCours ? pos - this.retard : pos), maintenant);
+    this.dessinerEclats(maintenant);
+  }
+
+  /** La foudre, le feu… sur le boss. Les effets sont dessinés pour un monstre à droite : ici il est à gauche, donc en miroir. */
+  dessinerEclats(maintenant) {
+    if (!this.eclats.liste.length && !this.eclatsVus) return;
+    const toile = this.$('.eclats-impro');
+    const cadre = toile.getBoundingClientRect();
+    const boss = this.$('.boss')?.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const [l, h] = [Math.round(cadre.width * dpr), Math.round(cadre.height * dpr)];
+    if (toile.width !== l || toile.height !== h) Object.assign(toile, { width: l, height: h });
+    const c = toile.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, l, h);
+    // Sur un petit écran le boss n'est que dans le bandeau : l'effet tombe en haut à droite, sans miroir.
+    const m = boss?.width ? { x: boss.left + boss.width / 2 - cadre.left, y: boss.top + boss.height / 2 - cadre.top, taille: Math.min(boss.width, boss.height) } : { x: cadre.width - 70, y: 90, taille: 130 };
+    if (boss?.width) { c.setTransform(-dpr, 0, 0, dpr, 2 * m.x * dpr, 0); } else c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.eclats.dessiner(c, m, maintenant, false);
+    this.eclats.dessiner(c, m, maintenant, true);
+    this.eclatsVus = this.eclats.liste.length > 0;
   }
 
   fermer() {
