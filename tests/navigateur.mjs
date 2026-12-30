@@ -2067,6 +2067,35 @@ essai('géant de la famille : les étoiles de chacun le blessent, le dernier cou
   assert.equal((await etat(page)).profils[1].heros.gagne, 60);
 }, { profil: { petit: true, heros: { actif: true, gagne: 40, pleins: { clair: 3 } } } });
 
+essai('saison : en janvier, deux airs battus font venir le boss, qui laisse son souvenir ; en février, plus rien', async (page) => {
+  const entrer = async () => {
+    await page.reload();
+    await page.click('[data-a=choisir]');
+    await page.waitForSelector('[data-a=ouvrir], .entete');
+    if (await page.$('[data-a=ouvrir]')) { await page.click('[data-a=ouvrir]'); await page.click('text=Continuer'); }
+    await page.click('.semaine-accueil[data-a=carte]');
+  };
+  await page.clock.setFixedTime(new Date(2027, 0, 12, 18));
+  await entrer();
+  assert.match(await page.textContent('.saison'), /La chasse-galerie.*Encore 20 jours.*Encore 1/s);
+  assert.ok(await page.isDisabled('[data-a=boss-saison]'));
+  await page.evaluate(() => { const e = JSON.parse(localStorage['piano-man:v1']); e.profils[0].heros.pleins = { guignolee: 3, patineurs: 1 }; localStorage['piano-man:v1'] = JSON.stringify(e); });
+  await entrer();
+  await page.click('[data-a=boss-saison]');
+  await page.waitForSelector('canvas');
+  await toutJouer(page, 'guignolee');
+  await page.waitForSelector('.resultat', { timeout: 60000 });
+  assert.match(await page.textContent('.resultat'), /Souvenir gagné : 🛶 Aviron volant ! \+100/);
+  if (process.env.VUE) { await attendre(2500); await page.screenshot({ path: '/tmp/saison-fin.png' }); }
+  const { heros: h } = (await etat(page)).profils[0];
+  assert.deepEqual([h.objets, h.porte.souvenir, h.saisons], [['aviron'], 'aviron', { janvier: 1 }]);
+  await entrer();
+  assert.match(await page.textContent('.saison'), /Canot volant vaincu/);
+  await page.clock.setFixedTime(new Date(2027, 1, 2, 18));
+  await entrer();
+  assert.equal(await page.locator('.saison').count(), 0);
+}, { profil: { petit: true, heros: { actif: true, gagne: 40, pleins: { guignolee: 2 } } } });
+
 // Trois essais à la fois ; « npm run test:navigateur -- import » n'en lance qu'une partie.
 const filtre = process.argv[2] ?? '';
 const choisis = file.filter(([nom]) => nom.includes(filtre));

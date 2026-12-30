@@ -285,7 +285,7 @@ export const DEFIS = [
       A4:.25 G4:.25 Bb4:.5 A4:.5 | G4:.5 F4:.5 G4 | F4:.5 E4:.25 F4:.25 G4:.5 C5:.5 | G4:.5 A4:.5 F4:.5 C4:.5 | F4:.5 E4:.25 F4:.25 G4:.5 C5:.5 | G4:.5
       A4:.5 F4 |
       F4:.5 E4:.25 F4:.25 G4:.5 C5:.5 | G4:.5 A4:.5 F4:.5 C4:.5 | F4:.5 E4:.25 F4:.25 G4:.5 C5:.5 | G4:.5 A4:.5 F4`,
-    accords: 'F:1 C7:1 C7:1 F:1 F:1 C7:1 C7:1 F:1 F:1 C7:1 C7:1 F:1 F:1 C7:1 C7:1 F:1 F:1 Bb:3 Bb:1 F:1 C7:2 F:1 C7:1 C7:1 F:1 F:1 C7:1 C7:1 F:1 F:1 C7:1 C7:1 F:1 F:1 C7:1 C7:1 F:1' }),
+    accords: 'F:1 C:2 F:1 F:1 C:2 F:1 F:1 C:2 F:1 F:1 C:2 F:1 F:1 Bb:3 Bb:1 F:1 C7:2 F:1 C:2 F:1 F:1 C:2 F:1 F:1 C:2 F:1 F:1 C:2 F:1' }),
   // Première valse, d'après l'édition Durand (vers 1889) pour violon et piano, en do et une octave plus bas au milieu.
   ecrire({ id: 'patineurs', titre: 'Les patineurs', auteur: 'Waldteufel', groupe: 'classiques', niveau: 2, icone: '⛸️', histoire: '1882. Une valse qui glisse, inspirée des patineurs du bois de Boulogne.',
     tempo: 160, mesure: [3, 4], rythme: true,
