@@ -156,7 +156,7 @@ test('aventure venue du réseau : vérifiée avant d’être gardée', async () 
 
 test('boutique : chaque objet a un genre connu et un prix, sans doublon', () => {
   assert.equal(new Set(BOUTIQUE.map((o) => o.id)).size, BOUTIQUE.length);
-  for (const o of BOUTIQUE) assert.ok(GENRES.some(([g]) => g === o.genre) && o.prix > 0 && o.dessin && o.nom, o.id);
+  for (const o of BOUTIQUE) assert.ok(GENRES.some(([g]) => g === o.genre) && (o.prix > 0 || o.saison) && o.dessin && o.nom, o.id);
   for (const [g] of GENRES) assert.ok(BOUTIQUE.some((o) => o.genre === g), g);
 });
 

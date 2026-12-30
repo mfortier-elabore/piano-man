@@ -275,4 +275,35 @@ export const DEFIS = [
       Bb3 A3 G3 | G3 F3 E3 | D3:2 A2 | Bb2 G2 C3 | F2:.5 G2:.5 A2:.5 Bb2:.5 C3:.5 Bb2:.5 | A2 F2 C2 | F2:3 | F3 E3 D3 | E3 D3 C3 | F3:.5 G3:.5 A3 A2 |
       D3:2 A2 | Bb2 G2 C3 | F2:.5 G2:.5 A2:.5 Bb2:.5 C3:.5 A2:.5 | D3 C3 Bb2 | A2:3 | Bb2 A2 G2 | C3 Bb2 A2 | D3:.5 C3:.5 D3:.5 E3:.5 F3:.5 D3:.5 | E3:3 |
       F2 G2 A2 | Bb2 G2 C3 | A2 Bb2:2 | F2:3` }),
+
+  /* ---------- Saison de janvier (voir saison.js) ---------- */
+  // Air noté de mémoire dans les Chansons populaires du Canada d'Ernest Gagnon (édition de 1880, p. 242), monté d'une quarte ; accords de nous.
+  ecrire({ id: 'guignolee', titre: 'La guignolée', groupe: 'ici', niveau: 1, icone: '🧣', histoire: 'La veille du jour de l’An, on la chantait de porte en porte pour les plus pauvres.',
+    tempo: 84, quintes: -1, mesure: [2, 4], rythme: true,
+    D: `F4:.5 E4:.25 F4:.25 G4:.5 C5:.5 | G4:.5 A4:.5 F4:.5 C4:.5 | F4:.5 E4:.25 F4:.25 G4:.5 C5:.5 | G4:.5 A4:.5 F4 | F4:.5 E4:.25 F4:.25 G4:.5 C5:.5 | G4:.5
+      A4:.5 F4:.5 C4:.5 | F4:.5 E4:.25 F4:.25 G4:.5 C5:.5 | G4:.5 A4:.5 F4 | F4:.5 G4:.25 A4:.25 Bb4:.5 Bb4:.5 | Bb4:.5 Bb4:.5 Bb4:.5 A4:.25 G4:.25 | Bb4:.5
+      A4:.25 G4:.25 Bb4:.5 A4:.5 | G4:.5 F4:.5 G4 | F4:.5 E4:.25 F4:.25 G4:.5 C5:.5 | G4:.5 A4:.5 F4:.5 C4:.5 | F4:.5 E4:.25 F4:.25 G4:.5 C5:.5 | G4:.5
+      A4:.5 F4 |
+      F4:.5 E4:.25 F4:.25 G4:.5 C5:.5 | G4:.5 A4:.5 F4:.5 C4:.5 | F4:.5 E4:.25 F4:.25 G4:.5 C5:.5 | G4:.5 A4:.5 F4`,
+    accords: 'F:1 C7:1 C7:1 F:1 F:1 C7:1 C7:1 F:1 F:1 C7:1 C7:1 F:1 F:1 C7:1 C7:1 F:1 F:1 Bb:3 Bb:1 F:1 C7:2 F:1 C7:1 C7:1 F:1 F:1 C7:1 C7:1 F:1 F:1 C7:1 C7:1 F:1 F:1 C7:1 C7:1 F:1' }),
+  // Première valse, d'après l'édition Durand (vers 1889) pour violon et piano, en do et une octave plus bas au milieu.
+  ecrire({ id: 'patineurs', titre: 'Les patineurs', auteur: 'Waldteufel', groupe: 'classiques', niveau: 2, icone: '⛸️', histoire: '1882. Une valse qui glisse, inspirée des patineurs du bois de Boulogne.',
+    tempo: 160, mesure: [3, 4], rythme: true,
+    D: `E4:3 | G4:2 A4 | A4:3 | R:3 | F4:3 | A4:2 B4 | B4:3 | R:3 | D5:3 | C5:2 E4 | G4:3 | F4:2 E4 | E4:3 | D4:3 | C4:3 | R:3 | G4:.5 C5:.5 A4:.5 C5:.5 G4:.5
+      C5:.5 | A4:.5 C5:.5 G4:.5 C5:.5 A4:.5 C5:.5 | G4 B4:.5 R:.5 B4:.5 R:.5 | G4 B4:.5 R:.5 B4:.5 R:.5 | G4:.5 D5:.5 A4:.5 D5:.5 G4:.5 D5:.5 | A4:.5 D5:.5
+      G4:.5 D5:.5 A4:.5 D5:.5 | G4 C5:.5 R:.5 C5:.5 R:.5 | G4 C5:.5 R:.5 C5:.5 R:.5 | E4:3 | G4:2 A4 | A4:3 | R:3 | F4:3 | A4:2 B4 | B4:3 | R:3 | D5:3 |
+      C5:2 E4 | G4:3 | F4:2 E4 | E4:3 | D4:3 | C4:3 | R:3`,
+    accords: 'C:6 G7:12 C:6 Am:6 Dm:6 G7:6 C:6 C:6 G7:12 C:6 C:6 G7:12 C:6 Am:6 Dm:6 G7:6 C:6' }),
+  // D'après la transcription de Till Rettig (Mutopia, domaine public) de l'édition Forberg de 1897 : les quatorze premières mesures, quelques tenues raccourcies.
+  ecrire({ id: 'coin-du-feu', titre: 'Janvier : au coin du feu (début)', auteur: 'Tchaïkovski', groupe: 'classiques', niveau: 3, icone: '🪵', histoire: '1876. Un morceau pour chaque mois de l’année : voici celui de janvier.',
+    tempo: 66, quintes: 3, mesure: [3, 4],
+    D: `F#4:.5 G#4:.25 A4:.25 G#4:.5 B4:.5 R:.5 A4:.5 | G#4+B4:.5 A4+C#5:.5 B4+E5 A4+C#5 | C#5:.5 D5:.25 E5:.25 C#5+F#5:.5 C#5:.5 F#4+B4+D5 | F#4:.5 G#4:.25
+      A4:.25 C#5:.5 A#4:.5 R:.5 B4:.5 | F#4:.5 G#4:.25 A4:.25 G#4:.5 B4:.5 R:.5 A4:.5 | G#4+B4:.5 A4+C#5:.5 B4+E5 A4+C#5 | C#5:.5 D#5:.25 E5:.25 G#4:.5
+      C#5:.5 D#4+F#4+B4 | C#5:.5 D#5:.25 E5:.25 G#4:.5 C#5:.5 D#4+F#4+B4 | E4+B4+C#5:.5 D#5:.25 E5:.25 G#5:.5 E5:.5 D#5:.5 C#5:.5 | D#4+F#4+C#5 C#4:.5 B3:.5
+      B3+E4 | D5:.5 C#5:.25 B4:.25 F#4:.5 A4:.5 E4+G#4 | C#4+F#4:.5 C4+G#4:.5 C#4+F#4:.5 C4+G#4:.5 B3+E4 | D5:.5 C#5:.25 B4:.25 F#4:.5 A4:.5 E4+G#4 |
+      C#4+F#4:.5 C4+G#4:.5 C#4+F#4:.5 C4+G#4:.5 B3+E4`,
+    D2: `R B3+E4 E4 | R E4:2 | R F#4 R | R D#4 D4 | R B3+E4 E4 | R E4:2 | R E4 R | E4+B4 E4 R | R:3 | R D#4+F#4 R | R D#4 R | R:3 | R D#4 R | R:3`,
+    G: `R D3+E3 C#3 | B2+E3:.5 A2:.5 G#2+E3 A2 | R A#2+F#3+C#4 B2+F#3+B3 | R B2+A3 E3+G#3 | R D3+E3 C#3 | B2+E3:.5 A2:.5 G#2+E3 A2 | R B2 A3:.5 B3:.5 | G#3 B2
+      A3:.5 B3:.5 | G#3:.5 R:2.5 | F#3:.5 G#3:.25 A3:.25 B2 E3+A3:.5 G#3:.5 | E2:.25 E3:.25 F#3:.25 G#3:.25 E3+A3:.25 B3:.25 C4 B3:.5 | A2+E3:.5 G#2:.5
+      A2:.5 G#2:.5 E3+A3:.5 G#3:.5 | E2:.25 E3:.25 F#3:.25 G#3:.25 E3+A3:.25 B3:.25 C4 B3:.5 | A2+E3:.5 G#2:.5 A2:.5 G#2:.5 E3+A3:.5 G#3:.5` }),
 ].map((m) => ({ ...m, defi: true }));

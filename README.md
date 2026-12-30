@@ -44,6 +44,7 @@ La variable `CHROME` donne le chemin de Chrome s'il n'est pas à `/usr/bin/googl
 | `src/aventure.js` | Mode aventure, activé par chaque joueur : un monstre par morceau, combat féroce au tempo (moment et durée des notes, riposte, défaite) ou doux à son rythme, or selon les étoiles, rangs, boutique, défis en différé (le meilleur combat de chacun est gardé en trace et sert de fantôme aux autres joueurs). Sans écran. |
 | `src/ambiance.js` | Ambiance de l'effet porté en aventure (neige, braises, étoiles), derrière les notes, allégée d'elle-même sur un appareil lent |
 | `src/geant.js` | Géant de la semaine : une vie commune à la famille, blessée par les étoiles de chacun, et un coffre pour tous ceux qui ont aidé. Chacun n'écrit que sa part, dans son profil. Sans écran ni réseau. |
+| `src/saison.js` | Saisons : un mois, un boss, un souvenir et trois airs. Pour en ajouter une : une ligne dans `SAISONS`, son souvenir dans la boutique et ses airs au répertoire. |
 | `src/semaine.js` | Semaine du royaume : région envahie et cinq cibles par joueur, tirées de la date, payées une fois par semaine même sur un air connu. Sans écran ni réseau. |
 | `src/rayons.js` | Rangement de Morceaux et de Chanter : portes par famille (les `GROUPES` de `src/lecons.js`, qui sont aussi les régions de la carte), Noël devant du 1er décembre au 6 janvier, préférés, raccourcis. Sans écran. |
 | `src/carte.js` | Carte du royaume (territoires, frontières partagées entre voisins, route) et chemin de campagne de chaque région, en SVG |

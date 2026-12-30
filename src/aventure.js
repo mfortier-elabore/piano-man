@@ -6,6 +6,7 @@
 // l'or aux 5 à 7 ans, la moitié aux autres.
 
 import { OR_GEANT, etatGeant, frapper, fusionnerGeants, geantsValides, semainesOuvertes } from './geant.js';
+import { AIRS_SAISON, SAISONS } from './saison.js';
 import { abattre, choisirCibles, fusionnerSemaine, lundi, primeDeCible, regionEnvahie, semaineValide } from './semaine.js';
 
 /** Du plus doux au plus coriace : le niveau du morceau choisit la rangée. */
@@ -87,7 +88,7 @@ const NOMS_QUETES = { m: (n) => `${n} monstres battus`, t: (n) => `${n} trésors
  * La boutique. genre : une seule chose portée par genre. bonus : ajouté aux chiffres de dégâts d'une arme.
  * teintes : couleurs des notes qui tombent, main droite et main gauche.
  */
-export const GENRES = [['arme', 'Armes'], ['armure', 'Armures'], ['compagnon', 'Compagnons'], ['notes', 'Couleurs des notes']];
+export const GENRES = [['arme', 'Armes'], ['armure', 'Armures'], ['compagnon', 'Compagnons'], ['notes', 'Couleurs des notes'], ['souvenir', 'Souvenirs de saison']];
 /**
  * Chaque objet a un pouvoir, qui change le combat féroce, et un texte (effet) qui le dit dans la boutique.
  * Les pouvoirs possibles :
@@ -140,6 +141,8 @@ export const BOUTIQUE = [
   { id: 'feu', genre: 'notes', dessin: '🔥', nom: 'Feu', prix: 60, teintes: { D: '#ff8a5c', G: '#ffd24a' }, element: 'feu', effet: 'Notes de feu : elles frappent bien plus fort les monstres qui craignent le feu, et des braises montent pendant la pièce' },
   { id: 'glace', genre: 'notes', dessin: '❄️', nom: 'Glace', prix: 60, teintes: { D: '#9fe8ff', G: '#b9a8ff' }, element: 'glace', effet: 'Notes de glace : elles frappent bien plus fort les monstres qui craignent la glace, et il neige pendant la pièce' },
   { id: 'magie', genre: 'notes', dessin: '✨', nom: 'Magie', prix: 60, teintes: { D: '#d3a6ff', G: '#ff9bd2' }, element: 'magie', effet: 'Notes magiques : elles frappent bien plus fort les monstres qui craignent la magie, et des étoiles s’allument pendant la pièce' },
+  // Souvenirs : ils ne s'achètent pas, le boss d'un mois les laisse (voir saison.js).
+  { id: 'aviron', genre: 'souvenir', dessin: '🛶', nom: 'Aviron volant', prix: 0, saison: 'janvier', pouvoir: { or: 1 }, effet: 'Souvenir de la chasse-galerie. Une pièce de plus par nouvelle étoile' },
 ];
 const ARTICLES = new Map(BOUTIQUE.map((o) => [o.id, o]));
 export const objet = (id) => ARTICLES.get(id) ?? null;
@@ -188,6 +191,8 @@ export const bestiaire = () => MONSTRES.map((rangee, i) => rangee.map(([dessin, 
 
 /** Le boss d'une région, ou null. Son combat se range sous l'identifiant idBoss(cle). */
 export function bossDe(cle) {
+  const s = SAISONS.find((x) => x.cle === cle);
+  if (s) { const [dessin, nom, faiblesse, tresor] = s.boss; return { dessin, nom, faiblesse, tresor, image: imageDe(dessin), rangee: 2, saison: cle }; }
   const r = REGIONS.find((x) => x.cle === cle);
   if (!r) return null;
   const [dessin, nom, faiblesse, tresor] = r.boss;
@@ -270,7 +275,7 @@ export function heros(profil) {
   // Une invitation fermée ne revient pas d'un autre appareil : on retient quand elle l'a été.
   const ferme = entier(h?.ferme);
   const salon = [salonValide(h?.salon)].find((x) => x && x.t > ferme);
-  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), vus: propre(h?.vus), boss: propre(h?.boss), quetes: propre(h?.quetes), fois: propre(h?.fois), modif: entier(h?.modif), ...(entier(h?.depart) ? { depart: entier(h.depart) } : {}), ...(Object.keys(propre(h?.rubans)).length ? { rubans: propre(h.rubans) } : {}), ...(entier(h?.chasse) ? { chasse: entier(h.chasse) } : {}), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}), ...(semaineValide(h?.semaine) ? { semaine: semaineValide(h.semaine) } : {}), ...(Object.keys(geantsValides(h?.geants)).length ? { geants: geantsValides(h.geants) } : {}) };
+  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), vus: propre(h?.vus), boss: propre(h?.boss), ...(Object.keys(propre(h?.saisons)).length ? { saisons: propre(h.saisons) } : {}), quetes: propre(h?.quetes), fois: propre(h?.fois), modif: entier(h?.modif), ...(entier(h?.depart) ? { depart: entier(h.depart) } : {}), ...(Object.keys(propre(h?.rubans)).length ? { rubans: propre(h.rubans) } : {}), ...(entier(h?.chasse) ? { chasse: entier(h.chasse) } : {}), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}), ...(semaineValide(h?.semaine) ? { semaine: semaineValide(h.semaine) } : {}), ...(Object.keys(geantsValides(h?.geants)).length ? { geants: geantsValides(h.geants) } : {}) };
 }
 
 /**
@@ -285,6 +290,7 @@ export function recommencer(profil, maintenant = Date.now()) {
 /** Achète un objet et le met tout de suite. Renvoie false s'il manque de l'or ou s'il est déjà acheté. */
 /** Ce qui empêche d'acheter cet objet : { apres: l'objet à avoir d'abord } ou { rang: celui à atteindre }, sinon null. */
 export function verrou(h, o) {
+  if (o.saison) return { saison: SAISONS.find((s) => s.cle === o.saison) };
   if (o.apres && !h.objets.includes(o.apres)) return { apres: ARTICLES.get(o.apres) };
   if ((o.rang ?? 0) > rangDe(h).numero) return { rang: { nom: RANGS[o.rang][1], dessin: RANGS[o.rang][2] } };
   return null;
@@ -330,7 +336,7 @@ export function reunirPouvoirs(liste) {
 
 export function attirail(profil) {
   const { porte } = heros(profil);
-  const mis = ['arme', 'armure', 'compagnon'].map((g) => ARTICLES.get(porte[g])).filter(Boolean);
+  const mis = ['arme', 'armure', 'compagnon', 'souvenir'].map((g) => ARTICLES.get(porte[g])).filter(Boolean);
   return {
     dessins: mis.map((o) => o.dessin), bonus: ARTICLES.get(porte.arme)?.bonus ?? 0, teintes: ARTICLES.get(porte.notes)?.teintes ?? null,
     element: ARTICLES.get(porte.notes)?.element ?? null,
@@ -421,6 +427,14 @@ export function butin(profil, id, etoiles, plein = true, maintenant = Date.now()
   if (h.chasse !== aujourdhui && Object.values(h.battus).filter((j) => j === aujourdhui).length >= CHASSE) {
     h.chasse = aujourdhui;
     missions.push({ nom: 'Chasse du jour', or: OR_CHASSE });
+  }
+  // Le boss du mois laisse son souvenir, mis tout de suite. S'il revient l'an prochain, il ne le redonne pas.
+  if (monstre?.saison && plein && !h.saisons?.[monstre.saison]) {
+    const o = ARTICLES.get(SAISONS.find((s) => s.cle === monstre.saison).souvenir);
+    h.saisons = { ...h.saisons, [monstre.saison]: 1 };
+    h.objets = [...h.objets, o.id];
+    h.porte = { ...h.porte, [o.genre]: o.id };
+    missions.push({ nom: `Souvenir gagné : ${o.dessin} ${o.nom} !`, or: Math.round(OR_BOSS * prime) });
   }
   // Une cible de la semaine paie une fois, même sur un air connu. Le combat doux en donne la moitié, comme pour les étoiles.
   if (h.semaine) missions.push(...abattre(h.semaine, lundi(maintenant), morceauDe(id), niveau, plein ? 1 : 0.5));
@@ -574,6 +588,13 @@ export function etatRegion(profil, cle, ids, deBase = ids.length) {
   return { battus, total: ids.length, seuil, ouvert: battus >= seuil, libere: !!h.boss[cle] };
 }
 
+/** Où en est la saison pour ce joueur : { airs: [{ id, battu }], manque (avant que le boss arrive), vaincu }. Une victoire d'une autre année compte. */
+export function etatSaison(profil, saison) {
+  const h = heros(profil);
+  const airs = saison.airs.map((id) => ({ id, battu: [id, cleChant(id)].some((c) => h.pleins[c] || h.demis[c]) }));
+  return { airs, manque: Math.max(0, AIRS_SAISON - airs.filter((a) => a.battu).length), vaincu: !!h.saisons?.[saison.cle] };
+}
+
 /** Deux appareils : l'or gagné, les étoiles et les achats ne se perdent pas ; pour le reste, le plus récent gagne. Rien si personne n'a commencé. */
 export function fusionnerHeros(a, b) {
   if (!a?.heros && !b?.heros) return {};
@@ -589,7 +610,7 @@ export function fusionnerHeros(a, b) {
   const geants = fusionnerGeants(x.geants, y.geants);
   return { heros: heros({ heros: {
     depart, actif: recent.actif, gagne: Math.max(x.gagne, y.gagne), battus: plusGrand('battus'), pleins: plusGrand('pleins'), demis: plusGrand('demis'),
-    objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'), revers: plusGrand('revers'), vus: plusGrand('vus'), boss: plusGrand('boss'), quetes: plusGrand('quetes'), rubans: plusGrand('rubans'), fois: plusGrand('fois'), chasse: Math.max(x.chasse ?? 0, y.chasse ?? 0),
+    objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'), revers: plusGrand('revers'), vus: plusGrand('vus'), boss: plusGrand('boss'), saisons: plusGrand('saisons'), quetes: plusGrand('quetes'), rubans: plusGrand('rubans'), fois: plusGrand('fois'), chasse: Math.max(x.chasse ?? 0, y.chasse ?? 0),
     ...(semaine ? { semaine } : {}), ...(Object.keys(geants).length ? { geants } : {}),
     salon: (x.salon?.t ?? 0) >= (y.salon?.t ?? 0) ? x.salon : y.salon, ferme: Math.max(x.ferme ?? 0, y.ferme ?? 0),
     traces: Object.fromEntries([...new Set([...Object.keys(x.traces), ...Object.keys(y.traces)])].sort().map((k) => [k, meilleureTrace(x.traces[k], y.traces[k])])),
