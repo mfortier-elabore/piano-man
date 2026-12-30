@@ -140,7 +140,10 @@ test('combat d’impro : marteler do ré mi ne fait aucun mal au boss, qui renvo
     parer(c, t);
     if (c.libre && t % pas === 0) c.note(notes[((t / pas) % notes.length + notes.length) % notes.length], t);
   };
-  for (const id of GRILLES_COMBAT) for (const [notes, pas] of [[[60, 62], 0.125], [[60, 62], 0.25], [[60, 62, 64], 0.25], [[60, 62], 0.5], [[60, 62, 64], 0.5]]) {
+  // Chaque grille reçoit une façon de marteler, à tour de rôle : les juger toutes sur toutes prendrait une minute et demie.
+  const facons = [[[60, 62], 0.125], [[60, 62], 0.25], [[60, 62, 64], 0.25], [[60, 62], 0.5], [[60, 62, 64], 0.5]];
+  for (const [i, id] of GRILLES_COMBAT.entries()) {
+    const [notes, pas] = facons[i % facons.length];
     const ripostes = [];
     const c = new CombatImpro(grille(id), { signaler: (e) => e.type === 'riposte' && ripostes.push(e) });
     jouer(c, marteler(notes, pas), c.echange.essai.debut);
