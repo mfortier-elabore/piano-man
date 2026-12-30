@@ -256,14 +256,14 @@ essai('aventure, boutique : acheter met l’objet, l’or baisse sans toucher au
 essai('aventure, pouvoirs : le compagnon arrête le premier coup du monstre, les pièces s’empilent', async (page) => {
   await ouvrir(page, 'clair');
   await page.click('[data-mode=tempo]'); // le morceau est neuf : il s'ouvre doucement
-  await page.evaluate(() => { window.mots = []; new MutationObserver(() => { const t = document.querySelector('.arene .mot')?.textContent; if (t && window.mots.at(-1) !== t) window.mots.push(t); }).observe(document.querySelector('.arene'), { subtree: true, childList: true, characterData: true }); });
+  await page.evaluate(() => { window.mots = []; new MutationObserver(() => { const m = document.querySelector('.arene .mot'); const t = m && (m.querySelector('img') ? m.querySelector('img').src.split('/').pop() : '') + m.textContent; if (t && window.mots.at(-1) !== t) window.mots.push(t); }).observe(document.querySelector('.arene'), { subtree: true, childList: true, characterData: true }); });
   await jouerAuTempo(page, 'clair');
   await enfoncer(page, 61);
   await attendre(700);
   await enfoncer(page, 61);
   await page.waitForFunction(() => document.querySelectorAll('.arene .tas > g').length > 4, null, { timeout: 30000 });
   const mots = await page.evaluate(() => window.mots);
-  const [pare, faute] = [mots.findIndex((m) => /🐭 arrête le coup/.test(m)), mots.findIndex((m) => /Fausse note/.test(m))];
+  const [pare, faute] = [mots.findIndex((m) => /^souris.webp arrête le coup/.test(m)), mots.findIndex((m) => /Fausse note/.test(m))];
   assert.ok(pare >= 0 && faute > pare, `le premier coup est arrêté, pas le deuxième : ${mots.slice(0, 8).join(' | ')}`);
 }, { profil: { heros: { actif: true, gagne: 60, objets: ['souris'], porte: { compagnon: 'souris' } } } });
 

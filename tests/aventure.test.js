@@ -314,7 +314,7 @@ test('images des monstres : chaque image existe, est légère et se trouve dans 
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   assert.ok(IMAGES_MONSTRES.length >= 33);
   assert.equal(imageObjet(objet('souris')), 'images/objets/souris.webp');
-  assert.equal(imageObjet(objet('chat')), null);
+  assert.equal(imageObjet(objet('feu')), null);
   for (const chemin of [...IMAGES_MONSTRES, ...IMAGES_OBJETS]) {
     const taille = fs.statSync(new URL(`../${chemin}`, import.meta.url)).size;
     assert.ok(taille > 1000 && taille < 80000, `${chemin} : ${taille} octets`);
