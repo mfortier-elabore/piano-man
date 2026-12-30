@@ -475,3 +475,45 @@ test('duel d’impro : un solo chacun, le mieux noté avance, et des solos parei
   assert.deepEqual(duel(faible, AIR).slice(0, 2), [false, 1]);
   assert.deepEqual(duel(AIR, AIR).slice(0, 2), ['egalite', null]);
 });
+
+test('impro : une bonne note plaquée avec d’autres pare, dans n’importe quel ordre ; taper partout, non', () => {
+  const parerAvec = (ajouts) => {
+    const c = new CombatImpro(grille('conquete'));
+    const { parade } = c.echange;
+    c.avancer(parade.debut);
+    c.attendues = [{ t: 0, midi: 64, duree: 1, faite: false }, { t: 0.5, midi: 67, duree: 1, faite: false }, { t: 1, midi: 72, duree: 1, faite: false }];
+    for (const n of c.attendues) ajouts.map((d) => n.midi + d).sort((a, b) => a - b).forEach((m, i) => c.note(m, parade.debut + n.t + 0.01 * i));
+    return c.partRejouee;
+  };
+  for (const ajouts of [[0], [0, 4], [0, -3], [0, 7], [0, 12], [0, 1], [-12, 0, 3, 7], [-24, -12, -5, 0, 4, 9]]) assert.equal(parerAvec(ajouts), 1, String(ajouts));
+  assert.equal(parerAvec([-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5]), 0);
+  assert.equal(parerAvec([-1, 1]), 0, 'sans la bonne note, ce sont des fautes');
+});
+
+test('impro : une note entendue trop tôt dans un accord peut encore être jouée au bon moment', () => {
+  const c = new CombatImpro(grille('conquete'));
+  const { parade } = c.echange;
+  c.avancer(parade.debut);
+  c.attendues = [{ t: 0, midi: 60, duree: 1, faite: false }, { t: 1, midi: 64, duree: 1, faite: false }];
+  for (const [m, t] of [[64, 0.1], [60, 0.12], [64, 1]]) c.note(m, parade.debut + t);
+  assert.equal(c.partRejouee, 1);
+});
+
+test('impro : dans un accord, une note étrangère est portée par les autres ; en duel, l’accord compte surtout par le haut', () => {
+  const c = new CombatImpro(grille('conquete')); // la mineur
+  const { impro } = c.echange;
+  c.avancer(impro.debut);
+  for (const m of [66, 69, 73]) c.note(m, impro.debut + 0.01 * (m - 66));
+  assert.ok(c.jouees.every((n) => n.genre), 'aucune ne glisse');
+  const d = new DuelImpro(grille('conquete'));
+  const { impro: i, parade } = d.echange;
+  d.avancer(i.debut);
+  for (const [t, ...l] of [[0, 60, 64, 69], [2, 57, 64, 72], [4, 62, 65, 69], [6, 60, 65, 72]]) l.forEach((m, k) => d.note(m, i.debut + t + 0.02 * k));
+  d.avancer(i.fin + 0.5);
+  assert.equal(d.motif.length, 12);
+  d.avancer(parade.debut);
+  for (const [t, m] of [[0, 69], [2, 72], [4, 69], [6, 72]]) d.note(m, parade.debut + t);
+  assert.ok(d.partRejouee > 0.59, 'la mélodie seule vaut déjà plus de la moitié');
+  for (const [t, ...l] of [[0, 60, 64], [2, 57, 64], [4, 62, 65], [6, 60, 65]]) for (const m of l) d.note(m, parade.debut + t + 0.03);
+  assert.equal(Math.round(d.partRejouee * 100), 100);
+});

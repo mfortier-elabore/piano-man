@@ -1014,7 +1014,7 @@ essai('mise à jour : les morceaux importés avec une ancienne version restent',
 
 const seances = (page) => page.evaluate(async () => (await import('/src/stockage.js')).seances());
 
-/** Joue le combat d'impro : le motif au bon moment, puis un arpège de l'accord éclairé. */
+/** Joue le combat d'impro, toujours à plusieurs notes à la fois : le motif au bon moment, puis un arpège de l'accord éclairé. */
 const joueurImpro = () => {
   const faites = new Set();
   window.annonces = [];
@@ -1031,13 +1031,13 @@ const joueurImpro = () => {
     const pos = seance.position(performance.now());
     if (combat.phase === 'parade') {
       const n = combat.attendues.find((x) => !x.faite && !x.essayee && pos >= combat.echange.parade.debut + x.t);
-      if (n) { n.essayee = true; appuyer(n.midi); }
+      if (n) { n.essayee = true; appuyer(n.midi - 4); appuyer(n.midi); appuyer(n.midi - 12); }
     } else if (combat.libre) {
       const t = Math.floor(pos);
       if (faites.has(t) || t < combat.place.debut || t % 4 === 3) return;
       faites.add(t);
       const touches = ecran.aJouer(pos).map((x) => x.midi).filter((m) => m >= 60).sort((a, c) => a - c);
-      appuyer(touches[t % 4]);
+      appuyer(touches[t % 4]); appuyer(touches[t % 4] - 12); appuyer(touches[t % 4] - 5); // un accord plaqué, à chaque fois
     }
   };
   suivre();

@@ -1,5 +1,5 @@
 // Fonctionnement hors ligne. Changer VERSION à chaque publication.
-const VERSION = 'piano-man-67';
+const VERSION = 'piano-man-69';
 const FICHIERS = [
   './', 'index.html', 'styles.css', 'test-midi.html', 'chant/', 'chant/page.js', 'chant/phrase.js', 'manifest.webmanifest',
   ...['araignee', 'baleine', 'bison', 'canot-volant', 'champignon', 'chauve-souris', 'colosse', 'croco', 'diplodocus', 'dragon', 'dragon-virtuose', 'elephant', 'fantome', 'geant-givre', 'gobelin', 'gorille', 'kraken', 'limace', 'loup', 'maestro', 'mammouth', 'meduse', 'ogre', 'orignal', 'rat', 'requin', 'rhinoceros', 'roi-crapaud', 'scorpion', 'squelette', 'troll', 'tyran', 'vampire', 'zombi'].map((n) => `images/monstres/${n}.webp`),

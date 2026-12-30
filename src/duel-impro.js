@@ -76,7 +76,7 @@ export class DuelImpro extends Jeu {
   reprendre() {
     if (this.avant !== undefined) this.equilibre = this.avant;
     this.avant = this.equilibre;
-    Object.assign(this, { jouees: [], tenues: new Map(), combos: 0, motif: [], attendues: [], fautes: 0, phase: 'impro', pret: false, premier: null, verdict: null });
+    Object.assign(this, { jouees: [], tenues: new Map(), combos: 0, motif: [], attendues: [], fautes: 0, geste: null, phase: 'impro', pret: false, premier: null, verdict: null });
   }
 
   note(midi, t, velocite = 88) {
