@@ -57,7 +57,8 @@ async function lancer(nom, action, { profil = {}, viewport = { width: 1280, heig
 const enfoncer = (page, m, canal) => page.evaluate(([n, c]) => { fauxPiano.enfoncer(n, c); setTimeout(() => fauxPiano.relacher(n, c), 90); }, [m, canal]);
 const envoisNotes = (page) => page.evaluate(() => fauxPiano.envois.filter((e) => (e.d[0] & 0xf0) === 0x90).map((e) => e.d));
 const etat = (page) => page.evaluate(() => JSON.parse(localStorage['piano-man:v1']));
-const ouvrir = async (page, id) => { await page.click('nav [data-a=morceaux]'); await page.click(`[data-id="${id}"]`); await page.waitForSelector('canvas'); };
+const rayon = async (page, cle, onglet = 'morceaux') => { await page.click(`nav [data-a=${onglet}]`); await page.click(`[data-a=rayon][data-r=${cle}]`); await page.waitForSelector('.titre-rayon'); };
+const ouvrir = async (page, id) => { await rayon(page, MORCEAUX[id].groupe); if (await page.$('[data-a=tout-voir]')) await page.click('[data-a=tout-voir]'); await page.click(`.cadre [data-id="${id}"]`); await page.waitForSelector('canvas'); };
 /** Joue tout un morceau en mode attente, sans tenir compte du rythme. */
 async function toutJouer(page, id, mains = 'DG', depuis = 0) {
   const groupes = [];
@@ -744,11 +745,11 @@ essai('écho du piano et sonorités superposées : ignorés', async (page) => {
 essai('morceaux : styles, filtre par niveau, un nouvel air joué au complet', async (page) => {
   await page.click('nav [data-a=morceaux]');
   await page.waitForSelector('[data-a=niveau]');
-  assert.ok(await page.locator('[data-a=morceau]').count() >= 60);
+  assert.equal(await page.locator('.porte').count(), 8);
   await page.click('[data-a=niveau][data-n="1"]');
   assert.equal(await page.locator('.cadre[data-niveau="3"]:visible').count(), 0);
   assert.ok(await page.locator('.cadre[data-niveau="1"]:visible').count() > 10);
-  await page.click('[data-id="bergere-noel"]');
+  await page.click('.cadre [data-id="bergere-noel"]');
   await page.waitForSelector('canvas');
   await toutJouer(page, 'bergere-noel');
   await page.waitForSelector('.resultat', { timeout: 9000 });
@@ -857,7 +858,7 @@ function zip(fichiers) {
 const importes = (page) => page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('piano-man'); r.onsuccess = () => { const q = r.result.transaction('morceaux').objectStore('morceaux').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; }));
 
 essai('import : MIDI, MusicXML, MXL, fichier invalide, retrait', async (page) => {
-  await page.click('nav [data-a=morceaux]');
+  await rayon(page, 'famille');
   const joie = MORCEAUX['joie-deux'];
   const midi = ecrireMidi(['D', 'G'].map((m, i) => ({ nom: m, canal: i, notes: joie.notes.filter((n) => n.main === m) })), { bpm: 84 });
   await page.setInputFiles('input[type=file]', { name: 'Ma chanson.mid', mimeType: 'audio/midi', buffer: Buffer.from(midi) });
@@ -887,7 +888,7 @@ essai('import : MIDI, MusicXML, MXL, fichier invalide, retrait', async (page) =>
 
 essai('import de plusieurs fichiers : dossier, doublon, fichier illisible, puis titre et image changés', async (page) => {
   const fichier = (nom, id) => ({ name: nom, mimeType: '', buffer: Buffer.from(ecrireMidi(['D', 'G'].map((m, i) => ({ nom: m, canal: i, notes: MORCEAUX[id].notes.filter((n) => n.main === m) })))) });
-  await page.click('nav [data-a=morceaux]');
+  await rayon(page, 'famille');
   await page.setInputFiles('input[type=file]', [fichier('Un_air.mid', 'joie-deux'), fichier('Deux.mid', 'menuet'), { name: 'photo.mid', mimeType: '', buffer: Buffer.from('MThdnimporte') }]);
   await page.waitForSelector('text=2 morceaux à ajouter');
   await page.waitForSelector('text=photo.mid');
@@ -1260,7 +1261,7 @@ essai('quatre mains : la pause permet d’aller à la section suivante', async (
 });
 
 essai('morceaux : en pause, on recule, on avance ou on choisit une mesure', async (page) => {
-  await page.click('nav [data-a=morceaux]');
+  await rayon(page, 'comptines');
   await page.locator('.tuile[data-id]').first().click();
   await page.waitForSelector('canvas');
   await page.click('[data-a=pause]');
@@ -1403,7 +1404,7 @@ essai('envoyer une leçon : message à la connexion, réussite annoncée au cré
     await stock.garderMorceau({ id: 'maison-a', titre: 'Air de Test', icone: '🚀', auteur: 'Test', maison: true, quintes: 0, notes, mesures: [{ debut: 0, duree: 4, num: 4, den: 4, numero: 1 }], tempos: [{ temps: 0, bpm: 120 }], symboles: [], longueur: 4 });
   });
   const changer = async (nom) => { await page.click('[data-a=profils]'); await page.click(`.profil:has-text("${nom}")`); await page.waitForSelector('.entete, [data-a=suite]'); if (await page.$('[data-a=suite]')) await page.click('[data-a=suite]'); await page.waitForSelector('[data-courrier] button'); };
-  await page.click('nav [data-a=morceaux]');
+  await rayon(page, 'famille');
   await page.click('.cadre:has-text("Air de Test") [data-a=envoyer]');
   await page.click('.principal');
   await page.waitForSelector('text=Choisis au moins une personne');
@@ -1450,10 +1451,42 @@ essai('envoyer une leçon : message à la connexion, réussite annoncée au cré
   assert.equal(await page.locator('.courrier').count(), 0);
 });
 
+essai('rayons : une porte, les petits voient d’abord les faciles, préférés gardés, retour à sa place', async (page) => {
+  await rayon(page, 'comptines');
+  assert.equal(await page.locator('.unite').count(), 1);
+  await rayon(page, 'classiques');
+  assert.equal(await page.locator('.unite').count(), 2, 'deux faciles, ce n’est pas un choix');
+  await page.click('[data-a=tout-voir]');
+  await page.waitForSelector('.unite >> nth=2');
+  await page.click('.coeur[data-id=canon]');
+  assert.equal(await page.getAttribute('.coeur[data-id=canon]', 'aria-pressed'), 'true');
+  await page.click('.tuile[data-id=canon]');
+  await page.waitForSelector('canvas');
+  await page.click('[data-a=retour]');
+  await page.waitForSelector('.tuile[data-id=canon]');
+  assert.ok(await page.evaluate(() => { const r = document.querySelector('.tuile[data-id=canon]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), 'à l’écran');
+  await page.click('[data-r=""]');
+  await page.waitForSelector('.raccourcis:has-text("Préféré"):has-text("Canon")');
+  assert.ok((await etat(page)).profils[0].favoris.canon > 0);
+  await page.click('[data-r=favoris]');
+  await page.waitForSelector('.titre-rayon');
+  assert.equal(await page.locator('.tuile').count(), 1);
+  for (const [width, height] of [[1280, 752], [800, 1280], [390, 800], [780, 360]]) {
+    await page.setViewportSize({ width, height });
+    for (const onglet of ['morceaux', 'chant']) for (const r of ['', 'ancienne', 'famille']) {
+      await page.click(`nav [data-a=${onglet}]`);
+      if (r) await page.click(`[data-r=${r}]`);
+      await attendre(100);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${onglet} ${r} ${width}`);
+      await page.screenshot({ path: `/tmp/rayons-${onglet}-${r || 'portes'}-${width}.png` });
+    }
+  }
+}, { profil: { petit: true, essais: { choux: { n: 1, dernier: 5 } }, morceaux: { choux: 1, clair: 3 } } });
+
 essai('recherche : morceaux, grilles et chansons, avec ou sans accents', async (page) => {
   await page.click('nav [data-a=morceaux]');
   await page.waitForSelector('.recherche');
-  const tout = await page.locator('.tuile:visible').count();
+  assert.equal(await page.locator('.tuile').count(), 0, 'les portes seulement');
   await page.fill('.recherche', 'menuet');
   const trouves = await page.locator('.tuile:visible').count();
   assert.ok(trouves >= 1 && trouves < 10, String(trouves));
@@ -1461,7 +1494,8 @@ essai('recherche : morceaux, grilles et chansons, avec ou sans accents', async (
   await page.fill('.recherche', 'xyzzy');
   assert.ok(await page.locator('.rien').isVisible());
   await page.fill('.recherche', '');
-  assert.equal(await page.locator('.tuile:visible').count(), tout);
+  assert.equal(await page.locator('.tuile:visible').count(), 0);
+  assert.equal(await page.locator('.porte:visible').count(), 8);
   await page.click('nav [data-a=improviser]');
   await page.waitForSelector('#emotion .tuile');
   await page.fill('.recherche', 'pirates');
@@ -1616,7 +1650,7 @@ essai('leçon maison : un joueur enregistre un air, un autre l’apprend', async
     await page.click(`[data-a=choisir]:has-text("${nom}")`);
     await page.waitForSelector('[data-a=ouvrir], .entete');
     if (await page.$('[data-a=ouvrir]')) { await page.click('[data-a=ouvrir]'); await page.click('text=Continuer'); }
-    await page.click('nav [data-a=morceaux]');
+    await rayon(page, 'famille');
   };
   await entrer('Test');
   await page.click('[data-a=creer]');
