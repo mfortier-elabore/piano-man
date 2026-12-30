@@ -956,12 +956,12 @@ function combat(id, m, suivant = null, tracer = false, boss = null) {
   if (!aventure.heros(profil).actif) return {};
   const { niveau = 1 } = m;
   const ampleur = ampleurDe(m);
-  const { dessins, bonus, teintes, pouvoirs, aides, element } = aventure.attirail(profil);
+  const { dessins, bonus, teintes, pouvoirs, aides, eclats, element } = aventure.attirail(profil);
   const monstre = boss ? aventure.bossDe(boss) : aventure.monstreDe(id, niveau);
   // Des notes de l'élément que le monstre craint frappent plus fort.
   const touche = element === monstre.faiblesse;
   return { aventure: {
-    attirail: dessins, bonus, teintes, aides, rage: boss ? aventure.RAGE_BOSS : aventure.rageDe(niveau, ampleur), monstre, element,
+    attirail: dessins, bonus, teintes, aides, eclats, rage: boss ? aventure.RAGE_BOSS : aventure.rageDe(niveau, ampleur), monstre, element,
     pouvoirs: touche ? { ...pouvoirs, faiblesse: aventure.FAIBLESSE } : pouvoirs,
     suivant: suivant && aventure.monstreDe(suivant.id, suivant.niveau),
     // L'or du combat en cours, et ce que le héros possède : le tas et la fin montrent les vrais montants.

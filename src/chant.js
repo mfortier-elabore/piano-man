@@ -3,6 +3,7 @@
 
 import { Ambiance } from './ambiance.js';
 import { Arene, Geant } from './arene.js';
+import { assaille, declencher } from './eclats.js';
 import { Combat, OR_NIVEAU, PARFAIT_MS, SEUILS, etoilesContinues, partGagnee } from './aventure.js';
 import { allure, transposer } from './chansons.js';
 import { COULEURS } from './scene.js';
@@ -615,7 +616,15 @@ export class LecteurChant {
       const fort = special || critique;
       arene.animer(fort ? 'special' : 'touche', !combat.feroce ? '' : special ? 'Coup spécial !' : critique ? 'COUP CRITIQUE !' : parfait ? 'Parfait !' : 'Juste !');
       arene.degats(degats, 'monstre', fort);
-      if (fort) { this.suiteCritiques += 1; geant.critique(this.xIci, this.yDe(n.midi), maintenant, special ? 'COUP SPÉCIAL !' : 'COUP CRITIQUE !', this.suiteCritiques); } else { this.suiteCritiques = 0; geant.reagir('touche', maintenant); }
+      if (fort) {
+        this.suiteCritiques += 1;
+        const { mot, montrer, tonnerre } = declencher(this.aventure.eclats, special, critique);
+        geant.critique(this.xIci, this.yDe(n.midi), maintenant, mot ?? (special ? 'COUP SPÉCIAL !' : 'COUP CRITIQUE !'), this.suiteCritiques, montrer);
+        // Sans écouteurs, le micro prendrait le tonnerre pour la voix.
+        if (tonnerre && this.reglages.ecouteurs) this.son.tonnerre(tonnerre);
+      } else { this.suiteCritiques = 0; geant.reagir('touche', maintenant); }
+      const { attaque } = this.aventure.aides ?? {};
+      if (attaque && assaille(combat.serie)) geant.assaut(attaque, maintenant);
     }
     arene.montrerVie();
   }
