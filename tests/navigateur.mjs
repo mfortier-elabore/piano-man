@@ -2186,6 +2186,25 @@ essai('leçon de position : rappel de posture, main posée, touches, puis l’ai
   await page.waitForSelector('canvas.pose');
 }, { profil: { posture: true, toutOuvert: false, heros: { actif: true }, lecons: { l01: 3, l02: 3, l03: 3, l04: 3, l05: 3, l06: 3 } } });
 
+essai('mains sur la partition : le doigt attendu ne se montre qu’après trois secondes d’hésitation', async (page) => {
+  const doigts = await page.evaluate(async () => {
+    const [{ Scene }, { Moteur }, { MORCEAUX }] = await Promise.all(['scene', 'moteur', 'lecons'].map((m) => import(`/src/${m}.js`)));
+    const voir = (vue) => {
+      const canvas = Object.assign(document.createElement('canvas'), { style: 'width:1200px;height:600px' });
+      document.body.append(canvas);
+      const moteur = new Moteur(MORCEAUX.mouton, { mode: 'attente', mains: 'D', envoyer() {}, signaler() {} });
+      moteur.demarrer(0);
+      for (let t = 0; t <= 5000; t += 50) moteur.avancer(t); // la première note attend
+      const scene = new Scene(canvas, MORCEAUX.mouton, { vue, montrerMains: 'main' });
+      let rouges = [];
+      scene.bout = (p, d, actif) => { if (actif) rouges.push(d + 1); };
+      return [10000, 12500, 13500].map((t) => { rouges = []; scene.dessiner(moteur, t); return rouges.join(); });
+    };
+    return { portee: voir('portee'), chute: voir('chute') };
+  });
+  assert.deepEqual(doigts, { portee: ['', '', '3'], chute: ['3', '3', '3'] });
+});
+
 essai('mains sur le clavier : trois affichages, retenus', async (page) => {
   await ouvrir(page, 'ane');
   const bouton = '[data-a=montrer-mains]';
