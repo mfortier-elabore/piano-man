@@ -50,6 +50,17 @@ export const MORCEAUX = Object.fromEntries([
     D: `C4:1.5^2 D4:.5^3 E4^4 E4^4 | D4:.5^3 C4:.5^2 D4:.5^3 E4:.5^4 C4^2 G3^1 |
         C4:1.5^2 D4:.5^3 E4^4 E4^4 | D4:.5^3 C4:.5^2 D4:.5^3 E4:.5^4 C4:2^2`,
     accords: 'C G:2 C:2 C G:2 C:2' }),
+  // Position des mains : une place, puis les déplacements. « > » dit où la main se pose.
+  ecrire({ id: 'ex-demenage', titre: 'On déménage', tempo: 72, posD: 'C4',
+    D: 'C4 D4 E4 F4 | G4:2 R:2 | >G4 G4 A4 B4 C5 | D5:2 R:2 | D5 C5 B4 A4 | G4:2 R:2 | >C4 G4 F4 E4 D4 | C4:4',
+    accords: 'C C G G G G G7 C' }),
+  ecrire({ id: 'ex-pouce', titre: 'Le pouce passe dessous', tempo: 66,
+    D: `C4^1 D4^2 E4:2^3 | F4:4^1 | C4^1 D4^2 E4:2^3 | F4:4^1 | C4^1 D4^2 E4^3 F4^1 | G4^2 A4^3 B4^4 C5^5 |
+        C5^5 B4^4 A4^3 G4^2 | F4^1 E4^3 D4^2 C4^1`,
+    accords: 'C F C F C G7:2 C:2 C:2 G7:2 F:1 C:3' }),
+  ecrire({ id: 'ex-gauche-demenage', titre: 'La gauche déménage', tempo: 72, quintes: -1, posG: 'C3', basAccords: 60,
+    G: 'C3 D3 E3 F3 | G3:2 R:2 | >F2 C3 Bb2 A2 G2 | F2:2 R:2 | F2 G2 A2 Bb2 | C3:2 R:2 | >C3 G3 F3 E3 D3 | C3:4',
+    accords: 'C C F F F C G7 C' }),
   ecrire({ id: 'ex-deux', titre: 'Chacune son tour', tempo: 76, posD: 'C4', posG: 'C3',
     D: 'C4 D4 E4:2 | R:4 | E4 F4 G4:2 | R:4 | C4:4 | E4:4 | G4:4 | C4:4',
     G: 'R:4 | C3 D3 E3:2 | R:4 | E3 F3 G3:2 | C3:4 | C3:4 | G3:4 | C3:4' }),
@@ -120,6 +131,14 @@ export const MORCEAUX = Object.fromEntries([
 
 const jouer = (morceau, options = {}) => ({ type: 'jouer', morceau, ...options });
 
+/** Les cinq touches d'une main posée à partir de « bas », du pouce au petit doigt. */
+const place = (main, bas) => { const t = [0, 2, 4, 5, 7].map((d) => bas + d); return { main, touches: main === 'D' ? t : t.reverse() }; };
+/** L'enfant regarde la main posée, puis compare avec la sienne : le piano ne sait pas quel doigt joue. */
+const regarder = (main, bas, texte) => ({ type: 'image', dessin: 'pose', pose: place(main, bas), doigts: [1, 2, 3, 4, 5], texte });
+const poser = (main, bas, texte) => { const pose = place(main, bas); return { type: 'trouver', pose, touches: [...pose.touches], texte }; };
+// Une leçon de position ne barre jamais la route aux autres (position: true), et s'apprend sans monstre (calme: true).
+const calme = (morceau, options) => jouer(morceau, { calme: true, ...options });
+
 export const PARCOURS = [
   { titre: 'Découvrir le clavier', couleur: 'ambre', lecons: [
     { id: 'l01', icone: '🎹', titre: 'Le do du milieu', etapes: [
@@ -128,7 +147,7 @@ export const PARCOURS = [
       jouer('ex-do'),
     ] },
     { id: 'l02', icone: '🪜', titre: 'Do, ré, mi', etapes: [
-      { type: 'image', dessin: 'main', main: 'D', doigts: [1, 2, 3], texte: 'Trois doigts, trois touches voisines.' },
+      { type: 'image', dessin: 'pose', pose: place('D', 60), doigts: [1, 2, 3], texte: 'Trois doigts, trois touches voisines.' },
       { type: 'trouver', touches: [60, 62, 64], texte: 'Joue do, ré, mi.' },
       jouer('ex-doremi'),
     ] },
@@ -138,20 +157,51 @@ export const PARCOURS = [
   ] },
   { titre: 'Cinq doigts', couleur: 'corail', lecons: [
     { id: 'l04', icone: '🖐️', titre: 'Fa et sol', etapes: [
-      { type: 'image', dessin: 'main', main: 'D', doigts: [1, 2, 3, 4, 5], texte: 'Cinq doigts, un par touche : do, ré, mi, fa, sol.' },
+      { type: 'image', dessin: 'pose', pose: place('D', 60), doigts: [1, 2, 3, 4, 5], texte: 'Cinq doigts, un par touche : do, ré, mi, fa, sol.' },
       { type: 'trouver', touches: [60, 62, 64, 65, 67], texte: 'Joue les cinq touches.' },
       jouer('ex-cinq'),
     ] },
     { id: 'l05', icone: '☀️', titre: 'Ode à la joie', etapes: [jouer('joie', { mode: 'ecoute' }), jouer('joie'), jouer('joie', { mode: 'tempo', vitesse: 0.8 })] },
     { id: 'l06', icone: '🔔', titre: 'Vive le vent', etapes: [jouer('vent', { mode: 'ecoute' }), jouer('vent'), jouer('vent', { mode: 'tempo', vitesse: 0.8 })] },
   ] },
+  { titre: 'Les maisons de la main', couleur: 'sable', lecons: [
+    { id: 'p01', position: true, icone: '🏠', titre: 'La maison de do', etapes: [
+      regarder('D', 60, 'Voici la maison de do : le pouce sur do, un doigt par touche. Pose ta main pareil.'),
+      poser('D', 60, 'Joue un doigt à la fois. Les autres restent posés sur leur touche.'),
+      calme('saints'),
+    ] },
+    { id: 'p02', position: true, icone: '🏡', titre: 'La maison de fa', etapes: [
+      regarder('D', 65, 'Le pouce va sur fa. Le doigt 4 se pose sur une touche noire.'),
+      poser('D', 65, 'Trouve la maison de fa, puis joue ses cinq touches.'),
+      calme('fontaine'),
+    ] },
+    { id: 'p03', position: true, icone: '🏘️', titre: 'La maison de sol', etapes: [
+      regarder('D', 67, 'Le pouce va sur sol. Un doigt par touche, sans trou.'),
+      poser('D', 67, 'Trouve la maison de sol, puis joue ses cinq touches.'),
+      calme('dagobert'),
+    ] },
+    { id: 'p04', position: true, icone: '🚚', titre: 'On déménage', etapes: [
+      poser('D', 60, 'Commence dans la maison de do.'),
+      poser('D', 67, 'Déménage : toute la main glisse jusqu’à sol.'),
+      calme('ex-demenage', { mode: 'ecoute' }), calme('ex-demenage'),
+    ] },
+    { id: 'p05', position: true, icone: '🐴', titre: 'Mon âne', etapes: [
+      poser('D', 62, 'Le pouce sur ré. C’est la maison du début.'),
+      calme('ane', { mode: 'ecoute' }), calme('ane'),
+    ] },
+  ] },
   { titre: 'La main gauche', couleur: 'bleu', lecons: [
     { id: 'l07', icone: '👋', titre: 'Bonjour, main gauche', etapes: [
-      { type: 'image', dessin: 'main', main: 'G', doigts: [5, 4, 3, 2, 1], texte: 'À gauche, le petit doigt joue le do.' },
+      { type: 'image', dessin: 'pose', pose: place('G', 48), doigts: [5], texte: 'À gauche, le petit doigt joue le do.' },
       { type: 'trouver', touches: [48, 50, 52, 53, 55], texte: 'Joue de do à sol, plus bas sur le clavier.' },
       jouer('ex-gauche'),
     ] },
     { id: 'l08', icone: '🎩', titre: 'J’ai du bon tabac', etapes: [jouer('tabac', { mode: 'ecoute' }), jouer('tabac'), jouer('tabac', { mode: 'tempo', vitesse: 0.8 })] },
+    { id: 'p06', position: true, icone: '🧳', titre: 'La gauche déménage', etapes: [
+      poser('G', 48, 'La main gauche commence dans la maison de do. Le pouce joue en premier.'),
+      poser('G', 41, 'Déménage vers la gauche : le petit doigt arrive sur fa.'),
+      calme('ex-gauche-demenage', { mode: 'ecoute' }), calme('ex-gauche-demenage'),
+    ] },
   ] },
   { titre: 'Lire la partition', couleur: 'vert', lecons: [
     { id: 'l09', icone: '🎼', titre: 'Lignes et interlignes', etapes: [
@@ -162,6 +212,16 @@ export const PARCOURS = [
     { id: 'l11', icone: '🐦', titre: 'Alouette', etapes: [
       { type: 'trouver', touches: [60, 62, 64, 60, 55], texte: 'Pose le doigt 2 sur le do. Le pouce ira chercher le sol.' },
       jouer('alouette', { vue: 'portee' }), jouer('alouette', { vue: 'portee', mode: 'tempo', vitesse: 0.75 }),
+    ] },
+    { id: 'p07', position: true, icone: '🚇', titre: 'Le pouce passe dessous', etapes: [
+      { type: 'trouver', pose: { main: 'D', touches: [60, 62, 64, 65, 67] }, touches: [60, 62, 64], texte: 'Joue do, ré, mi avec 1, 2, 3.' },
+      { type: 'trouver', pose: { main: 'D', touches: [65, 67, 69, 71, 72] }, touches: [65], texte: 'Le pouce passe sous le doigt 3 et joue fa. La main le suit.' },
+      calme('ex-pouce', { mode: 'ecoute' }), calme('ex-pouce'),
+    ] },
+    { id: 'p08', position: true, icone: '👑', titre: 'Le bon roi Wenceslas', etapes: [
+      poser('D', 60, 'L’air commence dans la maison de do.'),
+      poser('D', 65, 'Au milieu, la main monte dans la maison de fa.'),
+      calme('wenceslas', { mode: 'ecoute' }), calme('wenceslas'),
     ] },
   ] },
   { titre: 'Les deux mains', couleur: 'violet', lecons: [

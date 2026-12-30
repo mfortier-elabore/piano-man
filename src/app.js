@@ -21,6 +21,8 @@ import { proposerRoles } from './fichier-midi.js';
 import { MAX_FICHIERS, TYPES, lireFichier, preparer, ranger, signature } from './importation.js';
 import { IMAGES, PAS, composerLecon, etapesMaison, proposer } from './lecon-maison.js';
 import { nomNote } from './musique.js';
+import { peindrePose } from './mains.js';
+import { rappel } from './posture.js';
 import { doublons, ecrireCode, synchro } from './synchro.js';
 import * as stock from './stockage.js';
 import * as courrier from './messages.js';
@@ -305,7 +307,14 @@ async function ecranPiano(suite, revoir = false) {
 
 /* ---------- Accueil ---------- */
 
-const ouverte = (i) => profil.toutOuvert || i === 0 || (profil.lecons[LECONS[i - 1].id] ?? 0) > 0;
+// Une leçon s'ouvre après la précédente. Les leçons de position peuvent être sautées : elles ne ferment rien de ce qui était ouvert.
+const faite = (l) => (profil.lecons[l.id] ?? 0) > 0;
+const ouverte = (i) => {
+  if (profil.toutOuvert || i === 0 || LECONS.slice(i).some(faite)) return true;
+  if (LECONS[i].position) return faite(LECONS[i - 1]);
+  const avant = LECONS.slice(0, i);
+  return avant.slice(avant.findLastIndex((l) => !l.position)).some(faite);
+};
 const prochaine = () => { const i = LECONS.findIndex((l) => !profil.lecons[l.id]); return i < 0 ? null : i; };
 
 /** L'or du joueur, sous son nom, quand il est en aventure. */
@@ -1066,6 +1075,26 @@ async function ecranCorbeille(retour) {
   surveillerEntete(signal, '');
 }
 
+/* ---------- Posture ---------- */
+
+/** Montre un geste, puis lance la suite. Rend faux s'il n'y a rien à rappeler. */
+function rappelerPosture(suite) {
+  // La toute première leçon mène droit à la musique.
+  if (profil.posture === false || profil.chante || essai || !LECONS.some(faite)) return false;
+  const r = rappel(reglages.postures?.[profil.id], Date.now());
+  if (!r) return false;
+  reglages.postures = { ...reglages.postures, [profil.id]: r.suivi };
+  stock.sauver();
+  const signal = ecran(`<main class="etape"><header class="barre">
+      <button class="rond" data-a="retour" aria-label="Retour">${ICONES.retour}</button><h1>${r.titre}</h1><span></span></header>
+    <div class="tableau">${dessins.posture(r.geste)}</div><p class="consigne">${r.texte}</p>
+    <button class="gros" data-a="suite" aria-label="Je suis prêt">${ICONES.jouer}<small>${touchDo}</small></button></main>`, { retour: ecranAccueil, suite: () => suite() });
+  piano.viser([60]);
+  const depuis = performance.now();
+  piano.addEventListener('note', ({ detail: d }) => { if (d.on && (d.midi === 60 || (piano.petit && d.midi % 12 === 0)) && performance.now() - depuis > 700) suite(); }, { signal });
+  return true;
+}
+
 /* ---------- Leçons ---------- */
 
 const optionsJeu = () => ({
@@ -1114,6 +1143,7 @@ function sansMonstre(etapes, n) {
 }
 
 function lancerLecon(i, n = 0, meilleure = 0) {
+  if (n === 0 && rappelerPosture(() => lancerLecon(i))) return undefined;
   const lecon = LECONS[i];
   const etape = lecon.etapes[n];
   if (!etape) return finLecon(i, meilleure);
@@ -1122,11 +1152,11 @@ function lancerLecon(i, n = 0, meilleure = 0) {
   if (etape.type === 'image') return ecranImage(lecon, etape, guide, suite);
   if (etape.type === 'trouver') return ecranTrouver(lecon, etape, guide, suite);
   let resultat = meilleure;
-  const { morceau, type: _, ...reste } = etape;
+  const { morceau, type: _, calme, ...reste } = etape;
   let lecteur = null;
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurMorceau(racine, {
-    ...optionsJeu(), ...(sansMonstre(lecon.etapes, n) ? {} : combat(morceau, MORCEAUX[morceau])), ...reste, morceau: MORCEAUX[morceau], titre: lecon.titre, guide,
+    ...optionsJeu(), ...(calme || sansMonstre(lecon.etapes, n) ? {} : combat(morceau, MORCEAUX[morceau])), ...reste, morceau: MORCEAUX[morceau], titre: lecon.titre, guide,
     // Le dernier jeu compte ; terminer vaut toujours au moins une étoile.
     surFin: (bilan, mode) => { if (mode !== 'ecoute') resultat = Math.max(1, bilan.etoiles); },
     surSuite: () => suite(resultat),
@@ -1144,16 +1174,28 @@ function cadre(lecon, etape, guide, corps, pied) {
 
 function ecranImage(lecon, etape, guide, suite) {
   const noms = profil.notes;
-  const dessin = etape.dessin === 'main' ? dessins.main(etape)
+  const dessin = etape.dessin === 'pose' ? situer(cadrage(etape.pose.touches)) + TOILE
     : etape.dessin === 'portee' ? dessins.portee({ notes: etape.notes, noms })
       : situer(cadrage(etape.touches)) + dessins.clavier({ ...cadrage(etape.touches), noms, etats: new Map(etape.touches.map((m) => [m, 'cible'])) });
   if (etape.touches) piano.viser([...etape.touches, 60]);
   const signal = ecran(cadre(lecon, etape, guide, dessin,
     `<button class="gros" data-a="suite" aria-label="Continuer">${ICONES.jouer}<small>${touchDo}</small></button>`),
   { retour: ecranAccueil, suite: () => suite() });
+  if (etape.pose) { piano.viser([...etape.pose.touches, 60]); toilePose(signal, () => ({ pose: etape.pose, doigts: etape.doigts })); }
   // Le do du milieu fait avancer : les mains restent au piano.
   const depuis = performance.now();
   piano.addEventListener('note', ({ detail: d }) => { if (d.on && (d.midi === 60 || (piano.petit && d.midi % 12 === 0)) && performance.now() - depuis > 700) suite(); }, { signal });
+}
+
+const TOILE = '<canvas class="pose" role="img" aria-label="La main posée sur le clavier"></canvas>';
+/** Garde l'image de la main à jour quand l'écran change de taille. Rend la fonction qui la repeint. */
+function toilePose(signal, etat) {
+  const nommer = profil.notes === 'aucun' ? null : (m) => nomNote(m, 0, profil.notes === 'lettres' ? 'lettres' : 'solfege');
+  const peindre = () => { const t = racine.querySelector('canvas.pose'); if (t && !signal.aborted) peindrePose(t, { ...etat(), nommer }); };
+  window.addEventListener('resize', peindre, { signal });
+  document.fonts?.ready.then(peindre);
+  peindre();
+  return peindre;
 }
 
 const situer = ({ bas, haut }) => dessins.apercu(bas, haut);
@@ -1168,9 +1210,10 @@ function ecranTrouver(lecon, etape, guide, suite) {
   let k = 0;
   let fleche = null;
   let minuterie = 0;
-  const vue = cadrage(etape.touches);
+  const vue = cadrage((etape.pose ?? etape).touches);
   piano.viser(etape.touches);
   const image = () => {
+    if (etape.pose) return situer(vue) + TOILE;
     const etats = new Map();
     etape.touches.slice(0, k).forEach((m) => etats.set(m, 'faite'));
     if (k < etape.touches.length) etats.set(etape.touches[k], 'cible');
@@ -1196,7 +1239,8 @@ function ecranTrouver(lecon, etape, guide, suite) {
     essai: () => jouer(etape.touches[k]),
     piano: () => ecranPiano(() => lancerLecon(LECONS.indexOf(lecon), guide.index)),
   }, () => clearTimeout(minuterie));
-  const rafraichir = () => { if (!signal.aborted) racine.querySelector('.tableau').innerHTML = image(); };
+  const peindre = etape.pose && toilePose(signal, () => ({ pose: etape.pose, cible: etape.touches[k] ?? null, faites: etape.touches.slice(0, k), fausse: fleche?.de }));
+  const rafraichir = () => { if (peindre) peindre(); else if (!signal.aborted) racine.querySelector('.tableau').innerHTML = image(); };
   piano.addEventListener('note', ({ detail }) => { if (detail.on) jouer(detail.midi); }, { signal });
   piano.addEventListener('etat', () => { const p = racine.querySelector('.note-piano'); if (p) p.hidden = piano.branche; }, { signal });
 }
@@ -1307,6 +1351,7 @@ function jouerMorceau(m, defi = null, boss = null, region = null) {
   ouvert(m);
   // Le jeu en direct se fait encore au piano.
   if (profil.chante && !defi?.direct) return chanterMorceau(m, defi, boss, region);
+  if (!defi && rappelerPosture(() => jouerMorceau(m, defi, boss, region))) return undefined;
   let lecteur = null;
   // En aventure : la première fois, la musique attend ; ensuite c'est le vrai combat (sauf pour les petits). Un boss et un défi se jouent toujours au tempo. Et le monstre suivant attend après la victoire.
   const suivant = defi || boss ? null : suivantDe(m, region);
@@ -1900,6 +1945,7 @@ function ecranReglages(message = '') {
       <label>Je joue avec <select name="chante"><option value="" ${profil.chante ? '' : 'selected'}>🎹 le piano</option><option value="1" ${profil.chante ? 'selected' : ''}>🎤 ma voix</option></select></label>
       <label>Noms des notes <select name="notes">${NOMS.map(([v, n]) => `<option value="${v}" ${profil.notes === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <label>Affichage simple pour les petits <input type="checkbox" name="petit" ${profil.petit ? 'checked' : ''}></label>
+      <label>Rappels de posture <input type="checkbox" name="posture" ${profil.posture === false ? '' : 'checked'}></label>
       <label>Ouvrir toutes les leçons <input type="checkbox" name="toutOuvert" ${profil.toutOuvert ? 'checked' : ''}></label>
       <button class="danger" data-maintenir>Maintenir pour supprimer ce joueur${synchro.active ? ' partout' : ''}</button>
     </section>
@@ -1951,10 +1997,10 @@ function ecranReglages(message = '') {
       } catch (erreur) { ecranReglages(`${erreur.message}.`); }
       return;
     }
-    if (['notes', 'petit', 'toutOuvert', 'chante'].includes(name)) profil.modif = Date.now();
+    if (['notes', 'petit', 'toutOuvert', 'chante', 'posture'].includes(name)) profil.modif = Date.now();
     if (name === 'notes') profil.notes = value;
     else if (name === 'chante') profil.chante = !!value;
-    else if (name === 'petit' || name === 'toutOuvert') profil[name] = checked;
+    else if (name === 'petit' || name === 'toutOuvert' || name === 'posture') profil[name] = checked;
     else if (name === 'metronome' || name === 'sonTablette') { reglages[name] = checked; racine.querySelector('.sons-claviers').innerHTML = choixSon() + lieuAccompagnement(); }
     else if (name === 'volume') reglages.volume = Number(value);
     else if (name === 'instrument') {
