@@ -104,6 +104,7 @@ export class EcranDuel extends EcranBoss {
       case 'juste': arene.animer('touche', e.decalee ? 'Bonne note, décalée' : 'Oui !'); break;
       case 'faux': arene.animer('rate', 'Raté…'); break;
       case 'note':
+        if (e.plaque && !e.esquive) { arene.animer('special', `${e.plaque} !`); this.montrerPuissance(); break; }
         if (e.solo) { if (e.genre) arene.animer('touche', { fort: 'Oui !', accord: 'Bien !' }[e.genre] ?? ''); break; }
         arene.animer(...JUGEMENTS[e.esquive ?? e.genre ?? 'faux']); this.montrerPuissance(); break;
       case 'combo': arene.animer('special', 'Combo ! Motif repris'); break;
@@ -122,7 +123,7 @@ export class EcranDuel extends EcranBoss {
         const perdant = 1 - e.gagnant;
         this.montrerVerdict(tableau(
           e.gagnant === null ? 'Égalité !' : `${esc(this.joueurs[e.gagnant].nom)} gagne de ${ecart} points !`,
-          this.joueurs.map((j, i) => ({ dessin: esc(j.avatar), nom: esc(j.nom), note: e.notes[i], gagne: e.gagnant === i })),
+          this.joueurs.map((j, i) => ({ dessin: esc(j.avatar), nom: esc(j.nom), note: e.notes[i], bonus: e.bonus[i], gagne: e.gagnant === i })),
           e.gagnant === null ? [TROP_PROCHE] : [TEXTES.force[e.raison]?.replace(/^Tes/, 'Ses').replace(/^Ton/, 'Son').replace(/^Ta/, 'Sa').replace(/^Tu as une idée, et tu la fais/, 'Son idée revient et sait'), `💡 ${esc(this.joueurs[perdant].nom)} : ${TEXTES.conseil[e.conseils[perdant]].toLowerCase()}.`],
         ));
         if (e.gagnant !== null) { arene.animer('special', 'Le meilleur solo !'); arene.degats(ecart, cible(perdant), true); }

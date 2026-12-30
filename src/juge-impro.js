@@ -13,6 +13,8 @@ import { segments, swinguer } from './grilles.js';
 export const POIDS = { accords: 0.3, rythme: 0.22, melodie: 0.23, idee: 0.25 };
 export const EGALITE = 11; // points : sous cet écart, personne ne gagne. À l’écoute, 7 et 10 points sonnaient pareil ; 12, non.
 export const ENSEMBLE = 0.12; // en temps : des notes aussi proches sont plaquées ensemble, même si les doigts ne tombent pas tout à fait en même temps
+export const BONUS_PLAQUE = 0.2; // ce que de bonnes notes plaquées ensemble ajoutent au plus à la note : c'est plus difficile qu'une note seule
+const ASSEZ_PLAQUE = 0.4; // part des gestes à plaquer pour recevoir tout le bonus : pas besoin de tout plaquer
 const RETARD_MAX = 0.12; // en temps : un retard constant, dû au joueur ou à l'appareil, n'est pas compté
 const PAS_RYTHME = [[1 / 2, 1], [1 / 3, 0.95], [1 / 4, 0.95]]; // croches, triolets, doubles
 const DUREES = [0.25, 0.5, 1, 1.5, 2, 3, 4];
@@ -22,6 +24,7 @@ const EPS = 1e-6;
 export const TEXTES = {
   force: {
     accords: 'Tes notes vont bien avec les accords', rythme: 'Ton rythme est vivant et solide',
+    plaque: 'Tes notes plaquées ensemble font la différence',
     melodie: 'Ta mélodie chante', idee: 'Tu as une idée, et tu la fais grandir',
   },
   conseil: {
@@ -76,6 +79,43 @@ function placer(coups, { pas, retard }, swing, fin) {
   });
 }
 
+/** Les accords possibles au temps t : une note jouée juste avant le changement d'accord appartient souvent au suivant. */
+function duAccordEn(t, liste) {
+  const k = Math.max(0, liste.findIndex((s) => t < s.fin - EPS));
+  return [...notesDe(liste[k].accord), ...(t >= liste[k].fin - 0.5 - EPS && liste[k + 1] ? notesDe(liste[k + 1].accord) : [])];
+}
+
+const NOMS = { 0: 'Octave', 3: 'Tierce', 4: 'Tierce', 5: 'Quarte', 7: 'Quinte', 8: 'Sixte', 9: 'Sixte' };
+/**
+ * Ce que valent des touches plaquées ensemble : { nom, valeur }, ou null si elles ne vont pas bien avec l'accord en cours.
+ * Bien : toutes dans l'accord ; ou sans frottement entre elles, dans la gamme de la grille, avec au moins une note de l'accord.
+ */
+export function plaque(touches, duAccord, gamme) {
+  const midis = [...new Set(touches)].sort((a, b) => a - b);
+  if (midis.length < 2) return null;
+  const doux = midis.every((a, i) => midis.slice(i + 1).every((b) => NOMS[pc(b - a)]));
+  if (!midis.every((m) => duAccord.includes(pc(m))) && !(doux && midis.every((m) => gamme.includes(pc(m))) && midis.some((m) => duAccord.includes(pc(m))))) return null;
+  const sortes = new Set(midis.map(pc)).size;
+  return sortes > 2 ? { nom: 'Accord', valeur: 1 } : { nom: sortes === 1 ? 'Octave' : midis.length === 2 ? NOMS[pc(midis[1] - midis[0])] ?? 'Accord' : 'Accord', valeur: 0.7 };
+}
+
+/** La gamme d'une grille : ses notes sûres et celles de ses accords. */
+export const gammeDe = (liste, sures) => [...new Set([...sures, ...liste.flatMap((s) => notesDe(s.accord))])];
+
+/** De 0 à 1 : combien de gestes sont de bonnes notes plaquées. Une poignée qui sonne mal retire ce qu'une bonne apporte. */
+function jugerPlaque(coups, { liste, sures, debut }) {
+  const gamme = gammeDe(liste, sures);
+  let bons = 0;
+  let mauvais = 0;
+  for (const c of coups) {
+    const midis = c.touches.map((n) => n.midi);
+    if (new Set(midis).size < 2) continue;
+    const p = plaque(midis, duAccordEn(debut + c.place, liste), gamme);
+    if (p) bons += p.valeur; else mauvais += 1;
+  }
+  return borner((bons - mauvais) / (ASSEZ_PLAQUE * coups.length));
+}
+
 function jugerAccords(coups, { liste, sures, temps, debut }) {
   let somme = 0;
   let poids = 0;
@@ -83,9 +123,7 @@ function jugerAccords(coups, { liste, sures, temps, debut }) {
     // Plaquer n'importe quelles notes ensemble ne coûte jamais rien : la mélodie, en haut, compte comme si elle était seule.
     // Les autres notes n'ajoutent rien non plus : une poignée de touches au hasard contient toujours une bonne note.
     const t = debut + c.place;
-    const k = Math.max(0, liste.findIndex((s) => t < s.fin - EPS));
-    // Une note jouée juste avant le changement d'accord appartient souvent au suivant.
-    const duAccord = [...notesDe(liste[k].accord), ...(t >= liste[k].fin - 0.5 - EPS && liste[k + 1] ? notesDe(liste[k + 1].accord) : [])];
+    const duAccord = duAccordEn(t, liste);
     const suite = coups[i + 1];
     const fort = c.place % temps < EPS || (temps === 4 && c.place % 2 < EPS);
     const appui = Math.min(2, c.ecart) + (fort ? 0.6 : 0);
@@ -205,13 +243,13 @@ function partCopie(coups, memoire) {
  * Juge une impro. notes : [{ t, midi, … }], t en noires depuis le début de l'impro, tel que joué.
  * grille : { cases, temps, sures, swing }, au besoin déroulée ; debut : où l'impro y commence ; mesures : sa longueur.
  * memoire : les « trace » des impros déjà jugées du même joueur.
- * Rend { note, criteres, force, conseil, trace }. force est une clé de TEXTES.force ou null ; conseil, une clé de TEXTES.conseil.
+ * Rend { note, criteres, bonus, force, conseil, trace }. bonus : les points de la note qui viennent des notes plaquées ensemble. force est une clé de TEXTES.force ou null ; conseil, une clé de TEXTES.conseil.
  */
 export function juger(notes, { grille, liste = segments(grille), debut = 0, mesures, memoire = [] }) {
   const { temps, sures, swing } = grille;
   const duree = mesures * temps;
   const brut = enCoups(notes.filter((n) => n.t < duree));
-  if (brut.length < 3) return { note: Math.round(5 * brut.length), criteres: { accords: 0, rythme: 0, melodie: 0, idee: 0 }, force: null, conseil: 'vide', trace: [] };
+  if (brut.length < 3) return { note: Math.round(5 * brut.length), criteres: { accords: 0, rythme: 0, melodie: 0, idee: 0 }, bonus: 0, force: null, conseil: 'vide', trace: [] };
   const battue = pulsation(brut);
   const coups = placer(brut, battue, swing, duree);
   const rythme = jugerRythme(coups, battue, duree);
@@ -229,7 +267,10 @@ export function juger(notes, { grille, liste = segments(grille), debut = 0, mesu
   const couvertes = new Set(coups.map((c) => Math.floor(c.place / temps))).size;
   const matiere = Math.min(1, coups.length / Math.max(3, duree * 0.55)) * Math.min(1, couvertes / Math.max(1, mesures * 0.75));
   const copie = partCopie(coups, memoire);
-  const note = Math.round(100 * moyen * (0.3 + 0.7 * matiere) * (1 - 0.5 * copie));
+  const nue = 100 * moyen * (0.3 + 0.7 * matiere) * (1 - 0.5 * copie);
+  // Le bonus suit la note : plaquer un bel accord sans rien d'autre ne suffit pas, et une boucle ne le gagne pas.
+  const note = Math.round(Math.min(100, nue * (1 + BONUS_PLAQUE * jugerPlaque(coups, { liste, sures, debut }) * (1 - idee.boucle))));
+  const bonus = note - Math.round(nue);
   const meilleur = cles.reduce((a, b) => (criteres[b] > criteres[a] ? b : a));
   const faible = cles.filter((c) => c !== 'idee' || duree > 4).reduce((a, b) => (criteres[b] < criteres[a] ? b : a));
   const conseils = {
@@ -239,7 +280,7 @@ export function juger(notes, { grille, liste = segments(grille), debut = 0, mesu
     idee: idee.boucle > 0.3 ? 'boucle' : 'motif',
   };
   const conseil = copie > 0.5 ? 'copie' : matiere < 0.7 ? 'vide' : criteres[faible] > 0.75 ? 'bravo' : conseils[faible];
-  return { note, criteres, force: criteres[meilleur] >= 0.6 ? meilleur : null, conseil, trace: coups.map((c) => `${c.midi}/${c.valeur}`) };
+  return { note, criteres, bonus, force: criteres[meilleur] >= 0.6 ? meilleur : null, conseil, trace: coups.map((c) => `${c.midi}/${c.valeur}`) };
 }
 
 /** Compare deux jugements. gagnant : 0, 1 ou null si c'est trop serré ; raison : le critère qui a fait la différence. */
@@ -248,6 +289,9 @@ export function comparer(a, b) {
   if (Math.abs(ecart) < EGALITE) return { gagnant: null, ecart: 0, raison: null };
   const sens = Math.sign(ecart);
   const raison = Object.keys(POIDS).reduce((x, y) => (sens * POIDS[y] * (a.criteres[y] - b.criteres[y]) > sens * POIDS[x] * (a.criteres[x] - b.criteres[x]) ? y : x));
+  // Les notes plaquées, si elles pèsent plus que le meilleur critère.
+  const parPlaque = sens * (a.bonus - b.bonus);
+  if (parPlaque > 100 * sens * POIDS[raison] * (a.criteres[raison] - b.criteres[raison])) return { gagnant: ecart > 0 ? 0 : 1, ecart: Math.abs(ecart), raison: 'plaque' };
   // Le gagnant peut l'emporter par la quantité ou la nouveauté, sans dominer aucun critère.
   return { gagnant: ecart > 0 ? 0 : 1, ecart: Math.abs(ecart), raison: sens * (a.criteres[raison] - b.criteres[raison]) > 0.05 ? raison : null };
 }

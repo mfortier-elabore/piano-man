@@ -24,7 +24,7 @@ const points = (n) => `${n} point${n > 1 ? 's' : ''}`;
 const pourcent = (x) => `${Math.round(Math.abs(x) * 100)} %`;
 /** Le tableau après deux solos : une barre et une note par joueur, le meilleur en avant. lignes : [{ dessin, nom, note, gagne }] */
 export const tableau = (titre, lignes, phrases) => `<p class="qui-gagne">${titre}</p>
-  ${lignes.map((l) => `<div class="note-solo ${l.gagne ? 'gagne' : ''}"><span>${l.dessin} ${l.nom}</span><i><b style="width:${Math.max(2, l.note)}%"></b></i><strong>${l.note}</strong></div>`).join('')}
+  ${lignes.map((l) => `<div class="note-solo ${l.gagne ? 'gagne' : ''}"><span>${l.dessin} ${l.nom}</span><i><b style="width:${Math.max(2, l.note)}%"></b></i><strong>${l.note}</strong>${l.bonus > 0 ? `<small>🎹 Notes plaquées : +${l.bonus}</small>` : ''}</div>`).join('')}
   ${phrases.filter(Boolean).map((p) => `<p>${p}</p>`).join('')}`;
 export const TROP_PROCHE = `Il faut ${EGALITE} points d’écart pour frapper.`;
 const mesures = (n) => `${n} mesure${n > 1 ? 's' : ''}`;
@@ -291,6 +291,7 @@ export class EcranBoss {
       case 'juste': arene.animer('esquive', e.decalee ? 'Bonne note, décalée' : 'Oui !'); break;
       case 'faux': arene.animer('rate', 'Raté…'); break;
       case 'note':
+        if (e.plaque && !e.esquive) { arene.animer('special', `${e.plaque} !`); this.montrerPuissance(); break; }
         if (e.solo) { if (e.genre) arene.animer('touche', { fort: 'Oui !', accord: 'Bien !' }[e.genre] ?? ''); break; }
         arene.animer(...JUGEMENTS[e.esquive ?? e.genre ?? 'faux']);
         this.montrerPuissance();
@@ -318,7 +319,7 @@ export class EcranBoss {
         const heros = e.gagnant === 'heros';
         this.montrerVerdict(tableau(
           !e.gagnant ? 'Égalité !' : `${heros ? 'Tu gagnes' : `${BOSS.nom} gagne`} de ${points(ecart)} !`,
-          [{ dessin: this.profil.avatar, nom: 'Toi', note: e.moi, gagne: heros }, { dessin: `<img src="${BOSS.image}" alt="">`, nom: BOSS.nom, note: e.lui, gagne: e.gagnant === 'boss' }],
+          [{ dessin: this.profil.avatar, nom: 'Toi', note: e.moi, bonus: e.bonus, gagne: heros }, { dessin: `<img src="${BOSS.image}" alt="">`, nom: BOSS.nom, note: e.lui, gagne: e.gagnant === 'boss' }],
           [!e.gagnant ? TROP_PROCHE : heros && TEXTES.force[e.raison], !heros && `💡 ${TEXTES.conseil[e.conseil]}.`],
         ));
         if (heros) { arene.animer('special', this.frapper() ?? 'Ton solo frappe !'); arene.degats(Math.round(e.coup * 100), '', true); this.secouer('encaisse'); }
