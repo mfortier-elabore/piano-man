@@ -1,6 +1,8 @@
 // La carte du royaume : un dessin à nous, des territoires aux frontières communes, et le chemin de campagne d'une région.
 // Rien que du texte SVG et HTML : l'écran est dans app.js, les règles dans aventure.js.
 
+import { portrait } from './aventure.js';
+
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const LARGEUR = 1200;
 export const HAUTEUR = 720;
@@ -62,7 +64,7 @@ export function carteMonde(regions, ici, avatar, envahie = null) {
       <g class="decor">${decor.map(([e, x, y]) => `<text x="${x}" y="${y}">${e}</text>`).join('')}</g><path class="frontiere" d="${d}"/></g>`;
   };
   const cote = connues.map((r) => formes(r.cle)).join('');
-  const repaire = (r) => `<button class="repaire ${r.etat.libere ? 'libre' : r.etat.ouvert ? 'ouvert' : ''}" style="${place(TERRES[r.cle].repaire)}" data-a="region" data-cle="${r.cle}" tabindex="-1" aria-hidden="true">${r.etat.libere ? '🚩' : r.etat.ouvert ? esc(r.chef.dessin) : '🏰'}</button>`;
+  const repaire = (r) => `<button class="repaire ${r.etat.libere ? 'libre' : r.etat.ouvert ? 'ouvert' : ''}" style="${place(TERRES[r.cle].repaire)}" data-a="region" data-cle="${r.cle}" tabindex="-1" aria-hidden="true">${r.etat.libere ? '🚩' : r.etat.ouvert ? portrait(r.chef.dessin) : '🏰'}</button>`;
   const nom = (r) => `<button class="nom-region ${r.etat.libere ? 'libre' : ''}" style="${place(TERRES[r.cle].nom)}" data-a="region" data-cle="${r.cle}"><b>${esc(r.nom)}</b>
       <small>${r.etat.libere ? 'Région libérée' : r.etat.ouvert ? '⚔️ Le boss t’attend' : `${r.etat.battus} sur ${r.etat.total}`}</small>${r.cle === envahie ? '<small class="envahie">🔥 Envahie cette semaine</small>' : ''}${r.cle === ici ? `<i class="heros-carte" aria-label="Tu es ici">${esc(avatar)}</i>` : ''}</button>`;
   return `<div class="carte-monde"><div class="parchemin"><svg viewBox="0 0 ${LARGEUR} ${HAUTEUR}" aria-hidden="true">
@@ -116,5 +118,5 @@ export function carteRegion(cle, etapes, prochaine, boss, avatar, place) {
   const fin = places.at(-1);
   return `<div class="campagne" style="background-color:${teinte}"><div class="chemin" style="height:${haut}px"><div class="flore" aria-hidden="true">${flore}</div>
     <svg viewBox="0 0 1000 ${haut}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>${etapes.map(etape).join('')}
-    <button class="halte chef ${boss.etat}" style="left:${fin.x}%;top:${fin.y}%" data-a="boss" data-cle="${cle}" ${boss.etat === 'cache' ? 'disabled' : ''}><b>${boss.etat === 'cache' ? '🏰' : esc(boss.dessin)}</b><span>${esc(boss.nom)}</span><small>${esc(boss.texte)}</small></button></div></div>`;
+    <button class="halte chef ${boss.etat}" style="left:${fin.x}%;top:${fin.y}%" data-a="boss" data-cle="${cle}" ${boss.etat === 'cache' ? 'disabled' : ''}><b>${boss.etat === 'cache' ? '🏰' : portrait(boss.dessin)}</b><span>${esc(boss.nom)}</span><small>${esc(boss.texte)}</small></button></div></div>`;
 }

@@ -5,7 +5,7 @@
 // aux erreurs et peut gagner. Doux (à mon rythme) : la musique attend, on ne peut pas perdre ; il rapporte tout
 // l'or aux 5 à 7 ans, la moitié aux autres.
 
-import { OR_GEANT, etatGeant, frapper, fusionnerGeants, geantsValides, semainesOuvertes } from './geant.js';
+import { GEANTS, OR_GEANT, etatGeant, frapper, fusionnerGeants, geantsValides, semainesOuvertes } from './geant.js';
 import { AIRS_SAISON, SAISONS } from './saison.js';
 import { abattre, choisirCibles, fusionnerSemaine, lundi, primeDeCible, regionEnvahie, semaineValide } from './semaine.js';
 
@@ -67,12 +67,12 @@ export const OR_TRESOR = [5, 35, 80];
  * boss : dessin, nom, élément qu'il craint, trésor rare.
  */
 export const REGIONS = [
-  { cle: 'comptines', dessin: '🌼', nom: 'Prairie des Comptines', boss: ['🐸', 'Roi Crapaud', 'feu', 'Couronne de nénuphar'] },
-  { cle: 'ici', dessin: '🌲', nom: 'Forêt Boréale', boss: ['🫎', 'Orignal géant', 'feu', 'Bois d’orignal doré'] },
-  { cle: 'ancienne', dessin: '🏛️', nom: 'Ruines Anciennes', boss: ['🗿', 'Colosse de pierre', 'magie', 'Cœur de pierre'] },
-  { cle: 'noel', dessin: '🏔️', nom: 'Monts Enneigés', boss: ['⛄', 'Géant de givre', 'feu', 'Flocon éternel'] },
-  { cle: 'ailleurs', dessin: '🏝️', nom: 'Îles Lointaines', boss: ['🦈', 'Requin des brumes', 'glace', 'Dent d’écume'] },
-  { cle: 'classiques', dessin: '🏰', nom: 'Château des Maîtres', boss: ['🎭', 'Maestro masqué', 'magie', 'Baguette du maestro'] },
+  { cle: 'comptines', dessin: '🌼', nom: 'Prairie des Comptines', boss: ['🐸', 'Roi Crapaud', 'feu', 'Couronne de nénuphar', 'roi-crapaud'] },
+  { cle: 'ici', dessin: '🌲', nom: 'Forêt Boréale', boss: ['🫎', 'Orignal géant', 'feu', 'Bois d’orignal doré', 'orignal'] },
+  { cle: 'ancienne', dessin: '🏛️', nom: 'Ruines Anciennes', boss: ['🗿', 'Colosse de pierre', 'magie', 'Cœur de pierre', 'colosse'] },
+  { cle: 'noel', dessin: '🏔️', nom: 'Monts Enneigés', boss: ['⛄', 'Géant de givre', 'feu', 'Flocon éternel', 'geant-givre'] },
+  { cle: 'ailleurs', dessin: '🏝️', nom: 'Îles Lointaines', boss: ['🦈', 'Requin des brumes', 'glace', 'Dent d’écume', 'requin'] },
+  { cle: 'classiques', dessin: '🏰', nom: 'Château des Maîtres', boss: ['🎭', 'Maestro masqué', 'magie', 'Baguette du maestro', 'maestro'] },
 ];
 export const OR_BOSS = 100;
 /** Le boss frappe plus fort que les monstres du niveau le plus dur. */
@@ -142,7 +142,7 @@ export const BOUTIQUE = [
   { id: 'glace', genre: 'notes', dessin: '❄️', nom: 'Glace', prix: 60, teintes: { D: '#9fe8ff', G: '#b9a8ff' }, element: 'glace', effet: 'Notes de glace : elles frappent bien plus fort les monstres qui craignent la glace, et il neige pendant la pièce' },
   { id: 'magie', genre: 'notes', dessin: '✨', nom: 'Magie', prix: 60, teintes: { D: '#d3a6ff', G: '#ff9bd2' }, element: 'magie', effet: 'Notes magiques : elles frappent bien plus fort les monstres qui craignent la magie, et des étoiles s’allument pendant la pièce' },
   // Souvenirs : ils ne s'achètent pas, le boss d'un mois les laisse (voir saison.js).
-  { id: 'aviron', genre: 'souvenir', dessin: '🛶', nom: 'Aviron volant', prix: 0, saison: 'janvier', pouvoir: { or: 1 }, effet: 'Souvenir de la chasse-galerie. Une pièce de plus par nouvelle étoile' },
+  { id: 'aviron', genre: 'souvenir', dessin: '🛶', image: 'aviron', nom: 'Aviron volant', prix: 0, saison: 'janvier', pouvoir: { or: 1 }, effet: 'Souvenir de la chasse-galerie. Une pièce de plus par nouvelle étoile' },
 ];
 const ARTICLES = new Map(BOUTIQUE.map((o) => [o.id, o]));
 export const objet = (id) => ARTICLES.get(id) ?? null;
@@ -155,8 +155,11 @@ export const IMAGES_OBJETS = BOUTIQUE.map(imageObjet).filter(Boolean);
  * Un monstre peut avoir une image : le troisième mot de sa ligne est le nom d'un fichier de images/monstres (sans .webp),
  * détouré, de 384 pixels au plus. Sans image, ou si elle ne se charge pas, on montre son dessin.
  */
-const IMAGES = new Map(MONSTRES.flat().filter(([, , image]) => image).map(([dessin, , image]) => [dessin, `images/monstres/${image}.webp`]));
+const IMAGES = new Map([...MONSTRES.flat(), ...GEANTS, ...[...REGIONS, ...SAISONS].map(({ boss: [dessin, nom, , , image] }) => [dessin, nom, image])]
+  .filter(([, , image]) => image).map(([dessin, , image]) => [dessin, `images/monstres/${image}.webp`]));
 export const imageDe = (dessin) => IMAGES.get(dessin) ?? null;
+/** L'image d'un monstre, ou son dessin s'il n'en a pas. */
+export const portrait = (dessin) => (imageDe(dessin) ? `<img src="${imageDe(dessin)}" alt="">` : dessin);
 export const IMAGES_MONSTRES = [...IMAGES.values()];
 
 /** Force des coups du monstre selon le niveau du morceau : c'est là qu'un bon équipement compte. */
