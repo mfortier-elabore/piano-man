@@ -151,8 +151,7 @@ essai('aventure : le joueur l’active ; combat doux sans défaite, moitié de l
   await page.click('[data-a=accueil]');
   assert.equal(await page.textContent('.bourse'), '💰 0');
   await ouvrir(page, 'clair');
-  assert.equal(await page.getAttribute('[data-mode=tempo]', 'aria-pressed'), 'true', 'en aventure, la musique n’attend pas');
-  await page.click('[data-mode=attente]');
+  assert.equal(await page.getAttribute('[data-mode=attente]', 'aria-pressed'), 'true', 'la première fois, la musique attend');
   assert.equal(await page.evaluate(() => document.querySelector('.arene').classList.contains('feroce')), false);
   const vie = () => page.evaluate(() => parseFloat(document.querySelector('.vie i').style.width));
   assert.equal(await vie(), 100);
@@ -179,7 +178,8 @@ essai('aventure : le joueur l’active ; combat doux sans défaite, moitié de l
   const titre = await page.textContent('.barre h1');
   await page.click('.resultat [data-a=suite]');
   await page.waitForFunction((t) => document.querySelector('.barre h1')?.textContent !== t, titre);
-  assert.equal(await page.locator('.arene.feroce').isVisible(), true);
+  assert.equal(await page.locator('.arene').isVisible(), true);
+  assert.equal(await page.locator('.arene.feroce').count(), 0, 'un morceau neuf commence doucement');
   // En écoutant, pas de combat.
   await page.click('[data-mode=ecoute]');
   assert.equal(await page.locator('.arene').isVisible(), false);
@@ -195,6 +195,7 @@ essai('aventure : le joueur l’active ; combat doux sans défaite, moitié de l
 
 essai('aventure, combat féroce : les fausses notes font perdre, les notes bien tenues font gagner tout l’or', async (page) => {
   await ouvrir(page, 'clair');
+  await page.click('[data-mode=tempo]'); // le morceau est neuf : il s'ouvre doucement
   assert.equal(await page.locator('.arene.feroce').isVisible(), true);
   await jouerAuTempo(page, 'clair', { fausses: true });
   await page.waitForSelector('.arene.defaite', { timeout: 20000 });
@@ -254,6 +255,7 @@ essai('aventure, boutique : acheter met l’objet, l’or baisse sans toucher au
 
 essai('aventure, pouvoirs : le compagnon arrête le premier coup du monstre, les pièces s’empilent', async (page) => {
   await ouvrir(page, 'clair');
+  await page.click('[data-mode=tempo]'); // le morceau est neuf : il s'ouvre doucement
   await page.evaluate(() => { window.mots = []; new MutationObserver(() => { const t = document.querySelector('.arene .mot')?.textContent; if (t && window.mots.at(-1) !== t) window.mots.push(t); }).observe(document.querySelector('.arene'), { subtree: true, childList: true, characterData: true }); });
   await jouerAuTempo(page, 'clair');
   await enfoncer(page, 61);
@@ -265,16 +267,80 @@ essai('aventure, pouvoirs : le compagnon arrête le premier coup du monstre, les
   assert.ok(pare >= 0 && faute > pare, `le premier coup est arrêté, pas le deuxième : ${mots.slice(0, 8).join(' | ')}`);
 }, { profil: { heros: { actif: true, gagne: 60, objets: ['souris'], porte: { compagnon: 'souris' } } } });
 
-essai('aventure, leçon : l’étape à jouer devient un combat, nommé clairement', async (page) => {
+essai('aventure, leçon : la musique attend, on ne peut pas perdre', async (page) => {
   await page.click('.tuile[data-i="0"]');
   await attendre(800);
   await enfoncer(page, 60);
   await page.waitForSelector('text=Trouve le do');
   await enfoncer(page, 60);
-  await page.waitForSelector('.arene.feroce', { timeout: 4000 });
-  assert.equal(await page.getAttribute('[data-mode=tempo]', 'aria-pressed'), 'true');
+  await page.waitForSelector('.arene', { timeout: 4000 });
+  assert.equal(await page.locator('.arene.feroce').count(), 0);
+  assert.equal(await page.getAttribute('[data-mode=attente]', 'aria-pressed'), 'true');
   assert.deepEqual(await page.locator('[data-mode] span').allTextContents(), ['Combat', 'Combat doux', 'Écouter']);
-  assert.match(await page.textContent('[data-v]'), /80/);
+  await toutJouer(page, 'ex-do', 'D');
+  await page.waitForSelector('.resultat .pleine', { timeout: 8000 });
+}, { profil: { heros: { actif: true } } });
+
+essai('aventure, leçon : on apprend l’air sans monstre, puis un seul combat', async (page) => {
+  await page.click('.tuile[data-i="13"]'); // Frère Jacques : la droite, la gauche, puis les deux
+  await page.waitForSelector('canvas');
+  assert.equal(await page.locator('.arene').count(), 0);
+  await toutJouer(page, 'jacques', 'D');
+  await page.waitForSelector('.resultat', { timeout: 8000 });
+  assert.equal(await page.locator('[data-a=vrai-combat]').count(), 0);
+}, { profil: { heros: { actif: true } } });
+
+essai('aventure : après un combat doux, le vrai combat est proposé, et un morceau connu s’ouvre au tempo', async (page) => {
+  await ouvrir(page, 'clair');
+  await toutJouer(page, 'clair');
+  await page.click('[data-a=vrai-combat]', { timeout: 30000 });
+  assert.equal(await page.locator('.arene.feroce').isVisible(), true);
+  await page.click('[data-a=retour]');
+  await page.click('.cadre [data-id=clair]');
+  await page.waitForSelector('canvas');
+  assert.equal(await page.getAttribute('[data-mode=tempo]', 'aria-pressed'), 'true');
+}, { profil: { heros: { actif: true } } });
+
+essai('petits : ni Improviser, ni choix de la voix, ni recherche ; qui chante déjà peut revenir au piano', async (page) => {
+  assert.equal(await page.locator('nav [data-a=improviser], [data-a=instrument]').count(), 0);
+  for (const onglet of ['morceaux', 'chant']) {
+    await page.click(`nav [data-a=${onglet}]`);
+    await page.waitForSelector('.porte');
+    assert.equal(await page.locator('.recherche, [data-a=niveau], [data-a=instrument]').count(), 0, onglet);
+  }
+  await page.click('[data-a=reglages]');
+  await page.selectOption('[name=chante]', '1');
+  await page.click('[data-a=accueil]');
+  await page.click('[data-a=instrument][data-v=piano]');
+  await page.waitForSelector('.continuer[data-a=lecon]');
+  assert.equal(await page.locator('[data-a=instrument]').count(), 0);
+}, { profil: { petit: true } });
+
+essai('retour d’Android : comme la flèche, écran par écran, jusqu’à « Qui joue ? »', async (page) => {
+  const reculer = async (attendu) => { await page.evaluate(() => history.back()); await page.waitForSelector(attendu, { timeout: 3000 }); };
+  await page.click('.carte-aventure[data-a=aventure]');
+  await page.click('[data-a=carte]');
+  await page.locator('[data-a=region]').first().click();
+  await page.locator('[data-a=halte]').first().click();
+  await page.waitForSelector('canvas');
+  await reculer('.titre-region');
+  await reculer('h1:text("Le royaume")');
+  await reculer('.titre-heros');
+  await reculer('nav [data-a=accueil][aria-current=page]');
+  await rayon(page, 'comptines');
+  await reculer('.porte');
+  await reculer('nav [data-a=accueil][aria-current=page]');
+  await page.click('[data-a=reglages]');
+  await reculer('nav [data-a=accueil][aria-current=page]');
+  await reculer('.profils');
+  assert.equal(await page.evaluate(() => !!history.state?.garde), false, 'le prochain retour quitte l’application');
+  // On rentre : la garde revient.
+  await page.click('[data-a=choisir]');
+  await page.waitForSelector('nav');
+  await page.click('nav [data-a=improviser]');
+  await page.locator('[data-a=grille]').first().click();
+  await page.waitForSelector('.studio');
+  await reculer('.emotions');
 }, { profil: { heros: { actif: true } } });
 
 essai('aventure, défi : le fantôme d’une voix s’affronte au piano, pointages au même total', async (page) => {
@@ -532,6 +598,7 @@ essai('aventure, marteau du tonnerre : l’éclair tombe et le tonnerre gronde p
     AudioBufferSourceNode.prototype.start = function (...a) { if (this.buffer?.duration > 1.5) window.vus.tonnerres += 1; return start.apply(this, a); };
   });
   await ouvrir(page, 'clair');
+  await page.click('[data-mode=tempo]'); // le morceau est neuf : il s'ouvre doucement
   assert.deepEqual(await page.evaluate(() => window.vus), { eclairs: 0, tonnerres: 0 });
   await jouerAuTempo(page, 'clair');
   await page.waitForFunction(() => window.vus.eclairs > 3 && window.vus.tonnerres > 0, null, { timeout: 20000 });
@@ -1197,9 +1264,8 @@ for (const viewport of [{ width: 800, height: 1100 }, { width: 915, height: 412 
 }
 
 essai('combat d’impro : pas offert aux petits', async (page) => {
-  await page.click('[data-a=improviser]');
-  await page.waitForSelector('#emotion .tuile');
-  assert.equal(await page.locator('[data-a=combat-impro]').count(), 0);
+  await page.waitForSelector('nav');
+  assert.equal(await page.locator('[data-a=improviser]').count(), 0, 'pas de porte vers les grilles');
 }, { profil: { petit: true } });
 
 for (const viewport of [{ width: 800, height: 1100 }, { width: 915, height: 412 }]) {
