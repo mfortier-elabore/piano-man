@@ -2139,6 +2139,9 @@ essai('leçon de position : rappel de posture, main posée, touches, puis l’ai
   await attendre(800);
   await enfoncer(page, 60);
   await page.waitForSelector('text=Joue un doigt à la fois');
+  // Piano débranché : le bouton « Brancher » reste lisible sur le fond vert.
+  const brancher = await page.evaluate(() => { const n = document.querySelector('.note-piano'); n.hidden = false; const c = getComputedStyle(n.querySelector('button')); const r = [c.color, c.backgroundColor]; return r; });
+  assert.deepEqual(brancher, ['rgb(21, 48, 44)', 'rgb(255, 255, 255)']);
   for (const m of [60, 64, 62, 64, 65, 67]) { await enfoncer(page, m); await attendre(120); }
   await page.waitForSelector('.jeu canvas');
   await toutJouer(page, 'saints', 'D');
