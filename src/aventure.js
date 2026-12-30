@@ -148,6 +148,11 @@ const ARTICLES = new Map(BOUTIQUE.map((o) => [o.id, o]));
 export const objet = (id) => ARTICLES.get(id) ?? null;
 /** Un objet peut avoir une image, rangée dans images/objets : son champ image en donne le nom, sans .webp. */
 export const imageObjet = (o) => (o?.image ? `images/objets/${o.image}.webp` : null);
+/** L'image d'un objet d'après son dessin : pendant le combat, on ne connaît que lui. */
+const VIGNETTES = new Map(BOUTIQUE.filter((o) => o.image).map((o) => [o.dessin, imageObjet(o)]));
+export const imageDuDessin = (dessin) => VIGNETTES.get(dessin) ?? null;
+/** Les objets que porte le héros, en images quand il y en a. */
+export const vignettes = (dessins = []) => dessins.map((d) => (imageDuDessin(d) ? `<img src="${imageDuDessin(d)}" alt="">` : d)).join('');
 export const IMAGES_OBJETS = BOUTIQUE.map(imageObjet).filter(Boolean);
 
 /** Toujours le même monstre pour le même morceau. niveau : 1 à 3. */

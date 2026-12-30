@@ -398,7 +398,7 @@ const remplirPaliers = () => racine.querySelectorAll('[data-part]').forEach((i) 
 
 /** Sur l'accueil : une invitation discrète, ou le héros avec son rang et son or. */
 /** Ce que porte le héros, à côté de son personnage. */
-const attirail = () => esc(aventure.attirail(profil).dessins.join(''));
+const attirail = () => aventure.vignettes(aventure.attirail(profil).dessins);
 
 function carteAventure() {
   const h = aventure.heros(profil);
@@ -426,7 +426,7 @@ function ecranAventure() {
       ${h.gagne ? `<p class="tresor"><b>💰 ${h.or}</b><span>Ton or t’attend.</span></p>` : ''}`;
   ecran(`<main class="page centre"><div class="fiche large aventure">
       <h1>Aventure</h1>
-      <div class="duel"><b>${esc(profil.avatar)}<small>${attirail()}</small></b><span>⚔️</span><b>🐉</b></div>
+      <div class="duel"><b>${esc(profil.avatar)}<small>${attirail()}</small></b><span>⚔️</span><b>${aventure.portrait('🐉')}</b></div>
       ${fiche}
       <div class="rang"><button class="simple" data-a="accueil" data-retour>Retour</button>
       ${h.actif ? `<button class="simple" data-a="basculer">Quitter l’aventure</button>${profil.petit ? '' : '<button class="simple" data-a="defis">👻 Défis</button>'}<button class="simple" data-a="bestiaire">📖 Bestiaire</button><button class="simple" data-a="carte">🗺️ Carte</button><button class="principal" data-a="boutique">🛒 Boutique</button>`
