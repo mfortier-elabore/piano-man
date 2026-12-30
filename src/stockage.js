@@ -3,20 +3,32 @@
 
 import { fusionnerSuivi } from './messages.js';
 import { fusionnerHeros } from './aventure.js';
+import { REUNIS, canonique, fusionner, joueurJete } from './fusion.js';
+import { nonNote, noterGain, ouvrirRegistre } from './gains.js';
 
 const CLE = 'piano-man:v1';
 const REGLAGES = { canal: 11, instrument: 0, volume: 0.8, sonTablette: false, gauches: {}, sonClaviers: {}, touchers: {}, metronome: true, metronomeChant: true, ecouteurs: false, micro: '', retards: {} };
 
 let etat = null;
+let connu = null; // le texte que cette fenêtre a lu ou écrit en dernier : s'il a changé, une autre fenêtre a écrit
 let prevenir = () => {};
+let ailleurs = () => {};
+let plein = () => {};
 /** Appelle f après chaque changement fait sur cet appareil. */
 export const surChangement = (f) => { prevenir = f; };
 
+/** Appelle f quand une autre fenêtre de l'application a changé quelque chose. */
+export const surAilleurs = (f) => { ailleurs = f; };
+/** Appelle f(true) si l'appareil refuse d'écrire, f(false) quand il accepte. */
+export const surPlein = (f) => { plein = f; };
+
 export function lire() {
   if (etat) return etat;
-  try { etat = JSON.parse(localStorage.getItem(CLE)); } catch { etat = null; }
+  try { connu = localStorage.getItem(CLE); etat = JSON.parse(connu); } catch { etat = null; }
   if (!etat || !Array.isArray(etat.profils)) etat = { profils: [], reglages: {} };
+  if (!Array.isArray(etat.jetes)) etat.jetes = [];
   etat.reglages = { ...REGLAGES, ...etat.reglages };
+  tousLesJoueurs().forEach(ouvrirRegistre);
   return etat;
 }
 
@@ -27,7 +39,78 @@ export function sauver() {
   return ok;
 }
 function ecrire() {
-  try { localStorage.setItem(CLE, JSON.stringify(etat)); return true; } catch { return false; }
+  lire();
+  try {
+    const appareil = nomAppareil();
+    // L'or gagné ici depuis la dernière écriture est mis de côté pendant la réunion, puis ajouté : l'autre fenêtre a la même ligne.
+    const gagnes = tousLesJoueurs().map((p) => [p, nonNote(p)]).filter(([, or]) => or);
+    const verser = (p, or) => { p.heros = { ...p.heros, or: (p.heros.or ?? 0) + or, gagne: p.heros.gagne + or }; };
+    for (const [p, or] of gagnes) verser(p, -or);
+    try { absorber(localStorage.getItem(CLE)); } finally { for (const [p, or] of gagnes) { verser(p, or); noterGain(p, appareil, or); } }
+    const texte = JSON.stringify(etat);
+    localStorage.setItem(CLE, texte);
+    connu = texte;
+    plein(false);
+    return true;
+  } catch { plein(true); return false; }
+}
+
+/** Un nom tiré au hasard, gardé sur cet appareil : sa ligne dans le registre de l'or. */
+function nomAppareil() {
+  let nom = localStorage.getItem('piano-man:appareil');
+  if (!nom) { nom = `a${crypto.randomUUID().slice(0, 8)}`; localStorage.setItem('piano-man:appareil', nom); }
+  return nom;
+}
+
+/* ---------- Joueurs, présents ou dans la corbeille ---------- */
+
+const tousLesJoueurs = () => [...etat.profils, ...etat.jetes];
+const joueur = (id) => { lire(); return tousLesJoueurs().find((p) => p.id === id); };
+function classer(tous = tousLesJoueurs()) {
+  etat.profils = tous.filter((p) => !joueurJete(p));
+  etat.jetes = tous.filter(joueurJete);
+}
+
+/* ---------- Deux fenêtres sur le même appareil ---------- */
+
+/**
+ * Une autre fenêtre a écrit depuis notre dernière lecture : on réunit son contenu au nôtre, dans les mêmes objets.
+ * `connu` sert de point de départ commun : ce qui y était et manque d'un côté a été supprimé de ce côté.
+ */
+function absorber(texte) {
+  if (texte === null || texte === connu) return false;
+  let autre;
+  try { autre = JSON.parse(texte); } catch { return false; }
+  if (!Array.isArray(autre?.profils)) return false;
+  const avant = JSON.parse(connu ?? '{"profils":[]}');
+  const parId = (e) => new Map([...e.profils, ...(e.jetes ?? [])].map((p) => [p.id, p]));
+  const [base, la] = [parId(avant), parId(autre)];
+  const ici = tousLesJoueurs().filter((p) => la.has(p.id) || !base.has(p.id));
+  for (const p of ici) {
+    const x = la.get(p.id);
+    if (!x) continue;
+    const b = base.get(p.id);
+    const f = fusionner('profil', p, x);
+    for (const k of new Set([...Object.keys(p), ...Object.keys(b ?? {})])) if (b && !REUNIS.has(k) && canonique(p[k]) !== canonique(b[k])) f[k] = p[k];
+    Object.assign(p, f);
+  }
+  const presents = new Set(tousLesJoueurs().map((p) => p.id));
+  classer([...ici, ...[...la.values()].filter((p) => !presents.has(p.id) && !base.has(p.id))]);
+  const [ra, rb] = [{ ...REGLAGES, ...autre.reglages }, { ...REGLAGES, ...avant.reglages }];
+  for (const k of new Set([...Object.keys(ra), ...Object.keys(rb)])) if (canonique(etat.reglages[k]) === canonique(rb[k])) etat.reglages[k] = ra[k];
+  const [ea, eb, ei] = [autre.effaces ?? [], avant.effaces ?? [], etat.effaces ?? []];
+  etat.effaces = [...new Set([...ei.filter((c) => ea.includes(c) || !eb.includes(c)), ...ea.filter((c) => !eb.includes(c))])];
+  return true;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key !== CLE || !etat) return;
+    const texte = localStorage.getItem(CLE);
+    if (!absorber(texte)) return;
+    connu = texte;
+    ailleurs();
+  });
 }
 
 export function creerProfil({ nom, avatar, petit }) {
@@ -40,11 +123,34 @@ export function creerProfil({ nom, avatar, petit }) {
   return profil;
 }
 
-export function supprimerProfil(id) {
-  lire().profils = lire().profils.filter((p) => p.id !== id);
+/** Le joueur va à la corbeille, avec tout ce qu'il a gagné. Ses enregistrements l'attendent. */
+export function supprimerProfil(id, par = '') {
+  const p = joueur(id);
+  if (!p) return;
+  jeterJoueur(p, par);
+  sauver();
+}
+function jeterJoueur(p, par = '') {
+  const quand = Math.max(Date.now(), (p.recupere ?? 0) + 1);
+  Object.assign(p, { jete: quand, jetePar: par || undefined, modif: Math.max(quand, p.modif ?? 0) });
+  classer();
+}
+export const joueursJetes = () => [...lire().jetes].sort((a, b) => b.jete - a.jete);
+export function recupererProfil(id) {
+  const p = joueur(id);
+  if (!p) return;
+  const quand = Math.max(Date.now(), (p.jete ?? 0) + 1);
+  Object.assign(p, { recupere: quand, modif: Math.max(quand, p.modif ?? 0) });
+  classer();
+  sauver();
+}
+
+/** Pour de bon, sur tous les appareils. */
+export function oublierProfil(id) {
+  classer(tousLesJoueurs().filter((p) => p.id !== id));
   noterEffacement(`profil-${id}`);
   sauver();
-  tout('seances').then((liste) => Promise.all(liste.filter((s) => s.profil === id).map((s) => oublierSeance(s.id)))).catch(() => {});
+  return tout('seances').then((liste) => Promise.all(liste.filter((s) => s.profil === id).map((s) => oublierSeance(s.id)))).catch(() => {});
 }
 
 /** Garde le meilleur résultat. genre : 'lecons' ou 'morceaux'. */
@@ -110,6 +216,7 @@ export async function corbeille(profil) {
 /** Vide ce qui attend depuis plus de trente jours. */
 export async function viderAncienne(maintenant = Date.now()) {
   const limite = maintenant - JOURS_CORBEILLE * 86400000;
+  for (const p of joueursJetes()) if (p.jete < limite) await oublierProfil(p.id);
   for (const m of await tout('morceaux')) if (m.jete < limite) await oublierMorceau(m.id);
   for (const s of await tout('seances')) if (s.jete < limite) await oublierSeance(s.id);
 }
@@ -126,26 +233,35 @@ export function oublierEffacements(cle = null) { lire().effaces = cle ? effaceme
 /** Tout ce qui se partage : [[« genre-id », contenu], …]. Les réglages du son restent propres à l'appareil. */
 export async function elements() {
   return [
-    ...lire().profils.map((p) => [`profil-${p.id}`, p]),
+    ...[...lire().profils, ...lire().jetes].map((p) => [`profil-${p.id}`, p]),
     ...(await tout('morceaux')).map((m) => [`morceau-${m.id}`, m]),
     ...(await tout('seances')).map((s) => [`seance-${s.id}`, s]),
   ];
 }
-export const element = async (genre, id) => (genre === 'profil' ? lire().profils.find((p) => p.id === id)
+export const element = async (genre, id) => (genre === 'profil' ? joueur(id)
   : operation(MAGASINS[genre], 'readonly', (s) => s.get(id)));
 
 /** Range un contenu reçu, sans l'annoncer comme un changement. Un joueur déjà ouvert garde le même objet. */
 export async function ranger(genre, contenu) {
   if (genre !== 'profil') { await operation(MAGASINS[genre], 'readwrite', (s) => s.put(contenu)); return; }
-  const ici = lire().profils.find((p) => p.id === contenu.id);
-  if (ici) Object.assign(ici, contenu); else lire().profils.push(contenu);
+  const ici = joueur(contenu.id);
+  if (ici) Object.assign(ici, contenu); else etat.profils.push(contenu);
+  ouvrirRegistre(ici ?? contenu);
+  classer();
   if (!ecrire()) throw new Error('Mémoire pleine');
 }
 
-/** Supprime ce qui a été supprimé ailleurs. Renvoie true s'il y avait quelque chose. */
+/**
+ * Supprime ce qui a été supprimé ailleurs. Renvoie true s'il y avait quelque chose.
+ * Un joueur encore présent ici passe d'abord par la corbeille : une ancienne version, ou un appareil longtemps éteint, ne l'efface pas d'un coup.
+ */
 export async function retirer(genre, id) {
   if (!await element(genre, id)) return false;
-  if (genre === 'profil') { lire().profils = lire().profils.filter((p) => p.id !== id); ecrire(); } else await operation(MAGASINS[genre], 'readwrite', (s) => s.delete(id));
+  if (genre === 'profil') {
+    const p = joueur(id);
+    if (joueurJete(p)) classer(tousLesJoueurs().filter((x) => x !== p)); else jeterJoueur(p);
+    if (!ecrire()) throw new Error('Mémoire pleine');
+  } else await operation(MAGASINS[genre], 'readwrite', (s) => s.delete(id));
   return true;
 }
 
@@ -154,9 +270,14 @@ export async function reunirProfils(garde, autre) {
   for (const genre of ['lecons', 'morceaux']) for (const [k, v] of Object.entries(autre[genre])) garde[genre][k] = Math.max(garde[genre][k] ?? 0, v);
   Object.assign(garde, fusionnerSuivi(garde, { ...autre, anciens: [...(autre.anciens ?? []), autre.id] }), fusionnerHeros(garde, autre));
   for (const s of (await tout('seances')).filter((x) => x.profil === autre.id)) await garderSeance({ ...s, profil: garde.id });
-  lire().profils = lire().profils.filter((p) => p.id !== autre.id);
+  classer(tousLesJoueurs().filter((p) => p.id !== autre.id));
   noterEffacement(`profil-${autre.id}`);
   sauver();
+}
+
+/** Un joueur réuni avec un autre sur un autre appareil : ce qu'il a encore gagné ici rejoint le joueur gardé. */
+export async function rattacher() {
+  for (const p of [...lire().profils]) for (const q of tousLesJoueurs()) if (q !== p && p.anciens?.includes(q.id)) await reunirProfils(p, q);
 }
 
 /** Copie des joueurs avant le premier branchement, au cas où. */
@@ -179,6 +300,10 @@ export async function restaurer(texte) {
   }
   for (const m of d.morceaux ?? []) if (typeof m?.id === 'string' && Array.isArray(m.notes)) await garderMorceau(m);
   for (const s of d.seances ?? []) if (typeof s?.id === 'string' && Array.isArray(s.pistes)) await garderSeance(s);
-  etat = { profils: d.etat.profils, reglages: { ...REGLAGES, ...d.etat.reglages } };
+  // Un joueur qu'on restaure sort de la corbeille, partout.
+  const maintenant = Date.now();
+  const jetes = (Array.isArray(d.etat.jetes) ? d.etat.jetes : []).filter(profilValide);
+  etat = { profils: d.etat.profils.map((p) => ({ ...p, recupere: maintenant })), jetes, reglages: { ...REGLAGES, ...d.etat.reglages } };
+  tousLesJoueurs().forEach(ouvrirRegistre);
   if (!sauver()) throw new Error('La tablette refuse d’enregistrer la sauvegarde');
 }

@@ -1872,6 +1872,38 @@ essai('suppression d’un joueur : appui bref sans effet, appui de deux secondes
   await attendre(2200);
   await page.mouse.up();
   assert.equal((await etat(page)).profils.length, 0);
+  // Il attend dans la corbeille, avec ses étoiles.
+  await page.click('[data-a=joueurs-jetes]');
+  // Sur téléphone, debout ou couché, rien ne se chevauche ni ne sort de la fiche.
+  const avant = page.viewportSize();
+  for (const [width, height] of [[360, 640], [740, 360]]) {
+    await page.setViewportSize({ width, height });
+    assert.equal(await page.locator('.jete').first().evaluate((f) => {
+      const boites = [...f.children].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); });
+      const bord = f.getBoundingClientRect();
+      return boites.every((a, i) => a.right <= bord.right && boites.every((b, j) => i >= j || a.right <= b.left || b.right <= a.left || a.bottom <= b.top + 1 || b.bottom <= a.top + 1));
+    }), true, `fiche d’un joueur supprimé à ${width} × ${height}`);
+  }
+  await page.setViewportSize(avant);
+  await page.click('[data-tenir]');
+  await page.waitForSelector('text=Test');
+  await page.click('[data-a=recuperer]');
+  await page.waitForSelector('.profil:has-text("Test")');
+  assert.deepEqual((await etat(page)).profils.map((p) => p.lecons), [{ l01: 3 }]);
+  assert.equal(await page.locator('[data-a=joueurs-jetes]').count(), 0);
+}, { profil: { lecons: { l01: 3 } } });
+
+essai('deux fenêtres ouvertes : ce qui est gagné dans l’une reste, et s’affiche dans l’autre', async (page, contexte) => {
+  const autre = await contexte.newPage();
+  await autre.goto(url);
+  await autre.waitForSelector('.profil:has-text("Test")');
+  await page.evaluate(async () => { const s = await import('/src/stockage.js'); s.noter(s.lire().profils[0], 'lecons', 'l01', 3); s.creerProfil({ nom: 'Zoé', avatar: '🐸', petit: false }); });
+  await autre.waitForSelector('.profil:has-text("Zoé")');
+  await autre.evaluate(async () => { const s = await import('/src/stockage.js'); s.lire().reglages.volume = 0.5; s.sauver(); });
+  // Chrome met quelques millisecondes à montrer à une fenêtre ce que l'autre vient d'écrire.
+  await page.waitForFunction(() => JSON.parse(localStorage['piano-man:v1']).reglages.volume === 0.5);
+  const e = await etat(page);
+  assert.deepEqual([e.profils[0].lecons, e.profils.length, e.reglages.volume], [{ l01: 3 }, 2, 0.5]);
 });
 
 essai('hors ligne après la première visite', async (page, contexte) => {
@@ -2155,6 +2187,25 @@ essai('leçon de position : rappel de posture, main posée, touches, puis l’ai
   await page.click('.bravo [data-a=lecon]');
   await page.waitForSelector('canvas.pose');
 }, { profil: { posture: true, toutOuvert: false, heros: { actif: true }, lecons: { l01: 3, l02: 3, l03: 3, l04: 3, l05: 3, l06: 3 } } });
+
+essai('mains sur la partition : le doigt attendu ne se montre qu’après trois secondes d’hésitation', async (page) => {
+  const doigts = await page.evaluate(async () => {
+    const [{ Scene }, { Moteur }, { MORCEAUX }] = await Promise.all(['scene', 'moteur', 'lecons'].map((m) => import(`/src/${m}.js`)));
+    const voir = (vue) => {
+      const canvas = Object.assign(document.createElement('canvas'), { style: 'width:1200px;height:600px' });
+      document.body.append(canvas);
+      const moteur = new Moteur(MORCEAUX.mouton, { mode: 'attente', mains: 'D', envoyer() {}, signaler() {} });
+      moteur.demarrer(0);
+      for (let t = 0; t <= 5000; t += 50) moteur.avancer(t); // la première note attend
+      const scene = new Scene(canvas, MORCEAUX.mouton, { vue, montrerMains: 'main' });
+      let rouges = [];
+      scene.bout = (p, d, actif) => { if (actif) rouges.push(d + 1); };
+      return [10000, 12500, 13500].map((t) => { rouges = []; scene.dessiner(moteur, t); return rouges.join(); });
+    };
+    return { portee: voir('portee'), chute: voir('chute') };
+  });
+  assert.deepEqual(doigts, { portee: ['', '', '3'], chute: ['3', '3', '3'] });
+});
 
 essai('mains sur le clavier : trois affichages, retenus', async (page) => {
   await ouvrir(page, 'ane');

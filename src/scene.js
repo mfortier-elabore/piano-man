@@ -121,7 +121,8 @@ export class Scene {
     const aider = aJouer || this.vue === 'chute' || (this.attenteDepuis && maintenant - this.attenteDepuis > 3000);
     if (this.vue === 'chute') { this.ambiance?.dessiner(c, this.cadre(), maintenant); this.geant?.dessiner(this.c, this.placeMonstre(), maintenant, 0.24); this.chute(moteur, maintenant); } else this.partition(moteur, maintenant);
     this.clavier(moteur, aider ? attendues : [], maintenant);
-    for (const p of this.places) this.main(p, moteur, attendues);
+    // Le doigt attend autant que la touche : sinon, on suivrait la main sans lire.
+    for (const p of this.places) this.main(p, moteur, aider ? attendues : []);
     if (this.mini) this.apercu();
     if (this.ruban) this.dessinerRuban(maintenant);
     this.effets(maintenant);
