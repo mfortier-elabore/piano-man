@@ -523,6 +523,20 @@ essai('aventure, ambiance : avec la glace il neige derrière les notes, sans l�
   assert.equal(await vide(), calme, 'rien ne bouge hors de l’aventure');
 }, { profil: { toutOuvert: true, heros: { actif: true, gagne: 100, objets: ['glace'], porte: { notes: 'glace' } } } });
 
+essai('aventure, marteau du tonnerre : l’éclair tombe et le tonnerre gronde pendant le combat', async (page) => {
+  await page.evaluate(() => {
+    window.vus = { eclairs: 0, tonnerres: 0 };
+    const { stroke } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.stroke = function (...a) { if (this.strokeStyle === '#7fb4ff') window.vus.eclairs += 1; return stroke.apply(this, a); };
+    const { start } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (...a) { if (this.buffer?.duration > 1.5) window.vus.tonnerres += 1; return start.apply(this, a); };
+  });
+  await ouvrir(page, 'clair');
+  assert.deepEqual(await page.evaluate(() => window.vus), { eclairs: 0, tonnerres: 0 });
+  await jouerAuTempo(page, 'clair');
+  await page.waitForFunction(() => window.vus.eclairs > 3 && window.vus.tonnerres > 0, null, { timeout: 20000 });
+}, { profil: { heros: { actif: true, gagne: 3000, objets: ['dague', 'hache', 'lames', 'trident', 'marteau'], porte: { arme: 'marteau' } } } });
+
 essai('aventure, recommencer à zéro : un clic ne suffit pas, l’or et la carte repartent, les étoiles restent', async (page) => {
   await page.click('.carte-aventure');
   await page.click('[data-a=recommencer]');
