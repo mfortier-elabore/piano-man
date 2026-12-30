@@ -5,6 +5,7 @@
 // aux erreurs et peut gagner. Doux (à mon rythme) : la musique attend, on ne peut pas perdre ; il rapporte tout
 // l'or aux 5 à 7 ans, la moitié aux autres.
 
+import { OR_GEANT, etatGeant, frapper, fusionnerGeants, geantsValides, semainesOuvertes } from './geant.js';
 import { abattre, choisirCibles, fusionnerSemaine, lundi, primeDeCible, regionEnvahie, semaineValide } from './semaine.js';
 
 /** Du plus doux au plus coriace : le niveau du morceau choisit la rangée. */
@@ -269,7 +270,7 @@ export function heros(profil) {
   // Une invitation fermée ne revient pas d'un autre appareil : on retient quand elle l'a été.
   const ferme = entier(h?.ferme);
   const salon = [salonValide(h?.salon)].find((x) => x && x.t > ferme);
-  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), vus: propre(h?.vus), boss: propre(h?.boss), quetes: propre(h?.quetes), fois: propre(h?.fois), modif: entier(h?.modif), ...(entier(h?.depart) ? { depart: entier(h.depart) } : {}), ...(Object.keys(propre(h?.rubans)).length ? { rubans: propre(h.rubans) } : {}), ...(entier(h?.chasse) ? { chasse: entier(h.chasse) } : {}), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}), ...(semaineValide(h?.semaine) ? { semaine: semaineValide(h.semaine) } : {}) };
+  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), vus: propre(h?.vus), boss: propre(h?.boss), quetes: propre(h?.quetes), fois: propre(h?.fois), modif: entier(h?.modif), ...(entier(h?.depart) ? { depart: entier(h.depart) } : {}), ...(Object.keys(propre(h?.rubans)).length ? { rubans: propre(h.rubans) } : {}), ...(entier(h?.chasse) ? { chasse: entier(h.chasse) } : {}), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}), ...(semaineValide(h?.semaine) ? { semaine: semaineValide(h.semaine) } : {}), ...(Object.keys(geantsValides(h?.geants)).length ? { geants: geantsValides(h.geants) } : {}) };
 }
 
 /**
@@ -462,6 +463,41 @@ export function cibles(profil, maintenant = Date.now()) {
   return { liste: semaine.cibles.map((id) => ({ id, faite: semaine.faites.includes(id) })), coffre: !!semaine.coffre };
 }
 
+/* ---------- Le géant de la famille (voir geant.js) ---------- */
+
+/** profils : toute la famille ; celui du joueur y est remplacé par sa version à jour. */
+const famille = (profil, profils) => [profil, ...profils.filter((p) => p.id !== profil.id)].map((p) => ({ id: p.id, ...heros(p) }));
+/** Le géant de la semaine : { dessin, nom, vie, coups, parts: [{ id, part }], tombe }. */
+export function geant(profil, profils, maintenant = Date.now(), s = lundi(maintenant)) {
+  const tous = famille(profil, profils);
+  return etatGeant(tous, s, tous.filter((h) => h.actif).length);
+}
+
+/** Un combat gagné blesse aussi le géant. Renvoie ce qu'il a perdu, en étoiles ; 0 s'il est déjà tombé. */
+export function frapperGeant(profil, profils, cle, etoiles, maintenant = Date.now()) {
+  const h = heros(profil);
+  const g = geant(profil, profils, maintenant);
+  // Même tombé, on note la participation : qui joue dans la semaine a droit au coffre.
+  if (!h.actif) return 0;
+  const { geants, coup } = frapper(h.geants, g.s, g.vie, cle, etoiles);
+  if (!coup) return 0;
+  profil.heros = { ...h, geants, modif: maintenant };
+  return g.tombe ? 0 : coup;
+}
+
+/** Ouvre les coffres des géants tombés auxquels ce joueur a participé, cette semaine et la précédente. Renvoie [{ dessin, nom, or, monte }]. */
+export function ouvrirCoffres(profil, profils, maintenant = Date.now()) {
+  return semainesOuvertes(maintenant).flatMap((s) => {
+    const h = heros(profil);
+    const mien = h.geants?.[s];
+    if (!h.actif || !mien || mien.coffre || !Object.keys(mien.e).length) return [];
+    const g = geant(profil, profils, maintenant, s);
+    if (!g.tombe) return [];
+    h.geants[s] = { ...mien, coffre: 1 };
+    return [{ dessin: g.dessin, nom: g.nom, ...encaisser(profil, h, OR_GEANT, maintenant) }];
+  });
+}
+
 /** Ce que la cible paierait en plus à la fin de ce combat. */
 export const primeCible = (profil, id, plein, monstre, maintenant = Date.now()) => Math.round(primeDeCible(heros(profil).semaine, lundi(maintenant), morceauDe(id), Math.min(2, monstre?.rangee ?? 0)) * (plein ? 1 : 0.5));
 
@@ -550,10 +586,11 @@ export function fusionnerHeros(a, b) {
   const plusGrand = (c) => { const r = { ...x[c] }; for (const [k, v] of Object.entries(y[c] ?? {})) r[k] = Math.max(r[k] ?? 0, v); return r; };
   const objets = [...new Set([...x.objets, ...y.objets])].sort();
   const semaine = fusionnerSemaine(x.semaine, y.semaine);
+  const geants = fusionnerGeants(x.geants, y.geants);
   return { heros: heros({ heros: {
     depart, actif: recent.actif, gagne: Math.max(x.gagne, y.gagne), battus: plusGrand('battus'), pleins: plusGrand('pleins'), demis: plusGrand('demis'),
     objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'), revers: plusGrand('revers'), vus: plusGrand('vus'), boss: plusGrand('boss'), quetes: plusGrand('quetes'), rubans: plusGrand('rubans'), fois: plusGrand('fois'), chasse: Math.max(x.chasse ?? 0, y.chasse ?? 0),
-    ...(semaine ? { semaine } : {}),
+    ...(semaine ? { semaine } : {}), ...(Object.keys(geants).length ? { geants } : {}),
     salon: (x.salon?.t ?? 0) >= (y.salon?.t ?? 0) ? x.salon : y.salon, ferme: Math.max(x.ferme ?? 0, y.ferme ?? 0),
     traces: Object.fromEntries([...new Set([...Object.keys(x.traces), ...Object.keys(y.traces)])].sort().map((k) => [k, meilleureTrace(x.traces[k], y.traces[k])])),
   } }) };

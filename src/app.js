@@ -5,8 +5,9 @@ import { INSTRUMENTS, PianoMidi, VOIES } from './midi.js';
 import { Son } from './son.js';
 import { LecteurMorceau, touchDo } from './lecteur.js';
 import { Studio } from './studio.js';
+import { OR_GEANT, PART_MAX } from './geant.js';
 import { OR_COFFRE, joursRestants } from './semaine.js';
-import { gagnerImpro, prevoirImpro } from './or-impro.js';
+import { etoilesImpro, gagnerImpro, prevoirImpro } from './or-impro.js';
 import { EcranDuel } from './ecran-duel.js';
 import { EcranBoss } from './ecran-boss.js';
 import { carteMonde, carteRegion } from './carte.js';
@@ -147,7 +148,11 @@ setInterval(() => { if (!document.hidden && profil && !profil.petit && aventure.
 // Un joueur ajouté sur un autre appareil apparaît tout seul.
 synchro.addEventListener('recu', async () => {
   if (racine.querySelector('.profils')) ecranProfils();
-  else if (racine.querySelector('[data-courrier]')) remplirCourrier();
+  else if (racine.querySelector('[data-courrier]')) {
+    remplirCourrier();
+    const place = racine.querySelector('[data-geant-accueil]');
+    if (place && profil) { place.innerHTML = carteGeant(); remplirPaliers(); }
+  } else if (racine.querySelector('[data-geant]') && profil) { racine.querySelector('[data-geant]').outerHTML = sectionGeant(); remplirPaliers(); }
   else if (racine.querySelector('[data-famille]') && !racine.querySelector('[data-sur]') && !document.activeElement?.matches('.recherche')) {
     const y = racine.querySelector('.page').scrollTop || window.scrollY;
     await ecranMorceaux();
@@ -396,7 +401,7 @@ function carteAventure() {
   const boutique = !h.objets.length && h.or >= Math.min(...aventure.BOUTIQUE.map((o) => o.prix));
   return `<button class="carte-aventure" data-a="aventure"><b>${esc(profil.avatar)}<small>${attirail()}</small></b>
     <span>${r.dessin} ${r.nom}<i class="palier"><i data-part="${r.suivant?.part ?? 1}"></i></i></span><strong>💰 ${h.or}</strong></button>
-    <div class="rang-jeu">${boutique ? '<button class="carte-aventure semaine-accueil" data-a="boutique"><b>🛒</b><span>Achète ton premier objet</span></button>' : ''}${c ? `<button class="carte-aventure semaine-accueil" data-a="carte"><b>🎯</b><span>${c.coffre ? 'Royaume défendu cette semaine !' : 'Cibles de la semaine'}</span><strong>${abattues} sur ${c.liste.length}</strong></button>` : ''}</div>`;
+    <div class="rang-jeu">${boutique ? '<button class="carte-aventure semaine-accueil" data-a="boutique"><b>🛒</b><span>Achète ton premier objet</span></button>' : ''}${c ? `<button class="carte-aventure semaine-accueil" data-a="carte"><b>🎯</b><span>${c.coffre ? 'Royaume défendu cette semaine !' : 'Cibles de la semaine'}</span><strong>${abattues} sur ${c.liste.length}</strong></button>` : ''}<div class="place-geant" data-geant-accueil>${carteGeant()}</div></div>`;
 }
 
 function ecranAventure() {
@@ -685,6 +690,57 @@ function preparerSemaine() {
   if (aventure.preparerSemaine(profil, profil.chante ? CHANSONS : REPERTOIRE)) stock.sauver();
 }
 
+/* Le géant de la semaine, que toute la famille combat. */
+
+const leGeant = () => aventure.geant(profil, stock.lire().profils);
+let coffreOuvert = null; // { id, texte } : la bonne nouvelle reste sur l'accueil jusqu'à la carte
+
+/** Un combat gagné blesse aussi le géant ; s'il tombe, le coffre s'ouvre tout de suite. Ajoute ce qui s'est passé au butin. */
+function blesserGeant(cle, etoiles, butin) {
+  const coup = aventure.frapperGeant(profil, stock.lire().profils, cle, etoiles);
+  const coffres = aventure.ouvrirCoffres(profil, stock.lire().profils);
+  stock.sauver();
+  const { dessin } = leGeant();
+  const or = coffres.reduce((a, c) => a + c.or, 0);
+  return { ...butin, or: butin.or + or, monte: coffres.findLast((c) => c.monte)?.monte ?? butin.monte,
+    missions: [...(butin.missions ?? []), ...coffres.map((c) => ({ nom: `Géant vaincu en famille ! ${c.dessin} ${c.nom}`, or: c.or }))],
+    geant: coup && !coffres.length ? `${dessin} Géant touché ${'⭐'.repeat(coup)}` : '' };
+}
+
+/** Un autre joueur a pu l'achever pendant qu'on n'était pas là. */
+function ramasserCoffres() {
+  const coffres = aventure.ouvrirCoffres(profil, stock.lire().profils);
+  if (!coffres.length) return;
+  stock.sauver();
+  coffreOuvert = { id: profil.id, texte: `Géant vaincu ! Ta part du coffre : 💰 ${coffres.reduce((a, c) => a + c.or, 0)}` };
+}
+
+/** Sur l'accueil : la vie qui reste au géant, ou le coffre qu'on vient d'ouvrir. */
+function carteGeant() {
+  if (!aventure.heros(profil).actif) return '';
+  ramasserCoffres();
+  const g = leGeant();
+  const nouvelle = coffreOuvert?.id === profil.id ? coffreOuvert.texte : '';
+  return `<button class="carte-aventure semaine-accueil" data-a="carte"><b>${nouvelle ? '🎁' : g.dessin}</b><span>${esc(nouvelle || (g.tombe ? 'Le géant est tombé !' : 'Le géant de la famille'))}${nouvelle || g.tombe ? '' : `<i class="palier"><i data-part="${1 - g.coups / g.vie}"></i></i>`}</span></button>`;
+}
+
+/** Sur la carte : le géant, sa vie et la part de chacun. */
+function sectionGeant() {
+  ramasserCoffres();
+  coffreOuvert = null;
+  const g = leGeant();
+  const { profils } = stock.lire();
+  const parts = g.parts.map(({ id, part }) => ({ p: profils.find((x) => x.id === id), part })).filter((x) => x.p);
+  const mienne = g.parts.find((x) => x.id === profil.id)?.part ?? 0;
+  const phrase = g.tombe ? (mienne ? 'Il est tombé ! Ton coffre est ouvert. Un autre géant arrive lundi.' : `Il est tombé ! Gagne un combat avant lundi pour avoir ta part du coffre (💰 ${OR_GEANT}).`)
+    : `Chaque étoile gagnée en combat le blesse, une fois par morceau cette semaine. S’il tombe avant lundi, tous ceux qui ont aidé ouvrent un coffre (💰 ${OR_GEANT}).${mienne >= PART_MAX ? ' Tu as donné ton maximum : aux autres de frapper !' : ''}`;
+  return `<section class="unite geant ${g.tombe ? 'tombe' : ''}" data-geant><h2>Le géant de la famille</h2>
+    <div class="fiche-geant"><b aria-hidden="true">${g.dessin}</b><div><strong>${esc(g.nom)}</strong>
+      <div class="palier grande"><i data-part="${g.tombe ? 0 : 1 - g.coups / g.vie}"></i></div><small>${g.tombe ? '💥 Vaincu' : `Il lui reste ${g.vie - g.coups} ⭐ sur ${g.vie}`}</small></div></div>
+    <p class="aide-bestiaire">${phrase}</p>
+    ${parts.length ? `<ul class="parts">${parts.map(({ p, part }) => `<li>${esc(p.avatar)} ${esc(p.nom)} <b>${part} ⭐</b></li>`).join('')}</ul>` : ''}</section>`;
+}
+
 /** Les cinq cibles de la semaine, et ce qu'elles valent encore. */
 function sectionSemaine() {
   const c = aventure.cibles(profil);
@@ -715,6 +771,7 @@ function ecranCarte() {
   ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="aventure" aria-label="Retour">${ICONES.retour}</button><h1>Le royaume</h1>
       <strong class="bourse-boutique">🚩 ${liberees} sur ${regions.length}</strong></header>
     ${sectionSemaine()}
+    ${sectionGeant()}
     ${carteMonde(regions, ici, profil.avatar, aventure.envahie())}
     <section class="unite"><h2>Missions</h2><ul class="missions">${aventure.missions(profil).map(mission).join('')}</ul></section>
     </main>`, { ...navigation, region: (b) => ecranRegion(b.dataset.cle), cible: (b) => jouerMorceau(MORCEAUX[b.dataset.id]) });
@@ -1025,8 +1082,7 @@ function combat(id, m, suivant = null, tracer = false, boss = null) {
       const butin = aventure.butin(profil, id, gagnees, feroce || profil.petit, Date.now(), monstre, trace ? trace.v / 100 : feroce ? aventure.PART_SIMPLE : 1, ampleur, trace?.n);
       // Le meilleur combat sur un morceau devient un fantôme que la famille peut défier.
       if (trace && tracer) aventure.garderTrace(profil, id, trace.s, trace.v, Date.now(), trace.n);
-      stock.sauver();
-      return butin;
+      return blesserGeant(id, gagnees, butin);
     },
   } };
 }
@@ -1583,7 +1639,7 @@ function ouvrirCombatImpro(grille) {
   ecran('', {}, () => combatImpro?.fermer());
   const or = aventure.heros(profil).actif ? {
     prevoir: (equilibre, oreille) => prevoirImpro(profil, grille, equilibre, oreille),
-    gagner: (equilibre, oreille) => { const b = gagnerImpro(profil, grille, equilibre, oreille); stock.sauver(); return b; },
+    gagner: (equilibre, oreille) => { const b = gagnerImpro(profil, grille, equilibre, oreille); return blesserGeant(`impro-${grille.id}`, etoilesImpro(equilibre), b); },
     bourse: () => aventure.heros(profil).or,
   } : null;
   combatImpro = new EcranBoss(racine, { ...optionsJeu(), grille, or, garderReglages: () => stock.sauver(), surRetour: () => ecranImproviser(), surRejouer: () => ouvrirCombatImpro(grille) });

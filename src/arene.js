@@ -169,14 +169,14 @@ export class Arene {
     this.compterOr(valeur);
     this.el.classList.add('vaincu');
     const { monstre, suivant, gagner, bourse } = this.aventure;
-    const { or, monte, tresor, libere, missions = [] } = gagner(valeur, this.combat.feroce, trace);
+    const { or, monte, tresor, libere, missions = [], geant = '' } = gagner(valeur, this.combat.feroce, trace);
     const ajout = duel();
     return `<p class="butin">${esc(monstre.dessin)} battu !${or ? ` <b>💰 +${or}</b>` : ''}${or ? '' : ' <span>Tu le connais bien : joue-le plus vite, ou essaie un morceau plus difficile.</span>'}${this.combat.meilleure >= 8 ? ` <span>Série de ${this.combat.meilleure}</span>` : ''}</p>
       ${libere ? `<p class="promotion">🏆 ${esc(libere.nom)} est libérée ! <b>+${libere.or}</b></p>` : ''}
       ${missions.map((m) => `<p class="tresor-rare mission">📜 ${esc(m.nom)} <b>+${m.or}</b></p>`).join('')}
       ${tresor ? `<p class="tresor-rare">💎 Trésor rare : ${esc(tresor.nom)} ! <b>+${tresor.or}</b></p>` : ''}
       ${monte ? `<p class="promotion">${esc(monte.dessin)} Te voilà ${esc(monte.nom)} !</p>` : ''}
-      ${ajout}${bourse ? `<p class="butin bourse-finale">Dans ta bourse : 💰 ${bourse()}</p>` : ''}${suivant ? `<p class="prochain">Prochain monstre : ${esc(suivant.dessin)} ${esc(suivant.nom)}</p>` : ''}`;
+      ${ajout}${bourse ? `<p class="butin bourse-finale">Dans ta bourse : 💰 ${bourse()}${geant ? ` <span>${esc(geant)}</span>` : ''}</p>` : ''}${suivant ? `<p class="prochain">Prochain monstre : ${esc(suivant.dessin)} ${esc(suivant.nom)}</p>` : ''}`;
   }
 }
 

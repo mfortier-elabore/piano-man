@@ -2009,9 +2009,62 @@ essai('semaine du royaume : cinq cibles, la victoire paie la prime une fois, mê
   await toutJouer(page, 'clair');
   await page.waitForSelector('.resultat', { timeout: 30000 });
   assert.match(await page.textContent('.resultat'), /Cible de la semaine \+8/);
+  assert.match(await page.textContent('.resultat'), /Géant touché ⭐⭐⭐/);
   const { heros: h } = (await etat(page)).profils[0];
   assert.deepEqual(h.semaine.faites, ['clair']);
   assert.ok(h.gagne >= 48);
+}, { profil: { petit: true, heros: { actif: true, gagne: 40, pleins: { clair: 3 } } } });
+
+essai('géant de la famille : les étoiles de chacun le blessent, le dernier coup ouvre le coffre, une fois', async (page) => {
+  // Un autre joueur de la famille l'a presque achevé cette semaine.
+  await page.evaluate(async () => {
+    const { lundi } = await import('./src/semaine.js');
+    const e = JSON.parse(localStorage['piano-man:v1']);
+    const coups = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`air${i}`, 3]));
+    e.profils.push({ ...e.profils[0], id: 'p2', nom: 'Zoé', avatar: '🐸', heros: { actif: true, geants: { [lundi(Date.now())]: { v: 24, e: coups } } } });
+    localStorage['piano-man:v1'] = JSON.stringify(e);
+  });
+  await page.reload();
+  await page.click('[data-a=choisir][data-id=p1]');
+  await page.waitForSelector('[data-a=ouvrir], .entete');
+  if (await page.$('[data-a=ouvrir]')) { await page.click('[data-a=ouvrir]'); await page.click('text=Continuer'); }
+  assert.match(await page.textContent('[data-geant-accueil]'), /Le géant de la famille/);
+  await page.click('.semaine-accueil[data-a=carte]');
+  assert.match(await page.textContent('[data-geant]'), /Il lui reste 3 ⭐ sur 24/);
+  assert.match(await page.textContent('[data-geant] .parts'), /Zoé 21 ⭐/);
+  if (process.env.VUE) { await page.locator('[data-geant]').scrollIntoViewIfNeeded(); await attendre(500); await page.screenshot({ path: '/tmp/geant.png' }); }
+  await page.evaluate(() => {
+    const e = JSON.parse(localStorage['piano-man:v1']);
+    e.profils[0].heros.semaine.cibles[0] = 'clair';
+    e.profils[0].heros.semaine.cibles = [...new Set(e.profils[0].heros.semaine.cibles)];
+    localStorage['piano-man:v1'] = JSON.stringify(e);
+  });
+  await page.reload();
+  await page.click('[data-a=choisir][data-id=p1]');
+  await page.waitForSelector('[data-a=ouvrir], .entete');
+  if (await page.$('[data-a=ouvrir]')) { await page.click('[data-a=ouvrir]'); await page.click('text=Continuer'); }
+  await page.click('.semaine-accueil[data-a=carte]');
+  await page.click('.cible[data-id=clair]');
+  await page.waitForSelector('canvas');
+  await toutJouer(page, 'clair');
+  await page.waitForSelector('.resultat', { timeout: 30000 });
+  const fin = await page.textContent('.resultat');
+  assert.match(fin, /Géant vaincu en famille ! .+ \+60/);
+  if (process.env.VUE) { await attendre(2500); await page.screenshot({ path: '/tmp/geant-fin.png' }); }
+  const { gagne } = (await etat(page)).profils[0].heros;
+  await page.reload();
+  await page.click('[data-a=choisir][data-id=p1]');
+  await page.waitForSelector('[data-a=ouvrir], .entete');
+  if (await page.$('[data-a=ouvrir]')) { await page.click('[data-a=ouvrir]'); await page.click('text=Continuer'); }
+  assert.match(await page.textContent('[data-geant-accueil]'), /Le géant est tombé/);
+  assert.equal((await etat(page)).profils[0].heros.gagne, gagne);
+  // Zoé, elle, trouve son coffre en revenant.
+  await page.reload();
+  await page.click('[data-a=choisir][data-id=p2]');
+  await page.waitForSelector('[data-a=ouvrir], .entete');
+  if (await page.$('[data-a=ouvrir]')) { await page.click('[data-a=ouvrir]'); await page.click('text=Continuer'); }
+  assert.match(await page.textContent('[data-geant-accueil]'), /Ta part du coffre : 💰 60/);
+  assert.equal((await etat(page)).profils[1].heros.gagne, 60);
 }, { profil: { petit: true, heros: { actif: true, gagne: 40, pleins: { clair: 3 } } } });
 
 // Trois essais à la fois ; « npm run test:navigateur -- import » n'en lance qu'une partie.
