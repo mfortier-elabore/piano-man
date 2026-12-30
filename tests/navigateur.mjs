@@ -1590,6 +1590,36 @@ essai('rayons : une porte, les petits voient d’abord les faciles, préférés 
   }
 }, { profil: { petit: true, essais: { choux: { n: 1, dernier: 5 } }, morceaux: { choux: 1, clair: 3 } } });
 
+essai('rayons : de l’air entre les rangées, avec et sans « Pour toi »', async (page) => {
+  /** Le plus petit espace entre deux rangées visibles d'un même écran. */
+  const espace = () => page.evaluate(() => Math.min(...[...document.querySelectorAll('.page, [data-portes], [data-resultats]')].flatMap((e) => {
+    const r = [...e.children].map((x) => x.getBoundingClientRect()).filter((x) => x.height);
+    return r.slice(1).map((x, i) => x.top - r[i].bottom);
+  })));
+  for (const recu of [false, true]) {
+    if (recu) {
+      await page.evaluate(async () => {
+        const stock = await import('/src/stockage.js');
+        const { envoyer } = await import('/src/messages.js');
+        const leo = stock.creerProfil({ nom: 'Léo', avatar: '🐸', petit: false });
+        for (const [id, titre] of [['clair', 'Au clair de la lune'], ['canon', 'Canon']]) envoyer(leo, ['p1'], { id, titre });
+        stock.sauver();
+      });
+    }
+    for (const [width, height] of [[1920, 1080], [1280, 752], [800, 1280], [390, 800]]) {
+      await page.setViewportSize({ width, height });
+      for (const onglet of ['morceaux', 'chant']) for (const r of ['', 'noel', 'famille', 'favoris']) {
+        await page.click(`nav [data-a=${onglet}]`);
+        await page.waitForSelector('.porte');
+        if (!r) assert.equal(await page.locator('h2:has-text("Pour toi")').count(), recu && onglet === 'morceaux' ? 1 : 0);
+        if (r) { await page.click(`[data-r=${r}]`); await page.waitForSelector('.titre-rayon'); }
+        assert.ok(await espace() >= 12, `${onglet} ${r} ${width} ${recu} : ${await espace()}`);
+        if (!r) await page.screenshot({ path: `/tmp/espace-${onglet}-${recu ? 'recu-' : ''}${width}.png` });
+      }
+    }
+  }
+}, {});
+
 essai('recherche : morceaux, grilles et chansons, avec ou sans accents', async (page) => {
   await page.click('nav [data-a=morceaux]');
   await page.waitForSelector('.recherche');

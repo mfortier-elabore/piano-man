@@ -80,7 +80,9 @@ svg { width: 32px; height: 32px; display: block; }
 .outils-rayons { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 18px; } .page .outils-rayons .choix.filtre { margin: 0; } .outils-rayons .recherche { flex: 1 1 260px; min-width: 0; width: auto; margin: 0; } .outils-rayons .rien { flex-basis: 100%; margin: 0; }
 .raccourcis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; } .raccourcis button { display: flex; align-items: center; gap: 14px; padding: 10px 14px 10px 10px; border-radius: 26px; background: #fff; font-weight: 700; line-height: 1.15; text-align: left; }
 .raccourcis b { flex: none; display: grid; place-items: center; width: 88px; height: 88px; border-radius: 18px; background: var(--c); font-size: 54px; line-height: 1; } .raccourcis small { display: block; color: var(--texte-doux); }
-.portes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: 18px; }
+/* L'espace entre les rangées de l'accueil vient d'ici, peu importe lesquelles sont affichées. */
+[data-portes] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; } [data-portes] > .unite { margin: 0 0 14px; }
+.portes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
 .porte { display: grid; grid-template-rows: 1fr auto; min-height: 190px; padding: 0; border-radius: 26px; overflow: hidden; background: var(--c); line-height: 1.15; text-align: center; }
 .porte i { display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 44px; line-height: 1; } .porte i b { margin: 0 -4px; font-size: 78px; }
 .porte span { padding: 8px 8px 10px; background: #fff; font-size: 22px; font-weight: 700; } .porte small { display: block; color: var(--texte-doux); font-size: 17px; }
