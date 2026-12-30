@@ -73,12 +73,27 @@ function chargerNouvelleVersion() {
   return true;
 }
 
+/* Le retour d'Android : une entrée de garde dans l'historique le transforme en « écran d'avant ». Sur « Qui joue ? », il quitte l'application. */
+const garderRetour = () => { if (!history.state?.garde) history.pushState({ garde: true }, ''); };
+/** Fait ce que ferait la flèche ou le bouton de retour de l'écran ; sinon, l'onglet mène à l'accueil, et l'accueil aux joueurs. */
+function reculer() {
+  const bouton = racine.querySelector('[data-retour], [data-a=retour], [aria-label^="Retour"], [data-a=annuler], [data-a=revenir]');
+  if (bouton) bouton.click();
+  else if (profil && racine.querySelector('.entete')) { if (racine.querySelector('nav [data-a=accueil][aria-current=page]')) ecranProfils(); else ecranAccueil(); }
+}
+window.addEventListener('popstate', () => {
+  if (history.state?.garde) return;
+  reculer();
+  if (profil) garderRetour();
+});
+
 /** Affiche un écran. actions : { nom: (bouton) => … } déclenchées par data-a. */
 function ecran(html, actions = {}, nettoyer = null) {
   fermeture?.();
   const controle = new AbortController();
   fermeture = () => { controle.abort(); nettoyer?.(); };
   racine.innerHTML = html;
+  if (profil || racine.querySelector('[data-a=annuler]')) garderRetour();
   racine.scrollTop = 0;
   window.scrollTo(0, 0);
   if (versionPrete) queueMicrotask(chargerNouvelleVersion);
@@ -218,7 +233,7 @@ function proposerReunions(paires, suite) {
     <h1>${esc(paire[0].nom)} existe deux fois</h1>
     <div class="profils">${paire.map((p) => `<div class="profil"><b>${esc(p.avatar)}</b><span>${esc(p.nom)}</span><small>${total(p)} étoiles</small></div>`).join('')}</div>
     <p>Est-ce la même personne ? Si oui, ses meilleures étoiles et tous ses enregistrements sont réunis.</p>
-    <div class="rang"><button class="simple" data-a="garder">Garder les deux</button><button class="principal" data-a="reunir">Réunir</button></div>
+    <div class="rang"><button class="simple" data-a="garder" data-retour>Garder les deux</button><button class="principal" data-a="reunir">Réunir</button></div>
   </div></main>`, {
     garder: () => proposerReunions(reste, suite),
     reunir: async () => { await stock.reunirProfils(...paire); proposerReunions(doublons(stock.lire().profils).filter((l) => reste.some((r) => r[0].nom === l[0].nom) || l[0].id === paire[0].id), suite); },
@@ -265,7 +280,7 @@ async function ecranPiano(suite, revoir = false) {
       ${occupe ? '<p>Un autre logiciel s’en sert. Ferme-le, puis débranche et rebranche le clavier.</p>' : ''}
       ${aPlacer ? `<p data-placer>${petit.gauche === undefined ? '<b>Joue la touche tout à gauche</b> : l’application saura où sont tes doigts.' : 'Petit clavier prêt. Pour le replacer, joue la touche tout à gauche.'}</p>` : ''}
       ${branche ? `<div class="reglages">${choixSon()}</div>` : ''}
-      <div class="rang">${branche ? '<button class="principal" data-a="suite">Continuer</button>' : `<button class="simple" data-a="suite">Plus tard</button>${erreur === 'indisponible' ? '' : '<button class="principal" data-a="ouvrir">Chercher le piano</button>'}`}</div>
+      <div class="rang">${branche ? '<button class="principal" data-a="suite" data-retour>Continuer</button>' : `<button class="simple" data-a="suite" data-retour>Plus tard</button>${erreur === 'indisponible' ? '' : '<button class="principal" data-a="ouvrir">Chercher le piano</button>'}`}</div>
     </div></main>`, { suite: () => suite(), ouvrir: async () => { await piano.ouvrir(); if (!signal.aborted) dessiner(); } });
     racine.querySelectorAll('[data-son]').forEach((c) => c.addEventListener('change', () => changerSon(c), { signal }));
     if (aPlacer) {
@@ -292,8 +307,9 @@ const bourse = () => { const h = aventure.heros(profil); return h.actif ? `<smal
 
 /* La voix peut remplacer le piano dans les morceaux, la carte et les défis. Chaque joueur choisit, et change quand il veut. */
 
-const choixInstrument = () => `<div class="choix filtre instrument" role="group" aria-label="Je joue avec">
-  ${[['piano', '🎹', 'Piano'], ['voix', '🎤', 'Voix']].map(([v, d, n]) => `<button data-a="instrument" data-v="${v}" aria-pressed="${(v === 'voix') === !!profil.chante}"><b>${d}</b><span>${n}</span></button>`).join('')}</div>`;
+// Un petit ne lit pas : un toucher par accident changerait toute l'application. Il ne voit le choix que pour quitter la voix ; les réglages l'offrent toujours.
+const choixInstrument = () => (profil.petit && !profil.chante ? '' : `<div class="choix filtre instrument" role="group" aria-label="Je joue avec">
+  ${[['piano', '🎹', 'Piano'], ['voix', '🎤', 'Voix']].map(([v, d, n]) => `<button data-a="instrument" data-v="${v}" aria-pressed="${(v === 'voix') === !!profil.chante}"><b>${d}</b><span>${n}</span></button>`).join('')}</div>`);
 
 /** Retient l'instrument, puis redessine l'écran. Sans piano encore permis, le choix du piano demande de le brancher. */
 const changerInstrument = (redessiner) => (b) => {
@@ -314,7 +330,7 @@ function entete(onglet) {
     <nav aria-label="Sections">
       <button data-a="accueil" aria-current="${onglet === 'lecons' ? 'page' : 'false'}">${ICONES.piano}<span>Leçons</span></button>
       <button data-a="morceaux" aria-current="${onglet === 'morceaux' ? 'page' : 'false'}">${ICONES.accords}<span>Morceaux</span></button>
-      <button data-a="improviser" aria-current="${onglet === 'improviser' ? 'page' : 'false'}">${ICONES.baguette}<span>Improviser</span></button>
+      ${profil.petit ? '' : `<button data-a="improviser" aria-current="${onglet === 'improviser' ? 'page' : 'false'}">${ICONES.baguette}<span>Improviser</span></button>`}
       <button data-a="chant" aria-current="${onglet === 'chant' ? 'page' : 'false'}">${ICONES.micro}<span>Chanter</span></button>
     </nav>
     <button class="etat ${piano.branche || essai || profil.chante ? 'ok' : ''}" data-a="piano">${etatPiano}</button>
@@ -397,7 +413,7 @@ function ecranAventure() {
       <h1>Aventure</h1>
       <div class="duel"><b>${esc(profil.avatar)}<small>${attirail()}</small></b><span>⚔️</span><b>🐉</b></div>
       ${fiche}
-      <div class="rang"><button class="simple" data-a="accueil">Retour</button>
+      <div class="rang"><button class="simple" data-a="accueil" data-retour>Retour</button>
       ${h.actif ? `<button class="simple" data-a="basculer">Quitter l’aventure</button>${profil.petit ? '' : '<button class="simple" data-a="defis">👻 Défis</button>'}<button class="simple" data-a="bestiaire">📖 Bestiaire</button><button class="simple" data-a="carte">🗺️ Carte</button><button class="principal" data-a="boutique">🛒 Boutique</button>`
     : '<button class="principal" data-a="basculer">Partir à l’aventure</button>'}</div>
       ${h.actif && h.gagne ? '<button class="simple discret" data-a="recommencer">Recommencer à zéro</button>' : ''}
@@ -420,7 +436,7 @@ function ecranRecommencer() {
       <h1>Recommencer à zéro ?</h1>
       <p><strong>${esc(profil.nom)}</strong> perdra son rang (${r.nom}), 💰 ${h.or}, ses objets, sa carte et son bestiaire, sur tous ses appareils. On ne peut pas revenir en arrière.</p>
       <p>Les étoiles, les leçons, les messages, les défis et les enregistrements restent. Tous les morceaux rapportent de l’or à nouveau.</p>
-      <div class="rang"><button class="danger" data-maintenir>Maintenir pour recommencer à zéro</button><button class="principal" data-a="garder">Garder mon aventure</button></div>
+      <div class="rang"><button class="danger" data-maintenir>Maintenir pour recommencer à zéro</button><button class="principal" data-a="garder" data-retour>Garder mon aventure</button></div>
     </div></main>`, {
     garder: () => ecranAventure(),
   });
@@ -838,11 +854,12 @@ async function remplirCourrier() {
   const nouveaux = courrier.nouveautes(profil, morceaux).filter((m) => !neufs.some((r) => r.id === m.id)).length;
   const bravos = courrier.reussites(profil, profils, morceaux).filter((r) => !r.lu);
   const reponses = courrier.reponsesDefis(profil, profils).filter((r) => !r.lu);
+  const nonLus = neufs.length + bravos.length + reponses.length;
   const invitation = !profil.petit && !direct ? aventure.salonPourMoi(profil, profils, 'offre') : null;
   zone.innerHTML = profils.length < 2 ? '' : `${invitation ? `<article class="courrier neuf direct"><b>${esc(invitation.de.avatar)}</b>
     <p><strong>${esc(invitation.de.nom)}</strong> t’invite à jouer en direct, maintenant${invitation.mode === 'coop' ? ', ensemble contre le monstre' : ', l’un contre l’autre'}.</p>
     <button class="principal" data-a="rejoindre">🔗 Rejoindre</button></article>` : ''}${neufs.slice(0, 3).map(carteRecu).join('')}${reponses.slice(0, 3).map((r) => carteReponse(r, true)).join('')}${bravos.slice(0, 3).map((r) => carteReussite(r, true)).join('')}
-    <div class="rang gauche"><button class="simple" data-a="messages">✉️ Messages${neufs.length + bravos.length + reponses.length ? ` (${neufs.length + bravos.length + reponses.length})` : ''}</button>${nouveaux ? `<button class="simple" data-a="nouveautes">🆕 Nouveautés (${nouveaux})</button>` : ''}</div>`;
+    <div class="rang gauche">${profil.petit && !nonLus ? '' : `<button class="simple" data-a="messages">✉️ Messages${nonLus ? ` (${nonLus})` : ''}</button>`}${nouveaux ? `<button class="simple" data-a="nouveautes">🆕 Nouveautés (${nouveaux})</button>` : ''}</div>`;
 }
 
 /** Un défi reçu en message : l'ouvrir lance le duel contre le fantôme de celui qui l'a envoyé. */
@@ -938,7 +955,7 @@ function ecranEnvoyer(objet, retour, neuf = false) {
     stock.sauver();
     const noms = autres().filter((p) => choisis.has(p.id)).map((p) => p.nom);
     ecran(`<main class="page centre bravo"><h1>C’est envoyé !</h1><p>${esc(noms.join(', '))} ${noms.length > 1 ? 'le verront' : 'le verra'} en ouvrant l’application.</p>
-      <button class="principal" data-a="suite">Continuer</button></main>`, { suite: () => retour() });
+      <button class="principal" data-a="suite" data-retour>Continuer</button></main>`, { suite: () => retour() });
   }, { signal });
 }
 
@@ -1014,25 +1031,19 @@ function combat(id, m, suivant = null, tracer = false, boss = null) {
   } };
 }
 
-/** En aventure, pour les plus grands, une étape à jouer à son rythme devient un vrai combat, un peu ralenti. */
-function enCombat(etape) {
-  if (!aventure.heros(profil).actif || profil.petit || (etape.mode ?? 'attente') !== 'attente') return {};
-  return { mode: 'tempo', vitesse: etape.vitesse ?? 0.8 };
-}
-
-/** En aventure, un seul combat par morceau : l'étape à son rythme saute quand la même, au tempo, la suit. */
-function doubleCombat(etapes, n) {
-  const [e, s] = [etapes[n], etapes[n + 1]];
-  if (!aventure.heros(profil).actif || profil.petit || !s) return false;
-  const jouee = (x) => (x.type ?? 'jouer') === 'jouer';
-  return jouee(e) && jouee(s) && (e.mode ?? 'attente') === 'attente' && s.mode === 'tempo' && e.morceau === s.morceau && (e.mains ?? '') === (s.mains ?? '');
+/**
+ * En aventure, une leçon s'apprend d'abord à son rythme, sans défaite possible. Pour les plus grands, un seul combat par
+ * morceau : tant qu'une étape à jouer du même morceau reste à venir, celle-ci se joue sans monstre.
+ */
+function sansMonstre(etapes, n) {
+  const jouee = (e) => (e.type ?? 'jouer') === 'jouer' && e.mode !== 'ecoute';
+  return !profil.petit && etapes.slice(n + 1).some((e) => jouee(e) && e.morceau === etapes[n].morceau);
 }
 
 function lancerLecon(i, n = 0, meilleure = 0) {
   const lecon = LECONS[i];
   const etape = lecon.etapes[n];
   if (!etape) return finLecon(i, meilleure);
-  if (doubleCombat(lecon.etapes, n)) return lancerLecon(i, n + 1, meilleure);
   const suite = (e = meilleure) => lancerLecon(i, n + 1, e);
   const guide = { index: n, total: lecon.etapes.length };
   if (etape.type === 'image') return ecranImage(lecon, etape, guide, suite);
@@ -1042,7 +1053,7 @@ function lancerLecon(i, n = 0, meilleure = 0) {
   let lecteur = null;
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurMorceau(racine, {
-    ...optionsJeu(), ...combat(morceau, MORCEAUX[morceau]), ...reste, ...enCombat(reste), morceau: MORCEAUX[morceau], titre: lecon.titre, guide,
+    ...optionsJeu(), ...(sansMonstre(lecon.etapes, n) ? {} : combat(morceau, MORCEAUX[morceau])), ...reste, morceau: MORCEAUX[morceau], titre: lecon.titre, guide,
     // Le dernier jeu compte ; terminer vaut toujours au moins une étoile.
     surFin: (bilan, mode) => { if (mode !== 'ecoute') resultat = Math.max(1, bilan.etoiles); },
     surSuite: () => suite(resultat),
@@ -1132,7 +1143,7 @@ function finLecon(i, etoilesGagnees) {
   son.bravo();
   ecran(`<main class="page centre bravo"><h1>Bravo, ${esc(profil.nom)} !</h1>${etoiles(gagnees)}
     <div class="tuiles">${longue ? tuileDessert + tuileSuite : tuileSuite + tuileDessert}</div>
-    <button class="simple" data-a="accueil">Retour aux leçons</button></main>`, {
+    <button class="simple" data-a="accueil" data-retour>Retour aux leçons</button></main>`, {
     ...navigation, lecon: () => lancerLecon(p), dessert: () => jouerMorceau(dessert),
   });
 }
@@ -1185,7 +1196,7 @@ function ecranToucher(suite) {
       ${rate ? '<p class="alerte" role="alert">Doux et fort se ressemblent. Essaie encore. Si rien ne change, vérifie le réglage du toucher sur le clavier.</p>' : ''}
       <p>${temps === 'doux' ? 'Joue des notes le plus doucement possible, pour endormir un bébé.' : 'Maintenant, joue des notes fortes, pour réveiller un géant.'}</p>
       <p class="points-toucher" role="img" aria-label="${faites} sur ${NOTES_REGLAGE}">${Array.from({ length: NOTES_REGLAGE }, (_, i) => `<i class="${i < faites ? 'fait' : ''}"></i>`).join('')}</p>
-      <div class="rang"><button class="simple" data-a="suite">Plus tard</button></div></div></main>`, { suite: () => suite() });
+      <div class="rang"><button class="simple" data-a="suite" data-retour>Plus tard</button></div></div></main>`, { suite: () => suite() });
     piano.addEventListener('note', ({ detail: d }) => {
       if (!d.on || (nom !== null && d.nom !== nom)) return;
       nom = d.nom;
@@ -1224,11 +1235,11 @@ function jouerMorceau(m, defi = null, boss = null, region = null) {
   // Le jeu en direct se fait encore au piano.
   if (profil.chante && !defi?.direct) return chanterMorceau(m, defi, boss, region);
   let lecteur = null;
-  // En aventure : la musique n'attend pas (sauf pour les petits), et le monstre suivant attend après la victoire.
+  // En aventure : la première fois, la musique attend ; ensuite c'est le vrai combat (sauf pour les petits). Un boss et un défi se jouent toujours au tempo. Et le monstre suivant attend après la victoire.
   const suivant = defi || boss ? null : suivantDe(m, region);
   const enAventure = combat(boss ? aventure.idBoss(boss) : m.id, m, suivant, !boss, boss);
   if (boss && !enAventure.aventure) return ecranAventure();
-  if (enAventure.aventure) Object.assign(enAventure, { ...(profil.petit ? {} : { mode: 'tempo' }), ...(suivant ? { surSuite: () => jouerMorceau(suivant, null, null, region) } : {}) });
+  if (enAventure.aventure) Object.assign(enAventure, { ...(profil.petit || !(boss || defi || profil.morceaux[m.id]) ? {} : { mode: 'tempo' }), ...(suivant ? { surSuite: () => jouerMorceau(suivant, null, null, region) } : {}) });
   // Après une victoire, le combat qui vient d'être gardé peut partir en défi.
   if (boss) enAventure.surSuite = () => ecranCarte();
   else if (region && !suivant) enAventure.surSuite = () => ecranRegion(region);
@@ -1356,9 +1367,9 @@ async function ecranMorceaux(message = '', jete = null) {
         <input type="file" multiple accept="${TYPES}"></label>`}
       ${liste.map((m) => tuile(m, 'modifier')).join('')}</div></section>`).join('')}
     ${boutonCorbeille(nbJetes)}`;
-  const accueil = () => `<div class="outils-rayons">${choixInstrument()}
+  const accueil = () => `<div class="outils-rayons">${choixInstrument()}${profil.petit ? '' : `
     <div class="choix filtre" role="group" aria-label="Niveau">${['Tous', ...NIVEAUX].map((n, i) => `<button data-a="niveau" data-n="${i}" aria-pressed="${i === niveauChoisi}">${n}${i ? `<i class="niveau">${'<u></u>'.repeat(i)}</i>` : ''}</button>`).join('')}</div>
-    ${champRecherche('Chercher un morceau', esc(rechercheMorceaux))}</div>
+    ${champRecherche('Chercher un morceau', esc(rechercheMorceaux))}`}</div>
     <div data-portes>
     ${recus.length ? `<section class="unite corail"><h2>Pour toi</h2><div class="tuiles">${recus.map(({ r, m }) => `<button class="tuile ${r.lu ? '' : 'neuve'}" data-a="ouvrir-recu" data-cle="${esc(r.cle)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span><small>De ${esc(r.de.nom)}</small></button>`).join('')}</div></section>` : ''}
     ${vite(raccourcis(profil, { tous, repertoire: groupes.flatMap((g) => g.liste), etoilesDe: (m) => etoilesDe(m.id), cle: (m) => (profil.chante ? cleChant(m.id) : m.id), niveau: niveauPour(profil.petit, REPERTOIRE, (m) => etoilesDe(m.id)) }), 'morceau')}
@@ -1390,7 +1401,7 @@ async function ecranMorceaux(message = '', jete = null) {
     'tout-vu': () => { courrier.marquerOuverts(profil, nouveaux.map((m) => m.id)); stock.sauver(); ecranMorceaux(); },
   });
   function filtrer() {
-    if (ouvertRayon) return;
+    if (ouvertRayon || profil.petit) return; // sans lire, on cherche par les images
     const sections = () => groupes.map((g) => rangee(g.titre, g.couleur, g.liste, tuile)).join('') + rangee('Notre famille', '', ajoutes, tuile);
     filtrerRayons(rechercheMorceaux, sections, niveauChoisi ? (c) => Number(c.dataset.niveau) === niveauChoisi : null);
   }
@@ -1419,7 +1430,7 @@ async function ecranChant() {
       <button class="tuile" data-outil data-a="inventer"><b>🎤</b><span>Inventer un air</span><small>En chantant</small></button>
       <button class="tuile" data-outil data-a="creer"><b>🎹</b><span>Créer un air</span><small>Au piano</small></button>
       ${maison.map(tuile).join('')}</div></section>`;
-  const accueil = () => `<div class="outils-rayons"><button class="principal" data-a="inventer">🎤 Inventer un air</button>${champRecherche('Chercher une chanson')}</div>
+  const accueil = () => `<div class="outils-rayons"><button class="principal" data-a="inventer">🎤 Inventer un air</button>${profil.petit ? '' : champRecherche('Chercher une chanson')}</div>
     <div data-portes>${vite(raccourcis(profil, { tous: chansons, repertoire: groupes.flatMap((g) => g.liste), etoilesDe: chantees, cle: (c) => cleChant(c.id), niveau: profil.petit ? 1 : 3 }), 'chanson')}
     ${portes(groupes, chansons, chantees, 'Nos chansons')}</div>
     <div data-resultats hidden></div>`;
@@ -1592,7 +1603,7 @@ function ouvrirDuelImpro(grille, rival = reglagesDuel.rival) {
 }
 const reglagesDuel = { rival: null }; // le dernier adversaire choisi, tant que l'application reste ouverte
 
-function ouvrirStudio(grille, sauvegarde = null, retour = ecranImproviser) {
+function ouvrirStudio(grille, sauvegarde = null, retour = profil.petit ? ecranAccueil : ecranImproviser) {
   let studio = null;
   ecran('', {}, () => studio?.fermer());
   studio = new Studio(racine, {
@@ -1682,13 +1693,12 @@ function lancerMaison(m, n = 0) {
     son.bravo();
     return ecran(`<main class="page centre bravo"><h1>Bravo, ${esc(profil.nom)} !</h1>${etoiles(profil.morceaux[m.id] ?? 1)}
       <p>Tu sais jouer « ${esc(m.titre)} ».</p>
-      <div class="rang"><button class="simple" data-a="encore">Rejouer</button><button class="principal" data-a="morceaux">Continuer</button></div></main>`,
+      <div class="rang"><button class="simple" data-a="encore">Rejouer</button><button class="principal" data-a="morceaux" data-retour>Continuer</button></div></main>`,
     { ...navigation, morceaux: () => ecranMorceaux(), encore: () => jouerMorceau(m) });
   }
-  if (doubleCombat(etapes, n)) return lancerMaison(m, n + 1);
   ecran('', {}, () => lecteur?.fermer());
   lecteur = new LecteurMorceau(racine, {
-    ...optionsJeu(), ...combat(m.id, m), ...envoiDepuis(m, () => lancerMaison(m, n)), ...etapes[n], ...enCombat(etapes[n]), morceau: m, vue: profil.petit ? 'chute' : 'portee', guide: { index: n, total: etapes.length },
+    ...optionsJeu(), ...(sansMonstre(etapes, n) ? {} : combat(m.id, m)), ...envoiDepuis(m, () => lancerMaison(m, n)), ...etapes[n], morceau: m, vue: profil.petit ? 'chute' : 'portee', guide: { index: n, total: etapes.length },
     surFin: (bilan, mode) => { 
       if (mode === 'ecoute') return;
       const derniere = n === etapes.length - 1;
