@@ -1687,7 +1687,7 @@ essai('leçon maison : un joueur enregistre un air, un autre l’apprend', async
   await page.click('.fiche .principal');
   await page.waitForSelector('text=À qui l’envoyer');
   await page.click('text=Plus tard');
-  await page.waitForSelector('.filtre');
+  await page.waitForSelector('.titre-rayon');
   await page.click('[data-a=profils]');
   await entrer('Zoé');
   const tuile = page.locator('.cadre [data-id^=maison-].tuile');
