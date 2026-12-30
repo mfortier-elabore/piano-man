@@ -2225,6 +2225,55 @@ essai('mains sur le clavier : trois affichages, retenus', async (page) => {
   assert.ok(await page.locator(bouton).evaluate((b) => b.hidden));
 });
 
+essai('résumé de fin de leçon : tout se voit sur une tablette, et rien n’est hors d’atteinte sur un petit écran', async (page) => {
+  /** Ce qui dépasse du cadre sans qu'on puisse y faire défiler, puis ce qui demande de défiler. */
+  const mesurer = (cadre, contenu) => page.evaluate(([c, r]) => {
+    const boite = document.querySelector(c);
+    const haut = Math.max(0, boite.getBoundingClientRect().top);
+    const bas = Math.min(innerHeight, boite.getBoundingClientRect().bottom);
+    boite.scrollTop = 0;
+    const lignes = [...document.querySelector(r).children].map((e) => e.getBoundingClientRect()).filter((x) => x.height);
+    const defile = c === 'html' || /auto|scroll/.test(getComputedStyle(boite).overflowY);
+    const finBas = Math.max(...lignes.map((x) => x.bottom));
+    return { perduHaut: Math.round(Math.max(0, haut - Math.min(...lignes.map((x) => x.top)))), depasseBas: Math.round(Math.max(0, finBas - bas)), defile, place: Math.round(bas - haut), contenu: Math.round(finBas - Math.min(...lignes.map((x) => x.top))) };
+  }, [cadre, contenu]);
+  const TABLETTES = [[1280, 752], [1280, 660], [1205, 600], [1138, 580], [960, 540], [800, 1100]];
+  const verifier = async (cadre, contenu, quoi) => {
+    for (const [width, height] of TABLETTES) {
+      await page.setViewportSize({ width, height });
+      await attendre(250);
+      const m = await mesurer(cadre, contenu);
+      assert.deepEqual([m.perduHaut, m.depasseBas], [0, 0], `${quoi} ${width}x${height} : ${JSON.stringify(m)}`);
+    }
+    await page.setViewportSize({ width: 740, height: 360 });
+    await attendre(250);
+    const m = await mesurer(cadre, contenu);
+    assert.ok(m.perduHaut === 0 && (m.depasseBas === 0 || m.defile), `${quoi}, téléphone : ${JSON.stringify(m)}`);
+    await page.setViewportSize({ width: 1280, height: 752 });
+  };
+  await page.click('.tuile:has-text("Frère Jacques")');
+  await page.waitForSelector('canvas');
+  await toutJouer(page, 'jacques', 'D');
+  await page.waitForSelector('.resultat', { timeout: 8000 });
+  await page.click('.resultat [data-a=suite]');
+  await toutJouer(page, 'jacques', 'G');
+  await page.waitForSelector('.resultat', { timeout: 8000 });
+  await page.click('.resultat [data-a=suite]');
+  await page.waitForSelector('.arene');
+  // Une fausse note en route : le résumé propose alors de revoir des mesures, sa version la plus longue.
+  for (const n of MORCEAUX.jacques.notes.filter((x) => x.debut === 0)) await enfoncer(page, n.midi);
+  await attendre(700);
+  await enfoncer(page, 61);
+  await attendre(200);
+  await toutJouer(page, 'jacques', 'DG', 1);
+  await page.waitForSelector('.resultat', { timeout: 8000 });
+  await page.waitForSelector('.resultat [data-a=revoir]');
+  await verifier('.voile', '.resultat', 'resume');
+  await page.click('.resultat [data-a=suite]');
+  await page.waitForSelector('.bravo');
+  await verifier('html', '.bravo', 'bravo');
+}, { profil: { heros: { actif: true, gagne: 190 }, morceaux: { clair: 3 } } });
+
 // Trois essais à la fois ; « npm run test:navigateur -- import » n'en lance qu'une partie.
 const filtre = process.argv[2] ?? '';
 const choisis = file.filter(([nom]) => nom.includes(filtre));
