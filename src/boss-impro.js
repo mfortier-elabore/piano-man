@@ -6,33 +6,43 @@
 // où il a été joué : la grille les répète pour la parade du héros et pour l'essai du boss.
 // Entre le motif et la parade, une mesure de souffle laisse le temps de se placer.
 
+import { EGALITE, comparer, inventerImpro, juger } from './juge-impro.js';
 import { lireAccord, segments, swinguer } from './grilles.js';
 
 export const BOSS = { dessin: '🐉', nom: 'Dragon virtuose', faiblesse: null };
 export const TEMPO_MAX = 100; // les grilles rapides sont ralenties : il faut le temps d'écouter et de répondre
 
 /** Chaque échange : mesures du motif du boss, puis mesures d'impro du héros. */
+/** Les manches alternent : une séquence (parer le motif du boss, puis lui en envoyer une), et un solo chacun sur les mêmes accords. */
 export const ECHANGES = [
-  { motif: 1, impro: 2 }, { motif: 1, impro: 2 }, { motif: 2, impro: 4 }, { motif: 1, impro: 1 },
-  { motif: 2, impro: 4 }, { motif: 2, impro: 2 }, { motif: 1, impro: 1 }, { motif: 2, impro: 4 },
+  { motif: 1, impro: 2 }, { solo: 2, niveau: 42 }, { motif: 1, impro: 2 }, { solo: 4, niveau: 48 },
+  { motif: 2, impro: 4 }, { solo: 4, niveau: 54 }, { motif: 2, impro: 2 }, { solo: 4, niveau: 60 },
 ];
-const ESSAI_MAX = 2; // mesures : le boss rejoue le début d'une longue impro
 
-export const MARGE = 0.35; // en temps : écart permis pour une parade, et pour entrer un peu avant la mesure
+export const MARGE = 0.35; // en temps : pour entrer un peu avant la mesure, ou devancer un changement d'accord
+export const MARGE_REPRISE = 0.45; // écart permis pour rejouer une note
+const DECALEE = 1; // jusque-là, la bonne note jouée trop tôt ou trop tard compte pour la moitié
 const SUR_LE_TEMPS = 0.2;
 const FORCE_BOSS = 0.3; // recul du héros quand rien n'est paré
 const FORCE_HEROS = 0.36; // avance quand le boss rate toute une impro complète
-/** Part des notes que le boss rate selon la puissance de l'impro (0 à PUISSANCE_MAX) : une impro géante, il rate tout. */
-const partRatee = (puissance) => Math.min(1, 0.25 + 0.5 * puissance);
+/** Part de l'impro où le boss trébuche, à la fin, selon la puissance (0 à PUISSANCE_MAX). Il en rejoue toujours une bonne partie telle quelle. */
+const partRatee = (puissance) => 0.2 + 0.2 * puissance;
+/** Et ce que cela lui coûte, en part de FORCE_HEROS. */
+const chute = (puissance) => Math.min(1, puissance) * Math.min(1, 0.25 + 0.5 * puissance);
+const BOND = FORCE_HEROS / 7; // ce que vaut le bond du compagnon, pour une impro complète
 const BONDS_PAR_COUP = 2; // un compagnon qui arrête un coup dans les morceaux bondit deux fois sur le boss pendant le combat
+const FORCE_SOLO = 0.3; // ce que vaut un solo qui l'emporte nettement
+const RELEVE = -0.7; // où un compagnon gardien relève le héros qui allait perdre
 const COMBO = 0.2; // ce qu'un motif repris ajoute à la puissance
 const PUISSANCE_MAX = 1.5;
-const RIPOSTE = 0.12; // recul du héros quand le boss a esquivé la moitié de l'attaque ou plus
 const ENSEMBLE = 0.08; // en temps : des notes aussi proches forment un accord
 const BOUCLE_MAX = 8;
-const DEJA_VU = 6; // autant de coups de suite pareils à ceux d'une attaque passée : le boss les connaît
-const VITE = 6; // au-delà, en deux temps, c'est du martelage : des triolets passent, un trait rapide aussi
-const VALEURS = { fort: 1.3, accord: 0.85, sure: 0.5 };
+// Le dosage de l'antimartelage. Un trait de doubles croches, un motif repris ou une phrase déjà entendue passent.
+const DEJA_VU = 12; // autant de coups de suite pareils à ceux d'une attaque passée : le boss les connaît
+const VITE = 10; // plus de coups que cela en deux temps : personne ne joue si vite, sauf en martelant
+const RAPIDE = 0.3; // en temps, entre deux coups : une boucle aussi serrée lasse après quatre passages
+const POSEE = 0.55; // une boucle de trois notes au plus, à la croche, lasse après quatre ou cinq passages
+const VALEURS = { fort: 1.3, accord: 0.85, sure: 0.5, passage: 0.2 };
 const FORTS = { 5: [0, 3], 3: [0], 4: [0, 2], '6/8': [0, 1.5] }; // les temps forts selon la mesure
 export const PARFAITE = 0.99;
 export const AVANCE = 0.25; // une partie est jugée juste avant sa fin : la musique et le motif suivant sont envoyés un peu d'avance
@@ -44,10 +54,15 @@ const EPS = 1e-6;
 const pc = (n) => ((n % 12) + 12) % 12;
 const notesDe = (accord) => accord.intervalles.map((i) => pc(accord.racine + i));
 
+/** Combien de mesures il faut pour laisser au moins tant de secondes. */
+export const mesuresPour = (secondes, { temps, tempo }) => Math.ceil(secondes / ((temps * 60) / Math.min(TEMPO_MAX, tempo)));
+export const LIRE_S = 5; // secondes, au moins, pour lire le verdict
+
 /** Écrit tout le combat : la grille déroulée et les échanges, avec le début de chaque partie. */
 export function derouler(grille, echanges = ECHANGES) {
   const cases = [];
   const { temps } = grille;
+  const verdictMesures = mesuresPour(LIRE_S, grille);
   let curseur = 0;
   const poser = (de, n) => {
     const debut = cases.length * temps;
@@ -55,10 +70,15 @@ export function derouler(grille, echanges = ECHANGES) {
     return { debut, fin: cases.length * temps, mesures: n, de };
   };
   const suite = [];
-  for (const { motif, impro } of echanges) {
+  for (const { motif, impro, solo, niveau } of echanges) {
+    if (solo) {
+      suite.push({ niveau, souffle: poser(curseur, 1), solo: poser(curseur, solo), replique: poser(curseur, solo), verdict: poser(curseur + solo, verdictMesures) });
+      curseur += solo + verdictMesures;
+      continue;
+    }
     const de = curseur;
     const e = { boss: poser(de, motif), souffle: poser(de, 1), parade: poser(de, motif), impro: poser(de + motif, impro) };
-    e.essai = poser(e.impro.de, Math.min(ESSAI_MAX, impro));
+    e.essai = poser(e.impro.de, impro);
     curseur += motif + impro;
     suite.push(e);
   }
@@ -109,43 +129,35 @@ function enCoups(notes) {
 export const souvenir = (notes) => `,${enCoups(notes).cles.join(',')},`;
 
 /**
- * Les notes que le boss esquive, dans l'ordre joué : 'vite' quand elles pleuvent sans arrêt, 'varie' quand la même
- * courte boucle (une à huit notes) revient une troisième fois, ou qu'une phrase
- * d'une attaque passée revient telle quelle (memoire : les souvenirs de ces attaques). Null pour les autres.
- * Un accord compte pour un seul coup.
+ * Les notes que le boss esquive, dans l'ordre joué : 'vite' quand elles pleuvent sans arrêt, 'varie' quand une courte
+ * boucle tourne sans jamais changer, ou qu'une longue phrase d'une attaque passée revient telle quelle (memoire : les
+ * souvenirs de ces attaques). Null pour les autres. Un accord compte pour un seul coup.
  */
 export function esquives(notes, memoire = []) {
   const { coups, rangs, cles } = enCoups(notes);
-  const suites = Array(BOUCLE_MAX + 1).fill(0); // pour chaque longueur de boucle, combien de coups de suite la répètent
   const verdicts = coups.map((c, i) => {
-    let boucle = false;
-    for (let p = 1; p <= BOUCLE_MAX; p++) {
-      suites[p] = i >= p && cles[i] === cles[i - p] ? suites[p] + 1 : 0;
-      if (suites[p] > Math.max(p, 3)) boucle = true;
-    }
     if (coups.filter((x, k) => k <= i && x.t > c.t - 2 + EPS).length > VITE) return 'vite';
     const phrase = i + 1 >= DEJA_VU && `,${cles.slice(i + 1 - DEJA_VU, i + 1).join(',')},`;
-    return boucle || (phrase && memoire.some((m) => m.includes(phrase))) ? 'varie' : null;
+    return phrase && memoire.some((m) => m.includes(phrase)) ? 'varie' : null;
   });
+  for (let p = 1; p <= BOUCLE_MAX; p++) {
+    for (let i = p, de = 0; i <= coups.length; i++) {
+      if (i < coups.length && cles[i] === cles[i - p]) continue;
+      // La boucle de p coups a tourné de « de » jusqu'à i - 1 : on la juge au complet.
+      const n = i - de;
+      const ecart = n > 1 ? (coups[i - 1].t - coups[de].t) / (n - 1) : Infinity;
+      const connue = n >= 6 && memoire.some((m) => m.includes(`,${cles.slice(de, de + 3 * p).join(',')},`)); // la même boucle qu'à une attaque passée
+      const longue = connue || n >= Math.max(10, 4 * p) || (p <= 2 && n >= 6 && n >= 0.8 * coups.length); // deux notes en va-et-vient pendant toute l'impro
+      if ((ecart <= RAPIDE && n >= Math.max(8, 4 * p)) || (p <= 3 && ecart <= POSEE && longue)) for (let k = de; k < i; k++) verdicts[k] ??= 'varie';
+      de = i - p + 1;
+    }
+  }
   return rangs.map((k) => verdicts[k]);
 }
 
-/** Ce que le boss retient d'une impro : une seule note valide à la fois, à la croche, sans les derniers temps (silence). Vide s'il n'y a rien de bon. */
-export function retenir(notes, mesures, temps, memoire = [], silence = 1) {
-  const cases = new Map();
-  const esquivees = esquives(notes, memoire);
-  for (const n of notes.filter((_, i) => !esquivees[i])) {
-    const t = Math.max(0, Math.round(n.t * 2) / 2);
-    if (!n.genre || t > mesures * temps - silence) continue;
-    if (!cases.has(t) || cases.get(t) < n.midi) cases.set(t, n.midi);
-  }
-  // Au plus quatre notes par mesure ; les temps passent avant les contretemps.
-  const garde = [];
-  for (let m = 0; m < mesures; m++) {
-    garde.push(...[...cases].filter(([t]) => Math.floor(t / temps) === m).sort(([a], [b]) => (a % 1) - (b % 1) || a - b).slice(0, 4));
-  }
-  garde.sort(([a], [b]) => a - b);
-  return garde.map(([t, midi], i) => ({ t, midi, duree: Math.min(1, (garde[i + 1]?.[0] ?? t + 1) - t) - 0.08 }));
+/** Une impro telle qu'elle a été jouée : chaque note, son moment, sa durée et sa force. Une touche encore tenue l'est jusqu'à la fin. */
+export function relever(notes, longueur) {
+  return notes.filter((n) => n.t < longueur).map((n) => ({ t: n.t, midi: n.midi, duree: Math.max(0.1, Math.min(n.duree ?? 1, longueur - n.t)), velocite: Math.max(45, Math.min(112, n.velocite ?? 88)), source: n })).sort((a, b) => a.t - b.t);
 }
 
 /** Dessin d'une mesure : où tombent ses notes, et si elles montent ou descendent. Null sous trois notes ou au-dessus de six. */
@@ -184,6 +196,16 @@ export function puissance(notes, mesures, temps, memoire = []) {
   return { valeur: Math.min(PUISSANCE_MAX, base + (base > 0 ? combos * COMBO : 0)), combos };
 }
 
+/** Force d'une impro d'après sa note sur 100 : rien pour des notes au hasard ou martelées, 1 pour une bonne impro. */
+export const forceDe = (note) => Math.max(0, Math.min(PUISSANCE_MAX, (note - 32) / 35));
+/** Ce que pousse un solo gagné : la moitié pour un petit écart, tout pour un grand. */
+export const forceSolo = (ecart) => FORCE_SOLO * Math.min(1, 0.5 + (ecart - EGALITE) / 50);
+/**
+ * Ce que l'attirail de l'aventure ajoute aux coups du héros : au plus la moitié. longues : part de notes tenues au moins un temps.
+ * Une impro sans valeur ne frappe pas plus fort avec une arme.
+ */
+export const forceArmes = (p, longues = 0) => 1 + Math.min(0.5, 0.5 * (p.force ?? 0) + 0.05 * (p.specialFort ?? 0) + 0.05 * (p.critique ?? 0) + 0.2 * (p.tenue ?? 0) * longues);
+
 /** Ce qu'un combat et un duel d'impro ont en commun : lire la grille déroulée et juger une note. */
 export class Jeu {
   lireGrille(grille) {
@@ -193,8 +215,8 @@ export class Jeu {
     this.segments = segments(this.grille);
   }
 
-  /** Genre d'une note d'impro : 'fort' (de l'accord, sur un temps fort), 'accord', 'sure', ou null si elle est fausse. */
-  genre(midi, t) {
+  /** Genre d'une note d'impro : 'fort' (de l'accord, sur un temps fort), 'accord', 'sure', 'passage' (elle relie par un petit pas), ou null si elle tombe à côté. */
+  genre(midi, t, avant = null) {
     const k = this.segments.findIndex((s) => t < s.fin - EPS);
     const { accord, fin } = this.segments[k];
     // Juste avant un changement d'accord, la note peut déjà appartenir au suivant.
@@ -203,25 +225,70 @@ export class Jeu {
       const dans = t % this.temps;
       return [...this.forts, this.temps].some((b) => Math.abs(dans - b) <= SUR_LE_TEMPS) ? 'fort' : 'accord';
     }
-    return this.grille.sures.includes(pc(midi)) ? 'sure' : null;
+    if (this.grille.sures.includes(pc(midi))) return 'sure';
+    return avant?.genre && avant.genre !== 'passage' && avant.midi !== midi && Math.abs(avant.midi - midi) <= 2 && t - avant.quand <= 1.1 ? 'passage' : null;
   }
 
   /** Sur une grille swing, les croches du boss balancent avec l'accompagnement. */
   balancer(notes) { return this.grille.swing ? notes.map((n) => { const t = swinguer(n.t); return { ...n, t, duree: Math.max(0.2, swinguer(n.t + n.duree + 0.08) - t - 0.08) }; }) : notes; }
 
-  /** Quelle note du motif cette touche rejoue, s'il y en a une. debut : celui de la reprise. */
-  attendue(midi, t, debut) { return this.attendues.find((n) => !n.faite && pc(n.midi) === pc(midi) && Math.abs(debut + n.t - t) <= MARGE); }
+  /** Le jugement d'une impro jouée à cette place. */
+  juger(notes, { debut, mesures }, memoire) { return juger(notes, { grille: this.grille, liste: this.segments, debut, mesures, memoire }); }
 
-  /** Part du motif rejouée, de 0 à 1 ; deux fausses notes en annulent une bonne. */
-  get partRejouee() { return Math.max(0, Math.min(1, (this.attendues.filter((n) => n.faite).length - this.fautes / 2) / this.attendues.length)); }
+  /** Garde une note d'impro telle que jouée. t : temps du combat ; debut : celui de l'impro. */
+  garder(midi, t, debut, velocite) {
+    const u = Math.max(t, debut);
+    const n = { t: u - debut, quand: u, midi, velocite, duree: null, genre: this.genre(midi, u, this.jouees.at(-1)) };
+    this.jouees.push(n);
+    this.tenues.set(midi, n);
+    return n;
+  }
+
+  /** La touche remonte : la note de l'impro connaît sa durée. */
+  relacher(midi, t) {
+    const n = this.tenues.get(midi);
+    if (!n) return;
+    this.tenues.delete(midi);
+    n.duree = Math.max(0.1, t - n.quand);
+    this.allonger?.(n);
+  }
+
+  /** Quelle note du motif cette touche rejoue, s'il y en a une : la plus proche dans le temps. debut : celui de la reprise. */
+  attendue(midi, t, debut, marge = MARGE_REPRISE) {
+    const ecart = (n) => Math.abs(debut + n.t - t);
+    return this.attendues.filter((n) => !n.faite && pc(n.midi) === pc(midi) && ecart(n) <= marge).sort((a, b) => ecart(a) - ecart(b))[0];
+  }
+
+  /** Le héros rejoue le motif. large : une bonne note décalée peut encore compter. Renvoie vrai si la note a servi. */
+  rejouer(midi, t, debut, large = true) {
+    const juste = this.attendue(midi, t, debut);
+    const n = juste ?? (large ? this.attendue(midi, t, debut, DECALEE) : null);
+    if (!n) return false;
+    Object.assign(n, { faite: true, decalee: !juste });
+    this.signaler({ type: 'juste', rang: this.attendues.indexOf(n), decalee: n.decalee });
+    return true;
+  }
+
+  /** Une touche qui n'était pas attendue. Redoubler une note qu'on vient de réussir ne compte pas. */
+  manquer(midi, t, debut) {
+    if (this.attendues.some((n) => n.faite && pc(n.midi) === pc(midi) && Math.abs(debut + n.t - t) <= DECALEE)) return;
+    this.fautes += 1;
+    this.signaler({ type: 'faux' });
+  }
+
+  /** Part du motif rejouée, de 0 à 1 ; deux fausses notes en annulent une bonne, une note décalée en vaut la moitié. */
+  get partRejouee() {
+    const bonnes = this.attendues.reduce((s, n) => s + (n.faite ? (n.decalee ? 0.5 : 1) : 0), 0);
+    return Math.max(0, Math.min(1, (bonnes - this.fautes / 2) / this.attendues.length));
+  }
 }
 
 /**
  * Le combat. Il a les champs que lit Arene (feroce, equilibre, serie…).
  * signaler(e) : { type: 'phase', phase, echange } · 'juste', 'faux' (parade) · 'note', genre, esquive (impro) · 'combo'
  *   · 'parade', part · 'defi', valeur, notes (l'impro part vers le boss) · 'essai', rang, reussie, bond (une note du boss)
- *   · 'riposte' · 'fin', gagne
- * pouvoirs : ceux du compagnon du héros (voir BOUTIQUE dans aventure.js) ; pardons dit combien de fois il bondit.
+ *   · 'riposte' · 'verdict', gagnant ('heros', 'boss' ou null), moi, lui, raison, conseil, coup (un solo chacun) · 'releve' · 'fin', gagne
+ * pouvoirs : ceux de l'attirail du héros (voir BOUTIQUE dans aventure.js) ; pardons dit combien de fois le compagnon bondit.
  */
 export class CombatImpro extends Jeu {
   constructor(grille, { echanges = ECHANGES, hasard = Math.random, signaler = () => {}, pouvoirs = {} } = {}) {
@@ -230,51 +297,66 @@ export class CombatImpro extends Jeu {
     this.lireGrille(grille);
     /** Les notes que l'application joue pour le boss, dans le temps du combat. */
     this.partition = [];
-    Object.assign(this, { feroce: true, pouvoirs: {}, bonds: (pouvoirs.pardons ?? 0) * BONDS_PAR_COUP, points: 0, total: 1, serie: 0, equilibre: 0, vie: 1, gagne: null });
+    Object.assign(this, { feroce: true, pouvoirs: {}, armes: pouvoirs, bonds: (pouvoirs.pardons ?? 0) * BONDS_PAR_COUP, chances: pouvoirs.chances ?? 0, points: 0, total: 1, serie: 0, equilibre: 0, vie: 1, gagne: null });
     this.memoire = [];
+    this.traces = []; // les impros déjà jugées : les refaire telles quelles rapporte moins
+    // Les solos du boss sont prêts d'avance : les inventer pendant la musique ferait une saccade.
+    for (const e of this.echanges) if (e.solo) Object.assign(e, { lui: inventerImpro({ grille: this.grille, liste: this.segments, debut: e.replique.debut, mesures: e.replique.mesures }, { cible: e.niveau, hasard, essais: 15 }) });
+    this.renvoi = null; // le motif martelé que le boss renvoie
     this.index = 0;
     this.reprendre();
   }
 
   get echange() { return this.echanges[this.index]; }
   /** Où repartir après une pause : au début de l'échange en cours. */
-  get debut() { return this.echange.boss.debut; }
+  get debut() { return (this.echange.boss ?? this.echange.souffle).debut; }
+  /** Vrai quand le héros improvise. */
+  get libre() { return this.phase === 'impro' || this.phase === 'solo'; }
   get place() { return this.echange[this.phase]; }
   get perdu() { return this.gagne === false; }
 
   /** Commence, ou recommence, l'échange en cours. */
   reprendre() {
     if (this.avant) Object.assign(this, this.avant);
-    this.avant = { equilibre: this.equilibre, serie: this.serie, bonds: this.bonds };
-    const { boss } = this.echange;
-    this.motif = this.balancer(inventerMotif(this.segments, this.grille.sures, boss, this.temps, this.hasard, this.balancee ? RYTHMES_6_8 : RYTHMES));
+    this.avant = { equilibre: this.equilibre, serie: this.serie, bonds: this.bonds, chances: this.chances };
+    const { boss, solo } = this.echange;
+    Object.assign(this, { fautes: 0, jouees: [], tenues: new Map(), combos: 0, riposte: false, pret: false, verdict: null });
+    this.defi = []; // ce que le boss joue après le héros : { t, midi, duree, velocite, reussie, couac, bond, faite, degats }
+    if (solo) {
+      const { notes } = this.echange.lui;
+      Object.assign(this, { motif: [], attendues: [], phase: 'souffle' });
+      this.defi = notes.map((n) => ({ ...n, reussie: true }));
+      this.partition.length = 0;
+      this.partition.push(...notes.map((n) => ({ debut: this.echange.replique.debut + n.t, duree: n.duree, midi: n.midi, velocite: 96 })));
+      return;
+    }
+    this.motif = this.renvoi?.length ? this.renvoi : this.balancer(inventerMotif(this.segments, this.grille.sures, boss, this.temps, this.hasard, this.balancee ? RYTHMES_6_8 : RYTHMES));
     this.partition.length = 0;
     this.partition.push(...this.motif.map((n) => ({ debut: boss.debut + n.t, duree: n.duree, midi: n.midi, velocite: 96 })));
     this.attendues = this.motif.map((n) => ({ ...n, faite: false }));
-    this.fautes = 0;
-    this.jouees = [];
-    this.combos = 0;
-    this.defi = []; // ce que le boss essaie de rejouer : { t, midi, duree, reussie, bond, faite }
-    this.riposte = false;
     this.phase = 'boss';
-    this.pret = false;
   }
 
   /** Le héros joue une touche au temps t. */
-  note(midi, t) {
+  note(midi, t, velocite = 88) {
     if (this.gagne !== null) return;
-    const { parade, impro } = this.echange;
-    if (t < parade.debut - MARGE || t >= impro.fin) return;
-    const attendue = this.attendue(midi, t, parade.debut);
-    if (attendue) { attendue.faite = true; this.signaler({ type: 'juste', rang: this.attendues.indexOf(attendue) }); return; }
-    if (t < impro.debut - MARGE) {
-      // Entrer juste avant la mesure n'est pas une faute.
-      if (t >= parade.debut - EPS) { this.fautes += 1; this.signaler({ type: 'faux' }); }
+    const { parade, impro, solo } = this.echange;
+    if (solo) {
+      if (t < solo.debut - MARGE || t >= solo.fin) return;
+      this.signaler({ type: 'note', genre: this.garder(midi, t, solo.debut, velocite).genre, esquive: null, solo: true });
       return;
     }
-    const u = Math.max(t, impro.debut);
-    const n = { t: u - impro.debut, midi, genre: this.genre(midi, u) };
-    this.jouees.push(n);
+    if (t < parade.debut - MARGE_REPRISE || t >= impro.fin) return;
+    const avant = t < impro.debut - MARGE;
+    if (this.phase !== 'essai' && this.rejouer(midi, t, parade.debut, avant)) return;
+    if (avant) {
+      // Entrer juste avant la mesure n'est pas une faute.
+      if (t >= parade.debut - EPS) this.manquer(midi, t, parade.debut);
+      return;
+    }
+    const n = this.garder(midi, t, impro.debut, velocite);
+    // Le boss se prépare un peu avant la fin de l'impro : une toute dernière note s'ajoute à ce qu'il doit rejouer.
+    if (this.phase === 'essai') this.ajouter(relever([n], impro.fin - impro.debut)[0]);
     const { combos } = puissance(this.jouees, impro.mesures, this.temps, this.memoire);
     this.signaler({ type: 'note', genre: n.genre, esquive: esquives(this.jouees, this.memoire).at(-1) });
     if (combos > this.combos) this.signaler({ type: 'combo', combos });
@@ -282,13 +364,14 @@ export class CombatImpro extends Jeu {
   }
 
   /** Puissance de l'attaque en préparation, de 0 à PUISSANCE_MAX. */
-  get puissance() { return puissance(this.jouees, this.echange.impro.mesures, this.temps, this.memoire).valeur; }
+  get puissance() { return !this.echange.impro ? 0 : puissance(this.jouees, this.echange.impro.mesures, this.temps, this.memoire).valeur; }
 
   /** À appeler souvent, avec le temps qu'il est. */
   avancer(t) {
     if (this.gagne !== null) return;
-    const { souffle, parade, impro, essai } = this.echange;
-    if (this.phase === 'boss' && !this.pret) { this.pret = true; this.annoncer(); }
+    const { souffle, parade, impro, essai, solo } = this.echange;
+    if (!this.pret) { this.pret = true; this.annoncer(); }
+    if (solo) { this.avancerSolo(t); return; }
     if (this.phase === 'boss' && t >= souffle.debut) { this.phase = 'souffle'; this.annoncer(); }
     if (this.phase === 'souffle' && t >= parade.debut) { this.phase = 'parade'; this.annoncer(); }
     if (this.phase === 'parade' && t >= impro.debut - AVANCE) { this.parer(); if (this.gagne === null) { this.phase = 'impro'; this.annoncer(); } }
@@ -298,37 +381,102 @@ export class CombatImpro extends Jeu {
     if (this.gagne === null && t >= essai.fin - AVANCE) this.suivre();
   }
 
+  avancerSolo(t) {
+    const { solo, replique, verdict } = this.echange;
+    const passer = (de, a, quand) => { if (this.phase !== de || t < quand) return false; this.phase = a; return true; };
+    if (passer('souffle', 'solo', solo.debut)) this.annoncer();
+    if (passer('solo', 'replique', replique.debut)) this.annoncer();
+    // Toutes les notes sont arrivées depuis longtemps quand on compare les deux solos.
+    if (passer('replique', 'verdict', verdict.debut)) { this.comparer(); this.annoncer(); }
+    if (this.phase === 'verdict' && t >= verdict.fin - AVANCE) this.suivre();
+  }
+
+  /** Les deux solos sont jugés : le meilleur frappe. Trop proches, personne ne recule. */
+  comparer() {
+    const { solo, lui } = this.echange;
+    const moi = this.juger(this.jouees, solo, this.traces);
+    this.traces.push(moi.trace);
+    const { gagnant, ecart, raison } = comparer(moi, lui.jugement);
+    const force = gagnant === null ? 0 : forceSolo(ecart);
+    const coup = gagnant === 0 ? force * forceArmes(this.armes, this.longues) : 0;
+    if (gagnant === 0) this.equilibre = Math.min(1, this.equilibre + coup); else if (gagnant === 1) this.reculer(force);
+    this.verdict = { gagnant: gagnant === null ? null : gagnant === 0 ? 'heros' : 'boss', moi: moi.note, lui: lui.jugement.note, raison, conseil: moi.conseil, coup };
+    this.signaler({ type: 'verdict', ...this.verdict });
+  }
+
+  /** Part des notes de l'impro tenues au moins un temps. */
+  get longues() { return this.jouees.length ? this.jouees.filter((n) => n.duree >= 1).length / this.jouees.length : 0; }
+
+  /** Le boss frappe : l'armure amortit, un gardien peut relever le héros. */
+  reculer(force) {
+    this.equilibre = Math.max(-1, this.equilibre - force * (this.armes.recul ?? 1));
+    if (this.equilibre > -1 + EPS || !this.chances) return;
+    this.chances -= 1;
+    this.equilibre = RELEVE;
+    this.signaler({ type: 'releve' });
+  }
+
   annoncer() { this.signaler({ type: 'phase', phase: this.phase, echange: this.echange }); }
 
   parer() {
     const part = this.partRejouee;
-    this.equilibre = Math.max(-1, this.equilibre - FORCE_BOSS * (1 - part));
+    this.reculer(FORCE_BOSS * (1 - part));
     this.serie = part >= PARFAITE ? this.serie + 1 : 0;
     this.signaler({ type: 'parade', part, parfaite: part >= PARFAITE });
     if (this.equilibre <= -1 + EPS) this.terminer(false);
   }
 
   /** Pendant l'impro : ce que le boss aura à rejouer si elle s'arrête là. */
-  apercuDefi() { return this.phase === 'impro' ? this.balancer(retenir(this.jouees, this.echange.essai.mesures, this.temps, this.memoire)) : []; }
+  apercuDefi() { return this.phase === 'impro' ? relever(this.jouees, this.echange.impro.fin - this.echange.impro.debut) : []; }
 
-
-  /** L'impro part vers le boss : on décide ici des notes qu'il ratera ; le compagnon lui en fait rater une de plus. */
+  /**
+   * L'impro part vers le boss. Il la rejoue telle qu'elle a été jouée, puis trébuche vers la fin : plus elle est forte,
+   * plus il s'arrête tôt. Le compagnon lui fait rater une note de plus.
+   */
   attaquer() {
-    const { essai } = this.echange;
-    const valeur = this.puissance;
+    const { impro } = this.echange;
+    const jugement = this.juger(this.jouees, impro, this.traces);
+    this.traces.push(jugement.trace);
+    const valeur = forceDe(jugement.note);
+    const armes = forceArmes(this.armes, this.longues);
     const ratees = esquives(this.jouees, this.memoire).filter(Boolean).length;
     this.riposte = ratees > 0 && ratees >= this.jouees.length / 2;
-    this.defi = this.balancer(retenir(this.jouees, essai.mesures, this.temps, this.memoire)).map((n) => ({ ...n, reussie: true, bond: false, faite: false }));
-    // Une impro martelée ne lui fait pas peur : il la rejoue sans faute.
-    if (!this.riposte) {
-      this.melanger(this.defi).slice(0, Math.round(this.defi.length * partRatee(valeur))).forEach((n) => { n.reussie = false; });
+    this.defi = relever(this.jouees, impro.fin - impro.debut).map((n) => ({ ...n, reussie: true, bond: false, faite: false, degats: 0 }));
+    // Une impro martelée ne lui fait pas peur : il la rejoue sans faute. Une impro sans une seule bonne note non plus.
+    if (!this.riposte && valeur > 0) {
+      const combien = Math.max(1, Math.round(this.defi.length * partRatee(valeur)));
+      // Les notes d'un même accord tombent ensemble.
+      let de = this.defi.length - combien;
+      while (de > 0 && this.defi[de].t - this.defi[de - 1].t <= ENSEMBLE) de -= 1;
+      const tombees = this.defi.slice(de);
+      tombees.forEach((n, i) => Object.assign(n, { reussie: false, couac: !i, degats: (armes * FORCE_HEROS * chute(valeur)) / tombees.length }));
       const cible = this.bonds > 0 && this.melanger(this.defi.filter((n) => n.reussie))[0];
-      if (cible) { this.bonds -= 1; cible.reussie = false; cible.bond = true; }
+      if (cible) { this.bonds -= 1; Object.assign(cible, { reussie: false, bond: true, degats: BOND * Math.min(1, valeur) * (1 + (this.armes.serie ?? 0)) }); }
     }
-    this.degats = this.defi.length ? (FORCE_HEROS * Math.min(1, valeur)) / this.defi.length : 0;
-    // Une note ratée s'entend : à côté, ou pas du tout quand le compagnon s'en mêle.
-    this.partition.push(...this.defi.filter((n) => !n.bond).map((n) => ({ debut: essai.debut + n.t, duree: n.reussie ? n.duree : 0.3, midi: n.midi + (n.reussie ? 0 : 1), velocite: n.reussie ? 92 : 76 })));
+    this.defi.forEach((n) => this.sonner(n));
     this.signaler({ type: 'defi', valeur, notes: this.defi.length });
+  }
+
+  /** Le boss joue cette note. Quand il trébuche, on entend un seul couac, grave et court, puis plus rien. */
+  sonner(n) {
+    const debut = this.echange.essai.debut + n.t;
+    if (n.reussie) { n.sortie = { debut, duree: n.duree, midi: n.midi, velocite: n.velocite }; this.partition.push(n.sortie); }
+    if (n.couac) this.partition.push(...[36, 37, 42].map((midi) => ({ debut, duree: 0.25, midi, velocite: 84 })));
+  }
+
+  ajouter(n) {
+    Object.assign(n, { reussie: !this.defi.some((x) => x.couac), bond: false, faite: false, degats: 0 });
+    this.defi.push(n);
+    this.sonner(n);
+  }
+
+  /** Une note relâchée après le départ du défi : le boss la tiendra aussi longtemps. */
+  allonger(n) {
+    const { impro } = this.echange;
+    const d = this.defi.find((x) => x.source === n);
+    if (!d) return;
+    d.duree = Math.max(0.1, Math.min(n.duree, impro.fin - impro.debut - n.t));
+    if (d.sortie) d.sortie.duree = d.duree;
   }
 
   melanger(liste) { return liste.map((n) => [this.hasard(), n]).sort(([a], [b]) => a - b).map(([, n]) => n); }
@@ -338,20 +486,20 @@ export class CombatImpro extends Jeu {
     for (const [rang, n] of this.defi.entries()) {
       if (n.faite || u < n.t || this.gagne !== null) continue;
       n.faite = true;
-      if (!n.reussie) this.equilibre = Math.min(1, this.equilibre + this.degats);
-      this.signaler({ type: 'essai', rang, reussie: n.reussie, bond: n.bond });
+      if (!n.reussie) this.equilibre = Math.min(1, this.equilibre + n.degats);
+      this.signaler({ type: 'essai', rang, reussie: n.reussie, bond: n.bond, couac: !!n.couac, degats: n.degats });
       if (this.equilibre >= 1 - EPS) this.terminer(true);
     }
   }
 
   suivre() {
-    if (this.riposte) {
-      this.equilibre = Math.max(-1, this.equilibre - RIPOSTE);
-      this.signaler({ type: 'riposte' });
-      if (this.equilibre <= -1 + EPS) { this.terminer(false); return; }
-    }
+    if (this.riposte) this.signaler({ type: 'riposte' });
+    if (Math.abs(this.equilibre) >= 1 - EPS) { this.terminer(this.equilibre > 0); return; }
     if (this.index === this.echanges.length - 1) { this.terminer(this.equilibre > 0); return; }
     this.memoire.push(souvenir(this.jouees));
+    // Un motif martelé est facile pour le boss : il le garde et le renvoie à sa prochaine attaque ; au héros de le parer.
+    const attaque = this.echanges.slice(this.index + 1).find((e) => e.boss);
+    if (this.echange.boss) this.renvoi = this.riposte && attaque ? this.defi.filter((n) => n.t < attaque.boss.mesures * this.temps - 0.5).map(({ t, midi, duree: d }) => ({ t, midi, duree: d })) : null;
     this.index += 1;
     this.avant = null;
     this.reprendre();
