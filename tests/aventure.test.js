@@ -566,3 +566,14 @@ test('l’or du tas est celui que le héros reçoit, à chaque étape et quand o
   butin(p, 'a', 3, true, MIDI);
   assert.equal(prevoir(p, 'a', 3, true, null, 1, 1, 0, MIDI), 0);
 });
+
+test('monstres : aucun n’est presque introuvable, chacun se cache derrière plusieurs morceaux du répertoire', async () => {
+  const { MORCEAUX } = await import('../src/lecons.js');
+  const morceaux = Object.values(MORCEAUX).filter((m) => m.groupe);
+  for (const [dessin, nom] of MONSTRES.flat()) {
+    const caches = morceaux.filter((m) => monstreDe(m.id, m.niveau).dessin === dessin);
+    assert.ok(caches.length >= 4, `${nom} : ${caches.length}`);
+    assert.ok(new Set(caches.map((m) => m.groupe)).size >= 2, `${nom} : une seule région`);
+  }
+  assert.equal(monstreDe('chant-bois', 1).nom, 'Chauve-souris');
+});
