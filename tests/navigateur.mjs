@@ -1874,6 +1874,17 @@ essai('suppression d’un joueur : appui bref sans effet, appui de deux secondes
   assert.equal((await etat(page)).profils.length, 0);
   // Il attend dans la corbeille, avec ses étoiles.
   await page.click('[data-a=joueurs-jetes]');
+  // Sur téléphone, debout ou couché, rien ne se chevauche ni ne sort de la fiche.
+  const avant = page.viewportSize();
+  for (const [width, height] of [[360, 640], [740, 360]]) {
+    await page.setViewportSize({ width, height });
+    assert.equal(await page.locator('.jete').first().evaluate((f) => {
+      const boites = [...f.children].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); });
+      const bord = f.getBoundingClientRect();
+      return boites.every((a, i) => a.right <= bord.right && boites.every((b, j) => i >= j || a.right <= b.left || b.right <= a.left || a.bottom <= b.top + 1 || b.bottom <= a.top + 1));
+    }), true, `fiche d’un joueur supprimé à ${width} × ${height}`);
+  }
+  await page.setViewportSize(avant);
   await page.click('[data-tenir]');
   await page.waitForSelector('text=Test');
   await page.click('[data-a=recuperer]');
