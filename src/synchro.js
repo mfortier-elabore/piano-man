@@ -5,8 +5,11 @@
 // Le code familial, gardé seulement sur les appareils et dans les règles de Firestore, donne accès aux documents.
 
 import * as stock from './stockage.js';
-import { fusionnerSuivi, verifierSuivi } from './messages.js';
-import { fusionnerHeros, heros } from './aventure.js';
+import { verifierSuivi } from './messages.js';
+import { heros } from './aventure.js';
+import { canonique, fusionner } from './fusion.js';
+
+export { canonique, fusionner };
 
 // Ces deux valeurs sont publiques par nature : ce sont les règles et le code qui protègent les données.
 const CLE_API = 'AIzaSyAl-N4dvw3O6WMGEuc5v5h1WCOiD7QEl9g';
@@ -20,13 +23,6 @@ const RECOUVREMENT_MS = 60000; // deux écritures presque simultanées peuvent a
 
 /* ---------- Fusion (sans réseau) ---------- */
 
-/** JSON toujours dans le même ordre, pour comparer deux contenus. */
-export function canonique(v) {
-  if (Array.isArray(v)) return `[${v.map((x) => canonique(x ?? null)).join(',')}]`;
-  if (v && typeof v === 'object') return `{${Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonique(v[k])}`).join(',')}}`;
-  return JSON.stringify(v ?? null);
-}
-
 export function empreinte(texte) {
   let a = 0x811c9dc5;
   let b = 5381;
@@ -35,25 +31,6 @@ export function empreinte(texte) {
     b = (Math.imul(b, 33) + texte.charCodeAt(i)) | 0;
   }
   return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}${texte.length.toString(36)}`;
-}
-
-const meilleures = (a = {}, b = {}) => {
-  const r = { ...a };
-  for (const [k, v] of Object.entries(b)) r[k] = Math.max(r[k] ?? 0, v);
-  return r;
-};
-
-/** Changer, jeter ou récupérer : le geste le plus récent gagne. */
-const dernierGeste = (x) => Math.max(x.date ?? 0, x.jete ?? 0, x.recupere ?? 0);
-
-/** Deux versions du même élément. Les étoiles et l'or ne se perdent jamais ; pour le reste, la plus récente gagne. */
-export function fusionner(genre, ici, ailleurs) {
-  if (!ici) return ailleurs;
-  if (genre === 'profil') {
-    const recent = (ailleurs.modif ?? 0) >= (ici.modif ?? 0) ? ailleurs : ici;
-    return { ...recent, lecons: meilleures(ici.lecons, ailleurs.lecons), morceaux: meilleures(ici.morceaux, ailleurs.morceaux), ...fusionnerSuivi(ici, ailleurs), ...fusionnerHeros(ici, ailleurs) };
-  }
-  return dernierGeste(ailleurs) >= dernierGeste(ici) ? ailleurs : ici;
 }
 
 const etoilesValides = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => [k, Math.min(3, Math.max(0, v))]));
@@ -65,6 +42,7 @@ export function verifier(genre, id, texte) {
   if (!c || typeof c !== 'object' || c.id !== id) return null;
   if (genre === 'profil') {
     if (typeof c.nom !== 'string' || typeof c.avatar !== 'string') return null;
+    for (const d of ['jete', 'recupere']) if (!Number.isFinite(c[d])) delete c[d];
     return { ...c, lecons: etoilesValides(c.lecons), morceaux: etoilesValides(c.morceaux), ...verifierSuivi(c), ...(c.heros === undefined ? {} : { heros: heros(c) }) };
   }
   if (genre === 'morceau') return Array.isArray(c.notes) && Array.isArray(c.mesures) && Array.isArray(c.tempos) ? c : null;
@@ -168,6 +146,7 @@ class Synchro extends EventTarget {
   async toutEchanger() {
     const { code } = this.etat;
     const recus = await this.recevoir();
+    await stock.rattacher();
     await this.envoyer();
     if (recus && this.etat.code === code) this.dispatchEvent(new Event('recu'));
   }
@@ -198,23 +177,31 @@ class Synchro extends EventTarget {
   async appliquer(d) {
     const { vus } = this.etat;
     const cle = d.name.split('/').at(-1);
+    const change = vus[cle]?.v === d.updateTime ? false : await this.appliquerContenu(d, cle);
+    // Noté seulement une fois rangé : si l'appareil a refusé d'écrire, on le redemandera.
     const maj = d.fields.maj?.timestampValue;
     if (maj && (!this.etat.curseur || Date.parse(maj) > Date.parse(this.etat.curseur))) this.etat.curseur = maj;
-    if (vus[cle]?.v === d.updateTime) return false;
+    return change;
+  }
+
+  async appliquerContenu(d, cle) {
+    const { vus } = this.etat;
     const [, genre, id] = /^(profil|morceau|seance)-(.+)$/.exec(cle) ?? [];
     if (!genre) return false;
     if (d.fields.efface?.booleanValue) {
+      const retire = await stock.retirer(genre, id);
       vus[cle] = { v: d.updateTime, h: 'efface' };
-      return stock.retirer(genre, id);
+      return retire;
     }
     const ailleurs = verifier(genre, id, d.fields.contenu?.stringValue ?? '');
-    vus[cle] = { v: d.updateTime, h: ailleurs ? empreinte(canonique(ailleurs)) : 'illisible' };
-    if (!ailleurs || stock.effacements().includes(cle)) return false;
+    const vu = { v: d.updateTime, h: ailleurs ? empreinte(canonique(ailleurs)) : 'illisible' };
+    if (!ailleurs || stock.effacements().includes(cle)) { vus[cle] = vu; return false; }
     const ici = await stock.element(genre, id);
     const ensemble = fusionner(genre, ici, ailleurs);
-    if (ici && canonique(ici) === canonique(ensemble)) return false;
-    await stock.ranger(genre, ensemble);
-    return true;
+    const change = !ici || canonique(ici) !== canonique(ensemble);
+    if (change) await stock.ranger(genre, ensemble);
+    vus[cle] = vu;
+    return change;
   }
 
   async envoyer() {

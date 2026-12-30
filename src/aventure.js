@@ -8,6 +8,7 @@
 import { OR_GEANT, etatGeant, frapper, fusionnerGeants, geantsValides, semainesOuvertes } from './geant.js';
 import { AIRS_SAISON, SAISONS } from './saison.js';
 import { abattre, choisirCibles, fusionnerSemaine, lundi, primeDeCible, regionEnvahie, semaineValide } from './semaine.js';
+import { lignes, lignesCompletes, noterGain, reunirLignes, somme } from './gains.js';
 
 /** Du plus doux au plus coriace : le niveau du morceau choisit la rangée. */
 export const MONSTRES = [
@@ -508,7 +509,10 @@ export function ouvrirCoffres(profil, profils, maintenant = Date.now()) {
     const g = geant(profil, profils, maintenant, s);
     if (!g.tombe) return [];
     h.geants[s] = { ...mien, coffre: 1 };
-    return [{ dessin: g.dessin, nom: g.nom, ...encaisser(profil, h, OR_GEANT, maintenant) }];
+    const paye = encaisser(profil, h, OR_GEANT, maintenant);
+    // Deux appareils du même joueur peuvent l'ouvrir chacun de leur côté : la même ligne, donc payé une seule fois.
+    if (lignes(profil)) noterGain(profil, `geant${s}`, OR_GEANT);
+    return [{ dessin: g.dessin, nom: g.nom, ...paye }];
   });
 }
 
@@ -595,26 +599,32 @@ export function etatSaison(profil, saison) {
   return { airs, manque: Math.max(0, AIRS_SAISON - airs.filter((a) => a.battu).length), vaincu: !!h.saisons?.[saison.cle] };
 }
 
-/** Deux appareils : l'or gagné, les étoiles et les achats ne se perdent pas ; pour le reste, le plus récent gagne. Rien si personne n'a commencé. */
+/** Deux appareils : l'or gagné s'additionne (voir gains.js), les étoiles et les achats ne se perdent pas ; pour le reste, le plus récent gagne. Rien si personne n'a commencé. */
 export function fusionnerHeros(a, b) {
   if (!a?.heros && !b?.heros) return {};
   let [x, y] = [heros(a), heros(b)];
   // Un des deux a recommencé depuis : de l'autre, il ne reste que les défis.
-  const depart = Math.max(x.depart ?? 0, y.depart ?? 0);
+  const departs = [x.depart ?? 0, y.depart ?? 0];
+  const depart = Math.max(...departs);
   const rattraper = (h) => ((h.depart ?? 0) === depart ? h : heros({ heros: { actif: h.actif, modif: h.modif, duels: h.duels, revers: h.revers, traces: h.traces, salon: h.salon, ferme: h.ferme } }));
   [x, y] = [rattraper(x), rattraper(y)];
   const [recent, ancien] = x.modif > y.modif || (x.modif === y.modif && x.gagne >= y.gagne) ? [x, y] : [y, x];
   const plusGrand = (c) => { const r = { ...x[c] }; for (const [k, v] of Object.entries(y[c] ?? {})) r[k] = Math.max(r[k] ?? 0, v); return r; };
   const objets = [...new Set([...x.objets, ...y.objets])].sort();
+  const lignesDe = (p, h, d) => (d === depart ? lignesCompletes({ gains: p?.gains, heros: h }) : {});
+  let par = reunirLignes(lignesDe(a, x, departs[0]), lignesDe(b, y, departs[1]));
+  // La même bourse dépensée deux fois : on garde les achats et on offre la différence, plutôt que de reprendre un objet.
+  const manque = objets.reduce((t, id) => t + ARTICLES.get(id).prix, 0) - somme(par);
+  if (manque > 0) par = { ...par, cadeau: (par.cadeau ?? 0) + manque };
   const semaine = fusionnerSemaine(x.semaine, y.semaine);
   const geants = fusionnerGeants(x.geants, y.geants);
   return { heros: heros({ heros: {
-    depart, actif: recent.actif, gagne: Math.max(x.gagne, y.gagne), battus: plusGrand('battus'), pleins: plusGrand('pleins'), demis: plusGrand('demis'),
+    depart, actif: recent.actif, gagne: somme(par), battus: plusGrand('battus'), pleins: plusGrand('pleins'), demis: plusGrand('demis'),
     objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'), revers: plusGrand('revers'), vus: plusGrand('vus'), boss: plusGrand('boss'), saisons: plusGrand('saisons'), quetes: plusGrand('quetes'), rubans: plusGrand('rubans'), fois: plusGrand('fois'), chasse: Math.max(x.chasse ?? 0, y.chasse ?? 0),
     ...(semaine ? { semaine } : {}), ...(Object.keys(geants).length ? { geants } : {}),
     salon: (x.salon?.t ?? 0) >= (y.salon?.t ?? 0) ? x.salon : y.salon, ferme: Math.max(x.ferme ?? 0, y.ferme ?? 0),
     traces: Object.fromEntries([...new Set([...Object.keys(x.traces), ...Object.keys(y.traces)])].sort().map((k) => [k, meilleureTrace(x.traces[k], y.traces[k])])),
-  } }) };
+  } }), ...(Object.keys(par).length ? { gains: { depart, par } } : a?.gains || b?.gains ? { gains: undefined } : {}) };
 }
 
 /* ---------- Défis en différé : le fantôme d'un combat ---------- */

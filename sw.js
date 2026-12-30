@@ -1,11 +1,11 @@
 // Fonctionnement hors ligne. Changer VERSION à chaque publication.
-const VERSION = 'piano-man-66';
+const VERSION = 'piano-man-68';
 const FICHIERS = [
   './', 'index.html', 'styles.css', 'test-midi.html', 'chant/', 'chant/page.js', 'chant/phrase.js', 'manifest.webmanifest',
   ...['araignee', 'champignon', 'chauve-souris', 'croco', 'dragon', 'fantome', 'gobelin', 'kraken', 'limace', 'loup', 'ogre', 'rat', 'scorpion', 'squelette', 'troll', 'tyran', 'vampire', 'zombi'].map((n) => `images/monstres/${n}.webp`),
   ...['souris'].map((n) => `images/objets/${n}.webp`),
   'fonts/baloo2.woff2', 'fonts/bravura.woff2', 'icons/icone.svg', 'icons/icone-192.png', 'icons/icone-512.png',
-  ...['air-voix', 'ambiance', 'app', 'arene', 'aventure', 'boss-impro', 'carte', 'chansons', 'chant', 'defis', 'dessins', 'disposition', 'duel-impro', 'eclats', 'ecran-boss', 'ecran-duel', 'essai', 'fichier-midi', 'geant', 'grilles', 'importation', 'juge-impro', 'messages', 'recherche', 'lecon-maison', 'lecons', 'lecteur', 'liaison', 'mains', 'midi', 'moteur', 'musicxml', 'musique', 'or-impro', 'paroles', 'partition-texte', 'posture', 'quatre-mains', 'rayons', 'repertoire', 'reseau', 'saison', 'scene', 'seance', 'semaine', 'son', 'stockage', 'studio', 'synchro', 'touches', 'toucher', 'transcrire', 'version', 'voix'].map((n) => `src/${n}.js`),
+  ...['air-voix', 'ambiance', 'app', 'arene', 'aventure', 'boss-impro', 'carte', 'chansons', 'chant', 'defis', 'dessins', 'disposition', 'duel-impro', 'eclats', 'ecran-boss', 'ecran-duel', 'essai', 'fichier-midi', 'fusion', 'gains', 'geant', 'grilles', 'importation', 'juge-impro', 'messages', 'recherche', 'lecon-maison', 'lecons', 'lecteur', 'liaison', 'mains', 'midi', 'moteur', 'musicxml', 'musique', 'or-impro', 'paroles', 'partition-texte', 'posture', 'quatre-mains', 'rayons', 'repertoire', 'reseau', 'saison', 'scene', 'seance', 'semaine', 'son', 'stockage', 'studio', 'synchro', 'touches', 'toucher', 'transcrire', 'version', 'voix'].map((n) => `src/${n}.js`),
 ];
 
 self.addEventListener('install', (e) => {

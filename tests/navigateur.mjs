@@ -1840,6 +1840,25 @@ essai('suppression d’un joueur : appui bref sans effet, appui de deux secondes
   await attendre(2200);
   await page.mouse.up();
   assert.equal((await etat(page)).profils.length, 0);
+  // Il attend dans la corbeille, avec ses étoiles.
+  await page.click('[data-a=joueurs-jetes]');
+  await page.click('[data-tenir]');
+  await page.waitForSelector('text=Test');
+  await page.click('[data-a=recuperer]');
+  await page.waitForSelector('.profil:has-text("Test")');
+  assert.deepEqual((await etat(page)).profils.map((p) => p.lecons), [{ l01: 3 }]);
+  assert.equal(await page.locator('[data-a=joueurs-jetes]').count(), 0);
+}, { profil: { lecons: { l01: 3 } } });
+
+essai('deux fenêtres ouvertes : ce qui est gagné dans l’une reste, et s’affiche dans l’autre', async (page, contexte) => {
+  const autre = await contexte.newPage();
+  await autre.goto(url);
+  await autre.waitForSelector('.profil:has-text("Test")');
+  await page.evaluate(async () => { const s = await import('/src/stockage.js'); s.noter(s.lire().profils[0], 'lecons', 'l01', 3); s.creerProfil({ nom: 'Zoé', avatar: '🐸', petit: false }); });
+  await autre.waitForSelector('.profil:has-text("Zoé")');
+  await autre.evaluate(async () => { const s = await import('/src/stockage.js'); s.lire().reglages.volume = 0.5; s.sauver(); });
+  const e = await etat(page);
+  assert.deepEqual([e.profils[0].lecons, e.profils.length, e.reglages.volume], [{ l01: 3 }, 2, 0.5]);
 });
 
 essai('hors ligne après la première visite', async (page, contexte) => {

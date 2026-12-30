@@ -447,3 +447,4 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 @media (max-height: 560px) { .tempo { font-size: 18px; } .tempo .rond { width: 48px; height: 48px; } }
 .resultat .defauts { font-size: 20px; color: var(--ambre); }
 @media (max-height: 520px) { .chant .resultat .defauts { display: none; } }
+.alerte-pleine { position: fixed; z-index: 50; left: 16px; right: 16px; bottom: 16px; margin: 0; padding: 12px 20px; border-radius: 18px; background: #b3261e; color: #fff; font-weight: 700; text-align: center; pointer-events: none; }
