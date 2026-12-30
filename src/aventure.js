@@ -67,12 +67,12 @@ export const OR_TRESOR = [5, 35, 80];
  * boss : dessin, nom, élément qu'il craint, trésor rare.
  */
 export const REGIONS = [
-  { cle: 'comptines', dessin: '🌼', nom: 'Prairie des Comptines', boss: ['🐸', 'Roi Crapaud', 'feu', 'Couronne de nénuphar', 'roi-crapaud'] },
-  { cle: 'ici', dessin: '🌲', nom: 'Forêt Boréale', boss: ['🫎', 'Orignal géant', 'feu', 'Bois d’orignal doré', 'orignal'] },
-  { cle: 'ancienne', dessin: '🏛️', nom: 'Ruines Anciennes', boss: ['🗿', 'Colosse de pierre', 'magie', 'Cœur de pierre', 'colosse'] },
-  { cle: 'noel', dessin: '🏔️', nom: 'Monts Enneigés', boss: ['⛄', 'Géant de givre', 'feu', 'Flocon éternel', 'geant-givre'] },
-  { cle: 'ailleurs', dessin: '🏝️', nom: 'Îles Lointaines', boss: ['🦈', 'Requin des brumes', 'glace', 'Dent d’écume', 'requin'] },
-  { cle: 'classiques', dessin: '🏰', nom: 'Château des Maîtres', boss: ['🎭', 'Maestro masqué', 'magie', 'Baguette du maestro', 'maestro'] },
+  { cle: 'comptines', dessin: '🌼', image: 'images/regions/region-prairie.webp', nom: 'Prairie des Comptines', boss: ['🐸', 'Roi Crapaud', 'feu', 'Couronne de nénuphar', 'roi-crapaud'] },
+  { cle: 'ici', dessin: '🌲', image: 'images/regions/region-foret.webp', nom: 'Forêt Boréale', boss: ['🫎', 'Orignal géant', 'feu', 'Bois d’orignal doré', 'orignal'] },
+  { cle: 'ancienne', dessin: '🏛️', image: 'images/regions/region-ruines.webp', nom: 'Ruines Anciennes', boss: ['🗿', 'Colosse de pierre', 'magie', 'Cœur de pierre', 'colosse'] },
+  { cle: 'noel', dessin: '🏔️', image: 'images/regions/region-monts.webp', nom: 'Monts Enneigés', boss: ['⛄', 'Géant de givre', 'feu', 'Flocon éternel', 'geant-givre'] },
+  { cle: 'ailleurs', dessin: '🏝️', image: 'images/regions/region-iles.webp', nom: 'Îles Lointaines', boss: ['🦈', 'Requin des brumes', 'glace', 'Dent d’écume', 'requin'] },
+  { cle: 'classiques', dessin: '🏰', image: 'images/regions/region-chateau.webp', nom: 'Château des Maîtres', boss: ['🎭', 'Maestro masqué', 'magie', 'Baguette du maestro', 'maestro'] },
 ];
 export const OR_BOSS = 100;
 /** Le boss frappe plus fort que les monstres du niveau le plus dur. */
@@ -153,6 +153,8 @@ const VIGNETTES = new Map(BOUTIQUE.filter((o) => o.image).map((o) => [o.dessin, 
 export const imageDuDessin = (dessin) => VIGNETTES.get(dessin) ?? null;
 /** Les objets que porte le héros, en images quand il y en a. */
 export const vignettes = (dessins = []) => dessins.map((d) => (imageDuDessin(d) ? `<img src="${imageDuDessin(d)}" alt="">` : d)).join('');
+/** Le coffre à gagner, fermé puis ouvert. */
+export const COFFRES = ['images/objets/coffre-ferme.webp', 'images/objets/coffre-ouvert.webp'];
 export const IMAGES_OBJETS = BOUTIQUE.map(imageObjet).filter(Boolean);
 
 /** Toujours le même monstre pour le même morceau. niveau : 1 à 3. */

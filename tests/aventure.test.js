@@ -320,6 +320,12 @@ test('images des monstres : chaque image existe, est légère et se trouve dans 
     assert.ok(taille > 1000 && taille < 80000, `${chemin} : ${taille} octets`);
     assert.ok(sw.includes(`'${chemin.split('/').pop().replace('.webp', '')}'`), `${chemin} manque dans sw.js`);
   }
+  const { COFFRES, REGIONS } = await import('../src/aventure.js');
+  const { BOSS } = await import('../src/boss-impro.js');
+  for (const chemin of [...COFFRES, BOSS.image, ...REGIONS.map((r) => r.image)]) {
+    assert.ok(fs.statSync(new URL(`../${chemin}`, import.meta.url)).size < 80000, chemin);
+    assert.ok(sw.includes(`'${chemin.split('/').pop().replace('.webp', '').replace('region-', '')}'`), `${chemin} manque dans sw.js`);
+  }
   assert.equal(imageDe('🦂'), 'images/monstres/scorpion.webp');
   assert.equal(imageDe('🐸'), 'images/monstres/roi-crapaud.webp');
   assert.equal(imageDe('🎁'), null, 'sans image, le dessin reste');

@@ -366,7 +366,7 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .halte.cachee b { background: #cdbf9f; } .halte.cachee img { filter: brightness(0) opacity(.62); } .halte.faite b { background: #ffd97a; border-color: #c78312; }
 .halte.prochaine b { border-color: #a3271f; animation: appel 1.3s infinite; } @keyframes appel { 50% { box-shadow: 0 4px 0 #6b4a22, 0 0 0 11px rgba(163, 39, 31, .22); } } .halte em { position: absolute; top: -20px; left: 12px; font-style: normal; font-size: 40px; }
 .halte.chef b img { max-width: 86px; max-height: 86px; } .halte.chef b { width: 104px; height: 104px; margin-top: -14px; font-size: 60px; border-color: #a3271f; } .halte.chef.libre b { background: #ffd97a; border-color: #c78312; } .halte.chef.cache { opacity: .85; }
-.titre-region i { font-style: normal; } @media (max-width: 700px) { .barre .titre-region { font-size: 21px; white-space: normal; line-height: 1.1; } .titre-region i { display: none; } }
+.titre-region img { height: 56px; width: auto; vertical-align: middle; margin-right: 12px; } @media (max-width: 700px) { .barre .titre-region { font-size: 21px; white-space: normal; line-height: 1.1; } .titre-region img { display: none; } }
 @media (prefers-reduced-motion: reduce) { .heros-carte, .halte.prochaine b { animation: none; } }
 .missions { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
 .missions li { display: grid; gap: 6px; padding: 14px 18px; border-radius: 20px; background: #fff; font-weight: 700; box-shadow: 0 4px 0 #d5dfd6; }
@@ -452,3 +452,5 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 @media (max-height: 560px) { .tempo { font-size: 18px; } .tempo .rond { width: 48px; height: 48px; } }
 .resultat .defauts { font-size: 20px; color: var(--ambre); }
 @media (max-height: 520px) { .chant .resultat .defauts { display: none; } }
+.vers-coffre { display: flex; align-items: center; gap: 18px; } .vers-coffre .palier { flex: 1; max-width: none; } .coffre { flex: none; width: 96px; height: 96px; object-fit: contain; }
+@media (max-width: 700px) { .coffre { width: 64px; height: 64px; } .fiche-geant { flex-wrap: wrap; justify-content: center; } .fiche-geant > div { flex-basis: 100%; order: 3; } }

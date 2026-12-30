@@ -734,6 +734,9 @@ function carteGeant() {
   return `<button class="carte-aventure semaine-accueil" data-a="carte"><b>${nouvelle ? '🎁' : aventure.portrait(g.dessin)}</b><span>${esc(nouvelle || (g.tombe ? 'Le géant est tombé !' : 'Le géant de la famille'))}${nouvelle || g.tombe ? '' : `<i class="palier"><i data-part="${1 - g.coups / g.vie}"></i></i>`}</span></button>`;
 }
 
+/** Le coffre à gagner, à côté de ce qu'il reste à faire : un enfant qui ne lit pas le voit. */
+const coffre = (ouvert) => `<img class="coffre" src="${aventure.COFFRES[ouvert ? 1 : 0]}" alt="">`;
+
 /** Sur la carte : le géant, sa vie et la part de chacun. */
 function sectionGeant() {
   ramasserCoffres();
@@ -746,7 +749,7 @@ function sectionGeant() {
     : `Chaque étoile gagnée en combat le blesse, une fois par morceau cette semaine. S’il tombe avant lundi, tous ceux qui ont aidé ouvrent un coffre (💰 ${OR_GEANT}).${mienne >= PART_MAX ? ' Tu as donné ton maximum : aux autres de frapper !' : ''}`;
   return `<section class="unite geant ${g.tombe ? 'tombe' : ''}" data-geant><h2>Le géant de la famille</h2>
     <div class="fiche-geant"><b aria-hidden="true">${aventure.portrait(g.dessin)}</b><div><strong>${esc(g.nom)}</strong>
-      <div class="palier grande"><i data-part="${g.tombe ? 0 : 1 - g.coups / g.vie}"></i></div><small>${g.tombe ? '💥 Vaincu' : `Il lui reste ${g.vie - g.coups} ⭐ sur ${g.vie}`}</small></div></div>
+      <div class="palier grande"><i data-part="${g.tombe ? 0 : 1 - g.coups / g.vie}"></i></div><small>${g.tombe ? '💥 Vaincu' : `Il lui reste ${g.vie - g.coups} ⭐ sur ${g.vie}`}</small></div>${coffre(g.tombe && mienne)}</div>
     <p class="aide-bestiaire">${phrase}</p>
     ${parts.length ? `<ul class="parts">${parts.map(({ p, part }) => `<li>${esc(p.avatar)} ${esc(p.nom)} <b>${part} ⭐</b></li>`).join('')}</ul>` : ''}</section>`;
 }
@@ -767,7 +770,7 @@ function sectionSemaine() {
   return `<section class="unite semaine"><h2>🔥 Cette semaine : ${esc(region.nom)}</h2>
     <p class="aide-bestiaire">${c.coffre ? 'Royaume défendu ! De nouveaux monstres arrivent lundi.' : `Des monstres ont envahi le royaume. Bats tes cinq cibles pour ouvrir le coffre (💰 ${OR_COFFRE}). ${reste > 1 ? `Encore ${reste} jours.` : 'Dernier jour !'}`}</p>
     <div class="cibles">${airs.map(cible).join('')}</div>
-    <div class="palier grande"><i data-part="${faites / airs.length}"></i></div></section>`;
+    <div class="vers-coffre"><div class="palier grande"><i data-part="${faites / airs.length}"></i></div>${coffre(c.coffre)}</div></section>`;
 }
 
 /** La saison du mois : ses airs, puis son boss quand deux sont battus. */
@@ -820,7 +823,7 @@ function ecranRegion(cle) {
   const boss = { dessin: r.chef.dessin, nom: r.chef.nom, etat: libere ? 'libre' : ouvert ? 'ouvert' : 'cache', texte: libere ? '🚩 Vaincu' : ouvert ? '⚔️ T’attend' : `🔒 Encore ${seuil - battus}` };
   const phrase = libere ? `${r.chef.nom} est vaincu : région libérée !` : ouvert ? `${r.chef.nom} est sorti de son repaire. Il craint ${element} ${signe}.`
     : `Bats encore ${seuil - battus} monstre${seuil - battus > 1 ? 's' : ''} pour faire sortir le boss de son repaire.`;
-  ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="carte" aria-label="Retour à la carte">${ICONES.retour}</button><h1 class="titre-region"><i>${r.dessin} </i>${esc(r.nom)}</h1>
+  ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="carte" aria-label="Retour à la carte">${ICONES.retour}</button><h1 class="titre-region"><img src="${r.image}" alt="">${esc(r.nom)}</h1>
       <strong class="bourse-boutique">${battus} sur ${morceaux.length}</strong></header>
     <p class="aide-bestiaire">${esc(phrase)}</p>
     ${choixInstrument()}
