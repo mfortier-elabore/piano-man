@@ -351,6 +351,11 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .missions { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
 .missions li { display: grid; gap: 6px; padding: 14px 18px; border-radius: 20px; background: #fff; font-weight: 700; box-shadow: 0 4px 0 #d5dfd6; }
 .missions li.reussie { background: #eaf6ec; } .missions small { font-size: 17px; color: var(--texte-doux); }
+.cibles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 14px 0; }
+.cible { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 14px 10px; border-radius: 20px; background: #fff; font-weight: 800; line-height: 1.15; box-shadow: 0 4px 0 #d5dfd6; } .cible b { display: grid; place-items: center; height: 72px; font-size: 48px; } .cible b img { max-width: 72px; max-height: 72px; }
+.cible small { font-size: 17px; font-weight: 800; color: #8a5205; } .cible.faite { background: #eaf6ec; } .cible.faite b { opacity: .55; }
+.carte-aventure.semaine-accueil { width: auto; flex: 1 1 340px; }
+.nom-region .envahie { color: #a3271f; }
 .tresor-rare.mission { color: var(--vert); } .tresor-rare b { color: var(--ambre); margin-left: 6px; }
 /* La voix à la place du piano */
 .page .choix.instrument { margin-bottom: 18px; } .aide-bestiaire + .choix { margin-top: 14px; } .instrument button { flex-direction: row; min-height: 64px; padding: 2px 18px; }

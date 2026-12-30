@@ -1843,6 +1843,36 @@ essai('toucher : marteler réveille le monstre, il se rendort, et détacher ne f
   assert.equal(await page.locator('.longueur-ruban:not([hidden])').count(), 0);
 });
 
+essai('semaine du royaume : cinq cibles, la victoire paie la prime une fois, même sur un air connu', async (page) => {
+  assert.match(await page.textContent('[data-a=boutique]'), /premier objet/);
+  await page.click('.semaine-accueil[data-a=carte]');
+  assert.equal(await page.locator('.cible').count(), 5);
+  assert.equal(await page.locator('.envahie').count(), 1);
+  assert.match(await page.textContent('.semaine'), /Bats tes cinq cibles/);
+  if (process.env.VUE) { await attendre(500); await page.screenshot({ path: '/tmp/semaine.png' }); }
+  // Dans la liste, on remplace un air par « Au clair de la lune », déjà réussi au complet.
+  await page.evaluate(() => {
+    const e = JSON.parse(localStorage['piano-man:v1']);
+    const s = e.profils[0].heros.semaine;
+    if (!s.cibles.includes('clair')) s.cibles[0] = 'clair';
+    localStorage['piano-man:v1'] = JSON.stringify(e);
+  });
+  await page.reload();
+  await page.click('[data-a=choisir]');
+  await page.waitForSelector('[data-a=ouvrir], .entete');
+  if (await page.$('[data-a=ouvrir]')) { await page.click('[data-a=ouvrir]'); await page.click('text=Continuer'); }
+  await page.click('.semaine-accueil[data-a=carte]');
+  await page.click('.cible[data-id=clair]');
+  await page.waitForSelector('canvas');
+  assert.match(await page.textContent('.or-combat'), /🎯 \+8/);
+  await toutJouer(page, 'clair');
+  await page.waitForSelector('.resultat', { timeout: 30000 });
+  assert.match(await page.textContent('.resultat'), /Cible de la semaine \+8/);
+  const { heros: h } = (await etat(page)).profils[0];
+  assert.deepEqual(h.semaine.faites, ['clair']);
+  assert.ok(h.gagne >= 48);
+}, { profil: { petit: true, heros: { actif: true, gagne: 40, pleins: { clair: 3 } } } });
+
 // Trois essais à la fois ; « npm run test:navigateur -- import » n'en lance qu'une partie.
 const filtre = process.argv[2] ?? '';
 const choisis = file.filter(([nom]) => nom.includes(filtre));

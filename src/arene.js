@@ -87,7 +87,8 @@ export class Arene {
     const m = this.mesurer();
     const plafond = this.aventure.prevoir(3, feroce, m.vitesse, m.exigence);
     this.or = this.aventure.prevoir(etoiles ?? m.etoiles, feroce, m.vitesse, m.exigence);
-    compte.textContent = plafond ? `💰 ${this.or}` : 'Or déjà gagné';
+    const prime = this.aventure.prime?.(feroce) ?? 0;
+    compte.textContent = [plafond ? `💰 ${this.or}` : prime ? '' : 'Or déjà gagné', prime ? `🎯 +${prime}` : ''].filter(Boolean).join(' · ');
     // Une pièce dessinée par pièce d'or tant qu'il y a la place, sinon le tas se remplit en proportion.
     this.empiler(plafond <= PLACES.length ? this.or : Math.ceil((this.or / plafond) * PLACES.length));
   }

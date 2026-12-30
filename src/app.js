@@ -5,6 +5,7 @@ import { INSTRUMENTS, PianoMidi, VOIES } from './midi.js';
 import { Son } from './son.js';
 import { LecteurMorceau, touchDo } from './lecteur.js';
 import { Studio } from './studio.js';
+import { OR_COFFRE, joursRestants } from './semaine.js';
 import { gagnerImpro, prevoirImpro } from './or-impro.js';
 import { EcranDuel } from './ecran-duel.js';
 import { EcranBoss } from './ecran-boss.js';
@@ -352,7 +353,7 @@ function ecranAccueil() {
     : suivante ? `<button class="continuer" data-a="lecon" data-i="${p}"><b>${suivante.icone}</b><span><small>${p === 0 ? 'Commencer' : 'Continuer'}</small>${suivante.titre}</span>${ICONES.jouer}</button>`
     : '<p class="fini">Tu as terminé tout le parcours ! Choisis un morceau, ou importe les tiens.</p>'}
     ${profil.chante ? '<p class="note-defis">Les morceaux, la carte et les défis se chantent. Les leçons ci-dessous se jouent au piano.</p>' : ''}
-    ${unites}</main>`, { ...navigation, ...actionsCourrier(() => remplirCourrier()), instrument: changerInstrument(ecranAccueil), endormi: () => ecranEndormi(), 'a-chanter': () => jouerMorceau(MORCEAUX[aChanter.id]), lecon: (b) => lancer(Number(b.dataset.i)) });
+    ${unites}</main>`, { ...navigation, ...actionsCourrier(() => remplirCourrier()), instrument: changerInstrument(ecranAccueil), carte: () => ecranCarte(), boutique: () => ecranBoutique(), endormi: () => ecranEndormi(), 'a-chanter': () => jouerMorceau(MORCEAUX[aChanter.id]), lecon: (b) => lancer(Number(b.dataset.i)) });
   surveillerEntete(signal, 'lecons');
   remplirPaliers();
   remplirCourrier();
@@ -371,8 +372,14 @@ function carteAventure() {
   const h = aventure.heros(profil);
   if (!h.actif) return '<button class="carte-aventure discrete" data-a="aventure"><b>⚔️</b><span>Partir à l’aventure</span></button>';
   const r = aventure.rangDe(h);
+  preparerSemaine();
+  const c = aventure.cibles(profil);
+  const abattues = c?.liste.filter((x) => x.faite).length;
+  // Qui a de l'or et n'a jamais rien acheté ne sait peut-être pas que la boutique existe.
+  const boutique = !h.objets.length && h.or >= Math.min(...aventure.BOUTIQUE.map((o) => o.prix));
   return `<button class="carte-aventure" data-a="aventure"><b>${esc(profil.avatar)}<small>${attirail()}</small></b>
-    <span>${r.dessin} ${r.nom}<i class="palier"><i data-part="${r.suivant?.part ?? 1}"></i></i></span><strong>💰 ${h.or}</strong></button>`;
+    <span>${r.dessin} ${r.nom}<i class="palier"><i data-part="${r.suivant?.part ?? 1}"></i></i></span><strong>💰 ${h.or}</strong></button>
+    <div class="rang-jeu">${boutique ? '<button class="carte-aventure semaine-accueil" data-a="boutique"><b>🛒</b><span>Achète ton premier objet</span></button>' : ''}${c ? `<button class="carte-aventure semaine-accueil" data-a="carte"><b>🎯</b><span>${c.coffre ? 'Royaume défendu cette semaine !' : 'Cibles de la semaine'}</span><strong>${abattues} sur ${c.liste.length}</strong></button>` : ''}</div>`;
 }
 
 function ecranAventure() {
@@ -656,8 +663,33 @@ const gainDe = (m) => aventure.gainPossible(profil, profil.chante ? aventure.cle
 const ampleurDe = (m) => aventure.ampleurDe(MORCEAUX[m.id] ?? m);
 const dureeEcrite = (m) => { const s = Math.max(5, Math.round(aventure.dureeS(MORCEAUX[m.id] ?? m) / 5) * 5); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60}` : ''}`; };
 
-/** La carte du royaume : ses régions à libérer, et les missions en cours. */
+/** Les airs que ce joueur peut recevoir comme cibles : les chansons s'il chante, sinon les morceaux du piano. */
+function preparerSemaine() {
+  if (aventure.preparerSemaine(profil, profil.chante ? CHANSONS : REPERTOIRE)) stock.sauver();
+}
+
+/** Les cinq cibles de la semaine, et ce qu'elles valent encore. */
+function sectionSemaine() {
+  const c = aventure.cibles(profil);
+  const airs = (c?.liste ?? []).map((x) => ({ ...x, m: MORCEAUX[x.id] })).filter((x) => x.m);
+  if (!airs.length) return '';
+  const region = aventure.REGIONS.find((r) => r.cle === aventure.envahie());
+  const reste = joursRestants(Date.now());
+  const faites = airs.filter((x) => x.faite).length;
+  const cible = ({ m, faite }) => {
+    const monstre = aventure.monstreDe(profil.chante ? aventure.cleChant(m.id) : m.id, m.niveau);
+    return `<button class="cible ${faite ? 'faite' : ''}" data-a="cible" data-id="${esc(m.id)}"><b>${monstre.image ? `<img src="${monstre.image}" alt="">` : monstre.dessin}</b><span>${esc(m.titre)}</span>
+      <small>${faite ? '✅ Abattu' : `🎯 +${aventure.primeCible(profil, m.id, true, monstre)}`}</small></button>`;
+  };
+  return `<section class="unite semaine"><h2>🔥 Cette semaine : ${esc(region.nom)}</h2>
+    <p class="aide-bestiaire">${c.coffre ? 'Royaume défendu ! De nouveaux monstres arrivent lundi.' : `Des monstres ont envahi le royaume. Bats tes cinq cibles pour ouvrir le coffre (💰 ${OR_COFFRE}). ${reste > 1 ? `Encore ${reste} jours.` : 'Dernier jour !'}`}</p>
+    <div class="cibles">${airs.map(cible).join('')}</div>
+    <div class="palier grande"><i data-part="${faites / airs.length}"></i></div></section>`;
+}
+
+/** La carte du royaume : ses régions à libérer, les cibles de la semaine et les missions en cours. */
 function ecranCarte() {
+  preparerSemaine();
   const regions = regionsJouables();
   const liberees = regions.filter((r) => r.etat.libere).length;
   // Le héros se tient dans la première région qui n'est pas libérée.
@@ -665,9 +697,10 @@ function ecranCarte() {
   const mission = (m) => `<li class="${m.reussie ? 'reussie' : ''}"><span>${m.reussie ? '✅' : '📜'} ${esc(m.nom)}</span><div class="palier grande"><i data-part="${m.fait / m.sur}"></i></div><small>${m.reussie ? 'Réussie' : m.fait >= m.sur ? 'Payée à ta prochaine victoire' : `${m.fait} sur ${m.sur}`} · 💰 ${m.or}</small></li>`;
   ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="aventure" aria-label="Retour">${ICONES.retour}</button><h1>Le royaume</h1>
       <strong class="bourse-boutique">🚩 ${liberees} sur ${regions.length}</strong></header>
-    ${carteMonde(regions, ici, profil.avatar)}
+    ${sectionSemaine()}
+    ${carteMonde(regions, ici, profil.avatar, aventure.envahie())}
     <section class="unite"><h2>Missions</h2><ul class="missions">${aventure.missions(profil).map(mission).join('')}</ul></section>
-    </main>`, { ...navigation, region: (b) => ecranRegion(b.dataset.cle) });
+    </main>`, { ...navigation, region: (b) => ecranRegion(b.dataset.cle), cible: (b) => jouerMorceau(MORCEAUX[b.dataset.id]) });
   remplirPaliers();
 }
 
@@ -954,6 +987,7 @@ const optionsJeu = () => ({
  */
 function combat(id, m, suivant = null, tracer = false, boss = null) {
   if (!aventure.heros(profil).actif) return {};
+  preparerSemaine();
   const { niveau = 1 } = m;
   const ampleur = ampleurDe(m);
   const { dessins, bonus, teintes, pouvoirs, aides, element } = aventure.attirail(profil);
@@ -967,6 +1001,7 @@ function combat(id, m, suivant = null, tracer = false, boss = null) {
     // L'or du combat en cours, et ce que le héros possède : le tas et la fin montrent les vrais montants.
     prevoir: (etoiles, feroce, vitesse, exigence) => aventure.prevoir(profil, id, etoiles, feroce || profil.petit, monstre, vitesse ?? (feroce ? aventure.PART_SIMPLE : 1), ampleur, exigence),
     bourse: () => aventure.heros(profil).or,
+    prime: (feroce) => (boss ? 0 : aventure.primeCible(profil, id, feroce || profil.petit, monstre)),
     gagner: (gagnees, feroce, trace) => {
       const butin = aventure.butin(profil, id, gagnees, feroce || profil.petit, Date.now(), monstre, trace ? trace.v / 100 : feroce ? aventure.PART_SIMPLE : 1, ampleur, trace?.n);
       // Le meilleur combat sur un morceau devient un fantôme que la famille peut défier.

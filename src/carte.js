@@ -50,9 +50,9 @@ const place = ([x, y]) => `left:${(x / LARGEUR) * 100}%;top:${(y / HAUTEUR) * 10
 
 /**
  * La carte entière. regions : [{ cle, nom, etat: { battus, total, ouvert, libere }, chef: { dessin, nom } }], dans l'ordre de la campagne.
- * ici : la région où se trouve le héros, avatar : son dessin.
+ * ici : la région où se trouve le héros, avatar : son dessin. envahie : la région de la semaine.
  */
-export function carteMonde(regions, ici, avatar) {
+export function carteMonde(regions, ici, avatar, envahie = null) {
   const connues = regions.filter((r) => TERRES[r.cle]);
   const vagues = Array.from({ length: 26 }, (_, i) => { const t = hasard(`vague${i}`); return `<path d="M${Math.round(t() * 1160)} ${Math.round(t() * 700)}q7-7 14 0t14 0"/>`; }).join('');
   const terre = (r) => {
@@ -64,7 +64,7 @@ export function carteMonde(regions, ici, avatar) {
   const cote = connues.map((r) => formes(r.cle)).join('');
   const repaire = (r) => `<button class="repaire ${r.etat.libere ? 'libre' : r.etat.ouvert ? 'ouvert' : ''}" style="${place(TERRES[r.cle].repaire)}" data-a="region" data-cle="${r.cle}" tabindex="-1" aria-hidden="true">${r.etat.libere ? '🚩' : r.etat.ouvert ? esc(r.chef.dessin) : '🏰'}</button>`;
   const nom = (r) => `<button class="nom-region ${r.etat.libere ? 'libre' : ''}" style="${place(TERRES[r.cle].nom)}" data-a="region" data-cle="${r.cle}"><b>${esc(r.nom)}</b>
-      <small>${r.etat.libere ? 'Région libérée' : r.etat.ouvert ? '⚔️ Le boss t’attend' : `${r.etat.battus} sur ${r.etat.total}`}</small>${r.cle === ici ? `<i class="heros-carte" aria-label="Tu es ici">${esc(avatar)}</i>` : ''}</button>`;
+      <small>${r.etat.libere ? 'Région libérée' : r.etat.ouvert ? '⚔️ Le boss t’attend' : `${r.etat.battus} sur ${r.etat.total}`}</small>${r.cle === envahie ? '<small class="envahie">🔥 Envahie cette semaine</small>' : ''}${r.cle === ici ? `<i class="heros-carte" aria-label="Tu es ici">${esc(avatar)}</i>` : ''}</button>`;
   return `<div class="carte-monde"><div class="parchemin"><svg viewBox="0 0 ${LARGEUR} ${HAUTEUR}" aria-hidden="true">
     <rect width="${LARGEUR}" height="${HAUTEUR}" fill="#8fc1c9"/><g class="vagues">${vagues}</g>
     <path class="bas-fond" d="${cote}"/><path class="cote" d="${cote}"/>${connues.map(terre).join('')}
