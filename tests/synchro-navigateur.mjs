@@ -143,6 +143,7 @@ try {
     await reglages(x, 'Léa');
     await x.page.click('[data-a=accueil]');
     await x.page.click('nav [data-a=morceaux]');
+    await x.page.click('[data-r=famille]');
   }
   const notes = Array.from({ length: 16 }, (_, i) => ({ midi: 60 + (i % 8), debut: i, duree: 1 }));
   await A.page.setInputFiles('input[type=file]', { name: 'Air du salon.mid', mimeType: '', buffer: Buffer.from(ecrireMidi([{ nom: 'Piano', canal: 0, notes }])) });

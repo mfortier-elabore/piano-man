@@ -22,6 +22,7 @@ import { nomNote } from './musique.js';
 import { doublons, ecrireCode, synchro } from './synchro.js';
 import * as stock from './stockage.js';
 import * as courrier from './messages.js';
+import { basculerFavori, estFavori, favoris, niveauPour, ordonner, raccourcis } from './rayons.js';
 import { champRecherche, correspond, filtrerTuiles } from './recherche.js';
 import * as dessins from './dessins.js';
 import { VERSION } from './version.js';
@@ -132,7 +133,7 @@ setInterval(() => { if (!document.hidden && profil && !profil.petit && aventure.
 synchro.addEventListener('recu', async () => {
   if (racine.querySelector('.profils')) ecranProfils();
   else if (racine.querySelector('[data-courrier]')) remplirCourrier();
-  else if (racine.querySelector('[data-famille]') && !racine.querySelector('[data-sur]')) {
+  else if (racine.querySelector('[data-famille]') && !racine.querySelector('[data-sur]') && !document.activeElement?.matches('.recherche')) {
     const y = racine.querySelector('.page').scrollTop || window.scrollY;
     await ecranMorceaux();
     window.scrollTo(0, y);
@@ -321,7 +322,7 @@ function entete(onglet) {
   </header>`;
 }
 const navigation = {
-  profils: () => ecranProfils(), accueil: () => ecranAccueil(), morceaux: () => ecranMorceaux(), improviser: () => ecranImproviser(), chant: () => ecranChant(),
+  profils: () => ecranProfils(), accueil: () => ecranAccueil(), morceaux: () => { rayons.morceaux = null; niveauChoisi = 0; rechercheMorceaux = ''; ecranMorceaux(); }, improviser: () => ecranImproviser(), chant: () => { rayons.chant = null; ecranChant(); },
   reglages: () => ecranReglages(), piano: () => ecranPiano(ecranAccueil, true), aventure: () => ecranAventure(),
 };
 
@@ -820,6 +821,7 @@ const carteReussite = (r, bouton) => `<article class="courrier ${r.lu ? '' : 'ne
 
 const actionsCourrier = (apres) => ({
   messages: () => ecranMessages(),
+  nouveautes: () => { rayons.morceaux = 'famille'; ecranMorceaux(); },
   rejoindre: () => rejoindreDirect(),
   vu: (b) => { if (courrier.marquerLus(profil, [b.dataset.cle])) stock.sauver(); apres(); },
   'ouvrir-recu': (b) => ouvrirRecu(courrier.recus(profil, stock.lire().profils).find((r) => r.cle === b.dataset.cle)),
@@ -840,7 +842,7 @@ async function remplirCourrier() {
   zone.innerHTML = profils.length < 2 ? '' : `${invitation ? `<article class="courrier neuf direct"><b>${esc(invitation.de.avatar)}</b>
     <p><strong>${esc(invitation.de.nom)}</strong> t’invite à jouer en direct, maintenant${invitation.mode === 'coop' ? ', ensemble contre le monstre' : ', l’un contre l’autre'}.</p>
     <button class="principal" data-a="rejoindre">🔗 Rejoindre</button></article>` : ''}${neufs.slice(0, 3).map(carteRecu).join('')}${reponses.slice(0, 3).map((r) => carteReponse(r, true)).join('')}${bravos.slice(0, 3).map((r) => carteReussite(r, true)).join('')}
-    <div class="rang gauche"><button class="simple" data-a="messages">✉️ Messages${neufs.length + bravos.length + reponses.length ? ` (${neufs.length + bravos.length + reponses.length})` : ''}</button>${nouveaux ? `<button class="simple" data-a="morceaux">🆕 Nouveautés (${nouveaux})</button>` : ''}</div>`;
+    <div class="rang gauche"><button class="simple" data-a="messages">✉️ Messages${neufs.length + bravos.length + reponses.length ? ` (${neufs.length + bravos.length + reponses.length})` : ''}</button>${nouveaux ? `<button class="simple" data-a="nouveautes">🆕 Nouveautés (${nouveaux})</button>` : ''}</div>`;
 }
 
 /** Un défi reçu en message : l'ouvrir lance le duel contre le fantôme de celui qui l'a envoyé. */
@@ -1270,6 +1272,51 @@ function chanterMorceau(m, defi, boss, region = null) {
   });
 }
 
+/* ---------- Rayons : les portes en images de Morceaux et de Chanter ---------- */
+
+// Rayon ouvert dans chaque écran : null (les portes), la clé d'une famille, 'favoris' ou 'famille'. Gardé en revenant d'un morceau.
+const rayons = { morceaux: null, chant: null };
+let toutVoir = false; // un petit a demandé les morceaux plus difficiles
+let dernierOuvert = null; // pour retrouver sa place dans la liste en revenant
+
+const coeur = (m) => `<button class="coeur" data-a="coeur" data-id="${esc(m.id)}" aria-label="Préféré : ${esc(m.titre)}" aria-pressed="${estFavori(profil, m.id)}">${ICONES.coeur}</button>`;
+const porte = (cle, titre, couleur, [a, b, c], sous) => `<button class="porte ${couleur}" data-a="rayon" data-r="${cle}"><i aria-hidden="true">${a}<b>${b}</b>${c}</i><span>${titre}<small>${sous}</small></span></button>`;
+/** groupes : [{ cle, titre, couleur, dessins, liste }]. */
+function portes(groupes, tous, faits, sousFamille) {
+  const n = favoris(profil, tous).length;
+  return `<div class="portes">${groupes.map((g) => porte(g.cle, g.titre, g.couleur, g.dessins, `${g.liste.filter(faits).length} sur ${g.liste.length}`)).join('')}
+    ${porte('favoris', 'Mes préférés', 'rose', ['🎵', '❤️', '🎵'], n ? `${n} morceau${n > 1 ? 'x' : ''}` : 'Touche un cœur')}
+    ${porte('famille', 'Notre famille', 'turquoise', ['🎙️', '🏡', '🎹'], sousFamille)}</div>`;
+}
+const couleurDe = (m) => GROUPES.find((g) => g.cle === m.groupe)?.couleur ?? 'turquoise';
+const vite = (liste, action) => (liste.length ? `<div class="raccourcis">${liste.map(({ quoi, m }) => `<button class="${couleurDe(m)}" data-a="${action}" data-id="${esc(m.id)}"><b>${esc(iconeMorceau(m))}</b><span><small>${quoi}</small>${esc(m.titre)}</span></button>`).join('')}</div>` : '');
+const titreRayon = (titre) => `<div class="titre-rayon"><button class="rond" data-a="rayon" data-r="" aria-label="Retour aux familles">${ICONES.retour}</button><h1>${titre}</h1></div>`;
+const rangee = (titre, couleur, liste, tuile) => (liste.length ? `<section class="unite ${couleur}"><h2>${titre}</h2><div class="tuiles">${liste.map((m) => tuile(m)).join('')}</div></section>` : '');
+const rayonFavoris = (tous, tuile) => rangee('', '', favoris(profil, tous), tuile) || '<p class="fini rayon-vide">Touche le cœur d’un morceau pour le garder ici.</p>';
+
+const actionsRayons = (quoi, redessiner) => ({
+  rayon: (b) => { rayons[quoi] = b.dataset.r || null; toutVoir = false; dernierOuvert = null; redessiner(); },
+  coeur: (b) => { b.setAttribute('aria-pressed', String(basculerFavori(profil, b.dataset.id))); stock.sauver(); },
+  'tout-voir': () => { toutVoir = true; redessiner(); },
+});
+
+/** Les tuiles de tous les rayons remplacent les portes dès qu'on cherche. sections() n'est dessiné qu'à ce moment. */
+function filtrerRayons(requete, sections, garder = null) {
+  const zone = racine.querySelector('[data-resultats]');
+  const actif = !!requete.trim() || !!garder;
+  racine.querySelector('[data-portes]').hidden = actif;
+  zone.hidden = !actif;
+  if (actif) zone.innerHTML = sections();
+  const n = actif ? filtrerTuiles(zone, requete, garder ?? undefined) : 1;
+  for (const s of zone.querySelectorAll('.unite')) if (!s.querySelector('.tuiles > :not([hidden])')) s.hidden = true;
+  racine.querySelector('.rien').hidden = n > 0;
+}
+
+/** En revenant d'un morceau, on retrouve sa tuile. */
+function retrouverPlace() {
+  if (dernierOuvert) racine.querySelector(`.cadre [data-id="${CSS.escape(dernierOuvert)}"]`)?.scrollIntoView({ block: 'center' });
+}
+
 let niveauChoisi = 0; // 0 : tous
 let rechercheMorceaux = ''; // gardée en revenant d'un morceau
 
@@ -1287,31 +1334,46 @@ async function ecranMorceaux(message = '', jete = null) {
   const enAventure = aventure.heros(profil).actif;
   // En aventure : l'or qu'un vrai combat peut encore donner sur ce morceau.
   const gain = (m) => { const or = enAventure ? gainDe(m) : 0; return or ? `<small class="gain">💰 jusqu’à ${or}</small><small class="duree">⏱️ ${dureeEcrite(m)}</small>` : ''; };
-  const tuile = (m, bouton) => `<div class="cadre"${m.niveau ? ` data-niveau="${m.niveau}"` : ''}><button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span>
-      ${m.auteur || m.histoire || m.par ? `<small>${esc(m.auteur ?? m.histoire ?? `Ajouté par ${m.par}`)}</small>` : ''}${m.horsPartage && synchro.active ? '<small>Sur cet appareil seulement</small>' : ''}${m.niveau ? `<i class="niveau" role="img" aria-label="${NIVEAUX[m.niveau - 1]}">${'<u></u>'.repeat(m.niveau)}</i>` : ''}${etoiles(etoilesDe(m.id))}${gain(m)}</button>
+  const tuile = (m, bouton) => `<div class="cadre ${couleurDe(m)}"${m.niveau ? ` data-niveau="${m.niveau}"` : ''}><button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span>
+      ${m.auteur || m.histoire || m.par ? `<small>${esc(m.auteur ?? m.histoire ?? `Ajouté par ${m.par}`)}</small>` : ''}${m.horsPartage && synchro.active ? '<small>Sur cet appareil seulement</small>' : ''}${m.niveau ? `<i class="niveau" role="img" aria-label="${NIVEAUX[m.niveau - 1]}">${'<u></u>'.repeat(m.niveau)}</i>` : ''}${etoiles(etoilesDe(m.id))}${gain(m)}</button>${coeur(m)}
       ${bouton ? `<div class="sous">${autres().length && !m.horsPartage ? `<button class="oter" data-a="envoyer" data-id="${esc(m.id)}">Envoyer</button>` : ''}<button class="oter" data-a="${bouton}" data-id="${esc(m.id)}">${bouton === 'oublier' ? 'Supprimer' : 'Modifier'}</button></div>` : ''}</div>`;
-  const signal = ecran(`${entete('morceaux')}<main class="page">
-    ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}
-    ${avisJete(jete)}
-    ${choixInstrument()}
-    ${champRecherche('Chercher un morceau', esc(rechercheMorceaux))}
-    ${recus.length ? `<section class="unite corail"><h2>Pour toi</h2><div class="tuiles">${recus.map(({ r, m }) => `<button class="tuile ${r.lu ? '' : 'neuve'}" data-a="ouvrir-recu" data-cle="${esc(r.cle)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span><small>De ${esc(r.de.nom)}</small></button>`).join('')}</div></section>` : ''}
+  const ouvertRayon = rayons.morceaux;
+  const groupes = ordonner(GROUPES).map((g) => ({ ...g, liste: REPERTOIRE.filter((m) => m.groupe === g.cle) }));
+  const famille = groupes.find((g) => g.cle === ouvertRayon);
+  // Un petit voit d'abord les faciles, ou jusqu'au niveau qui lui laisse un vrai choix.
+  const montrer = !famille || !profil.petit || toutVoir ? NIVEAUX.length : [1, 2, 3].find((n) => famille.liste.filter((m) => m.niveau <= n).length >= 4) ?? NIVEAUX.length;
+  const aCacher = !!famille?.liste.some((m) => m.niveau > montrer);
+  const parNiveau = (g) => NIVEAUX.map((n, i) => (i >= montrer ? '' : rangee(`${n} <i class="niveau">${'<u></u>'.repeat(i + 1)}</i>`, g.couleur, g.liste.filter((m) => m.niveau === i + 1), tuile))).join('');
+  const nosMorceaux = () => `
     ${nouveaux.length ? `<section class="unite violet" data-nouveautes><h2>Nouveautés</h2><div class="tuiles">${nouveaux.slice(0, 8).map((m) => `<button class="tuile" data-a="morceau" data-id="${esc(m.id)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span>${m.auteur || m.par ? `<small>De ${esc(m.auteur ?? m.par)}</small>` : ''}</button>`).join('')}</div>
       <button class="simple" data-a="tout-vu">Tout marquer comme vu${nouveaux.length > 8 ? ` (${nouveaux.length})` : ''}</button></section>` : ''}
     <section class="unite vert"><h2>Leçons maison</h2><div class="tuiles">
       <button class="tuile" data-outil data-a="creer"><b>🎙️</b><span>Créer une leçon</span><small>Joue un air pour les autres</small></button>
       ${maison.map((m) => tuile(m, 'oublier')).join('')}</div></section>
-    ${dossiers.map(([d, liste]) => `<section class="unite bleu" data-famille><h2>${esc(d || 'Morceaux de la famille')}</h2>
+    ${dossiers.map(([d, liste]) => `<section class="unite bleu"><h2>${esc(d || 'Morceaux de la famille')}</h2>
       ${d ? '' : `<p>${synchro.active ? 'Ce que tu importes arrive sur tous les appareils de la famille.' : 'Ce que tu importes sert à tous les joueurs de cet appareil. Pour l’avoir sur les autres appareils, branche le code familial dans les réglages.'}</p>`}
       <div class="tuiles">${d ? '' : `<label class="tuile ajouter" data-outil><b>${ICONES.plus}</b><span>Importer</span><small>MIDI ou MusicXML, un ou plusieurs</small>
         <input type="file" multiple accept="${TYPES}"></label>`}
       ${liste.map((m) => tuile(m, 'modifier')).join('')}</div></section>`).join('')}
+    ${boutonCorbeille(nbJetes)}`;
+  const accueil = () => `<div class="outils-rayons">${choixInstrument()}
     <div class="choix filtre" role="group" aria-label="Niveau">${['Tous', ...NIVEAUX].map((n, i) => `<button data-a="niveau" data-n="${i}" aria-pressed="${i === niveauChoisi}">${n}${i ? `<i class="niveau">${'<u></u>'.repeat(i)}</i>` : ''}</button>`).join('')}</div>
-    ${GROUPES.map((g) => `<section class="unite ${g.couleur}"><h2>${g.titre}</h2><div class="tuiles">${REPERTOIRE.filter((m) => m.groupe === g.cle).map((m) => tuile(m)).join('')}</div></section>`).join('')}
-    ${boutonCorbeille(nbJetes)}
+    ${champRecherche('Chercher un morceau', esc(rechercheMorceaux))}</div>
+    <div data-portes>
+    ${recus.length ? `<section class="unite corail"><h2>Pour toi</h2><div class="tuiles">${recus.map(({ r, m }) => `<button class="tuile ${r.lu ? '' : 'neuve'}" data-a="ouvrir-recu" data-cle="${esc(r.cle)}"><b>${esc(iconeMorceau(m))}</b><span>${esc(m.titre)}</span><small>De ${esc(r.de.nom)}</small></button>`).join('')}</div></section>` : ''}
+    ${vite(raccourcis(profil, { tous, repertoire: groupes.flatMap((g) => g.liste), etoilesDe: (m) => etoilesDe(m.id), cle: (m) => (profil.chante ? cleChant(m.id) : m.id), niveau: niveauPour(profil.petit, REPERTOIRE, (m) => etoilesDe(m.id)) }), 'morceau')}
+    ${portes(groupes, tous, (m) => etoilesDe(m.id), nouveaux.length ? `🆕 ${nouveaux.length} à découvrir` : 'Créer, importer')}</div>
+    <div data-resultats hidden></div>`;
+  const signal = ecran(`${entete('morceaux')}<main class="page rayons" ${!ouvertRayon || ouvertRayon === 'famille' ? 'data-famille' : ''}>
+    ${message ? `<p class="alerte" role="alert">${esc(message)}</p>` : ''}
+    ${avisJete(jete)}
+    ${famille ? `${titreRayon(famille.titre)}${parNiveau(famille)}${aCacher ? '<button class="principal plus-difficiles" data-a="tout-voir">Voir les plus difficiles</button>' : ''}`
+    : ouvertRayon === 'favoris' ? titreRayon('Mes préférés') + rayonFavoris(tous, tuile)
+      : ouvertRayon === 'famille' ? titreRayon('Notre famille') + nosMorceaux() : accueil()}
   </main>`, {
     ...navigation,
     ...actionsCourrier(() => ecranMorceaux()),
+    ...actionsRayons('morceaux', () => ecranMorceaux()),
     envoyer: (b) => ecranEnvoyer(aEnvoyer(ajoutes.find((m) => m.id === b.dataset.id)), ecranMorceaux),
     niveau: (b) => {
       niveauChoisi = Number(b.dataset.n);
@@ -1320,7 +1382,7 @@ async function ecranMorceaux(message = '', jete = null) {
     },
     instrument: changerInstrument(() => ecranMorceaux()),
     creer: () => ouvrirStudio(null, null, ecranMorceaux),
-    morceau: (b) => { const m = tous.find((x) => x.id === b.dataset.id); ouvrirMorceau(m); },
+    morceau: (b) => { const m = tous.find((x) => x.id === b.dataset.id); dernierOuvert = m.id; ouvrirMorceau(m); },
     modifier: (b) => ecranFiche(importes.find((m) => m.id === b.dataset.id), importes),
     oublier: (b) => mettreALaCorbeille('morceau', ajoutes.find((m) => m.id === b.dataset.id), apresJete),
     'annuler-jete': jete && annulerJete(jete, ecranMorceaux),
@@ -1328,12 +1390,15 @@ async function ecranMorceaux(message = '', jete = null) {
     'tout-vu': () => { courrier.marquerOuverts(profil, nouveaux.map((m) => m.id)); stock.sauver(); ecranMorceaux(); },
   });
   function filtrer() {
-    filtrerTuiles(racine, rechercheMorceaux, (c) => !niveauChoisi || !c.dataset.niveau || Number(c.dataset.niveau) === niveauChoisi);
+    if (ouvertRayon) return;
+    const sections = () => groupes.map((g) => rangee(g.titre, g.couleur, g.liste, tuile)).join('') + rangee('Notre famille', '', ajoutes, tuile);
+    filtrerRayons(rechercheMorceaux, sections, niveauChoisi ? (c) => Number(c.dataset.niveau) === niveauChoisi : null);
   }
   filtrer();
-  racine.querySelector('.recherche').addEventListener('input', (e) => { rechercheMorceaux = e.target.value; filtrer(); }, { signal });
+  retrouverPlace();
+  racine.querySelector('.recherche')?.addEventListener('input', (e) => { rechercheMorceaux = e.target.value; filtrer(); }, { signal });
   surveillerEntete(signal, 'morceaux');
-  racine.querySelector('input[type=file]').addEventListener('change', (e) => importer(e.target.files), { signal });
+  racine.querySelector('input[type=file]')?.addEventListener('change', (e) => importer(e.target.files), { signal });
 }
 
 /* ---------- Chanter ---------- */
@@ -1343,23 +1408,36 @@ const { cleChant } = aventure;
 
 async function ecranChant() {
   const maison = (await stock.morceauxImportes().catch(() => [])).filter((m) => m.maison && m.notes.length);
-  const tuile = (c) => `<button class="tuile" data-a="chanson" data-id="${esc(c.id)}"><b>${esc(c.icone)}</b><span>${esc(c.titre)}</span>
-    ${c.auteur || c.langue || c.histoire ? `<small>${esc(c.auteur ?? c.langue ?? c.histoire)}</small>` : ''}${etoiles(profil.morceaux[cleChant(c.id)] ?? 0)}</button>`;
-  const signal = ecran(`${entete('chant')}<main class="page">${champRecherche('Chercher une chanson')}
-    <section class="unite vert"><h2>Nos chansons</h2><div class="tuiles">
+  const chansons = [...CHANSONS, ...maison];
+  const chantees = (c) => profil.morceaux[cleChant(c.id)] ?? 0;
+  const ouvertRayon = rayons.chant;
+  const groupes = ordonner(GROUPES_CHANT.map(([cle, titre]) => ({ ...GROUPES.find((g) => g.cle === cle), titre, liste: CHANSONS.filter((c) => c.groupe === cle) })));
+  const famille = groupes.find((g) => g.cle === ouvertRayon);
+  const tuile = (c) => `<div class="cadre ${couleurDe(c)}"><button class="tuile" data-a="chanson" data-id="${esc(c.id)}"><b>${esc(c.icone)}</b><span>${esc(c.titre)}</span>
+    ${c.auteur || c.langue || c.histoire ? `<small>${esc(c.auteur ?? c.langue ?? c.histoire)}</small>` : ''}${etoiles(chantees(c))}</button>${coeur(c)}${c.maison ? `<button class="oter" data-a="paroles" data-id="${esc(c.id)}">${c.paroles ? 'Changer les paroles' : 'Ajouter des paroles'}</button>` : ''}</div>`;
+  const nosChansons = () => `<section class="unite turquoise"><div class="tuiles">
       <button class="tuile" data-outil data-a="inventer"><b>🎤</b><span>Inventer un air</span><small>En chantant</small></button>
       <button class="tuile" data-outil data-a="creer"><b>🎹</b><span>Créer un air</span><small>Au piano</small></button>
-      ${maison.map((m) => `<div class="cadre">${tuile(m)}<button class="oter" data-a="paroles" data-id="${esc(m.id)}">${m.paroles ? 'Changer les paroles' : 'Ajouter des paroles'}</button></div>`).join('')}</div></section>
-    ${GROUPES_CHANT.map(([cle, titre, couleur]) => `<section class="unite ${couleur}"><h2>${titre}</h2><div class="tuiles">${CHANSONS.filter((c) => c.groupe === cle).map(tuile).join('')}</div></section>`).join('')}
+      ${maison.map(tuile).join('')}</div></section>`;
+  const accueil = () => `<div class="outils-rayons"><button class="principal" data-a="inventer">🎤 Inventer un air</button>${champRecherche('Chercher une chanson')}</div>
+    <div data-portes>${vite(raccourcis(profil, { tous: chansons, repertoire: groupes.flatMap((g) => g.liste), etoilesDe: chantees, cle: (c) => cleChant(c.id), niveau: profil.petit ? 1 : 3 }), 'chanson')}
+    ${portes(groupes, chansons, chantees, 'Nos chansons')}</div>
+    <div data-resultats hidden></div>`;
+  const signal = ecran(`${entete('chant')}<main class="page rayons">
+    ${famille ? titreRayon(famille.titre) + rangee('', famille.couleur, famille.liste, tuile)
+    : ouvertRayon === 'favoris' ? titreRayon('Mes préférés') + rayonFavoris(chansons, tuile)
+      : ouvertRayon === 'famille' ? titreRayon('Notre famille') + nosChansons() : accueil()}
   </main>`, {
     ...navigation,
-    chanson: (b) => { const m = maison.find((x) => x.id === b.dataset.id); ouvrirChanson(m ? chansonMaison(m) : CHANSONS.find((c) => c.id === b.dataset.id)); },
+    ...actionsRayons('chant', () => ecranChant()),
+    chanson: (b) => { dernierOuvert = b.dataset.id; const m = maison.find((x) => x.id === b.dataset.id); ouvrirChanson(m ? chansonMaison(m) : CHANSONS.find((c) => c.id === b.dataset.id)); },
     paroles: (b) => ecranParoles(maison.find((x) => x.id === b.dataset.id)),
     inventer: () => inventerAir(maison),
     creer: () => ouvrirStudio(null, null, ecranChant),
   });
   surveillerEntete(signal, 'chant');
-  racine.querySelector('.recherche').addEventListener('input', (e) => filtrerTuiles(racine, e.target.value), { signal });
+  retrouverPlace();
+  racine.querySelector('.recherche')?.addEventListener('input', (e) => filtrerRayons(e.target.value, () => groupes.map((g) => rangee(g.titre, g.couleur, g.liste, tuile)).join('') + rangee('Notre famille', 'turquoise', maison, tuile)), { signal });
 }
 
 function inventerAir(airs) {
@@ -1369,6 +1447,7 @@ function inventerAir(airs) {
     profil, piano, son, reglages, airs, surRetour: ecranChant, garderReglages: () => stock.sauver(),
     garder: async (m) => { const garde = { ...m, id: `maison-${crypto.randomUUID()}`, parId: profil.id };
       await stock.garderMorceau(garde);
+      rayons.chant = 'famille';
       if (autres().length) ecranEnvoyer(aEnvoyer(garde), ecranChant, true); else ecranChant();
     },
   });
@@ -1589,6 +1668,7 @@ function ecranLeconMaison(grille, seance, retour, choix = null) {
     try {
       const garde = { ...m, id: `maison-${crypto.randomUUID()}`, parId: profil.id, date: Date.now() };
       await stock.garderMorceau(garde);
+      rayons.morceaux = 'famille';
       if (autres().length) ecranEnvoyer(aEnvoyer(garde), ecranMorceaux, true); else ecranMorceaux();
     } catch { racine.querySelector('.alerte').textContent = 'La tablette refuse d’enregistrer la leçon.'; }
   }, { signal });
@@ -1603,7 +1683,7 @@ function lancerMaison(m, n = 0) {
     return ecran(`<main class="page centre bravo"><h1>Bravo, ${esc(profil.nom)} !</h1>${etoiles(profil.morceaux[m.id] ?? 1)}
       <p>Tu sais jouer « ${esc(m.titre)} ».</p>
       <div class="rang"><button class="simple" data-a="encore">Rejouer</button><button class="principal" data-a="morceaux">Continuer</button></div></main>`,
-    { ...navigation, encore: () => jouerMorceau(m) });
+    { ...navigation, morceaux: () => ecranMorceaux(), encore: () => jouerMorceau(m) });
   }
   if (doubleCombat(etapes, n)) return lancerMaison(m, n + 1);
   ecran('', {}, () => lecteur?.fermer());

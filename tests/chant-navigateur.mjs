@@ -6,6 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { MORCEAUX } from '../src/lecons.js';
 import { CHANSONS, allure, transposer } from '../src/chansons.js';
 
 const racine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -78,6 +79,12 @@ async function lancer(nom, action, { midi = true, fuite = 0, viewport = { width:
   await contexte.close();
 }
 
+/** Ouvre un morceau, par la porte de sa famille si elle n'est pas déjà ouverte. */
+const tuile = async (page, id) => {
+  await page.waitForSelector('.rayons');
+  if (await page.$('[data-portes]')) await page.click(`[data-r=${MORCEAUX[id].groupe}]`);
+  await page.click(`.cadre .tuile[data-id=${id}]`);
+};
 const PHRASE = [[0, 1], [0, 1], [0, 1], [2, 1], [4, 2], [2, 2], [0, 1], [4, 1], [2, 1], [2, 1], [0, 4]];
 const ouvrir = async (page) => { await page.click('#micro'); await page.waitForSelector('#hauteur:not([disabled])'); };
 async function hauteur(page, midi) {
@@ -112,7 +119,7 @@ await Promise.all([
   lancer('application : trouver sa voix, chanter, gagner trois étoiles', async (page) => {
     await apercu(page, 'app-liste');
     assert.ok(!await debordement(page), 'liste');
-    await page.click('[data-id=clair]');
+    await tuile(page, 'clair');
     await page.click('[data-a=hauteur]');
     await page.evaluate(() => chanter([[62, 0.2, 3.4]]));
     await page.waitForSelector('text=Ta note : ré');
@@ -136,7 +143,7 @@ await Promise.all([
     assert.deepEqual(await page.evaluate(() => pistes.map((p) => p.readyState)), ['ended'], 'micro fermé en quittant');
   }, { profil: {}, fuite: 0.02 }),
   lancer('application, phrase par phrase : on refait une phrase manquée, on avance après une bonne', async (page) => {
-    await page.click('[data-id=clair]');
+    await tuile(page, 'clair');
     await page.click('[data-a=apprendre]');
     const c = transposer(CHANSONS.find((x) => x.id === 'clair'), 62);
     const s = 60 / (c.bpm * allure(c.id));
@@ -219,7 +226,7 @@ await Promise.all([
     assert.ok(airs.every((m) => m.tempos[0].bpm === 100));
   }, { profil: { voix: 59 } }),
   lancer('application, pause et choix d’une phrase : rien ne sonne en pause, on repart à la phrase choisie', async (page) => {
-    await page.click('[data-id=clair]');
+    await tuile(page, 'clair');
     await page.click('[data-a=chanter]');
     const c = transposer(CHANSONS.find((x) => x.id === 'clair'), 62);
     await page.waitForTimeout(1500);
@@ -300,6 +307,7 @@ await Promise.all([
     assert.equal(await page.locator('.resultat .pleine').count(), 3, await page.textContent('.resultat'));
     await page.click('.resultat [data-a=retour]');
     await page.click('nav [data-a=morceaux]');
+    await page.click('[data-r=famille]');
     await page.click('.tuile[data-id^=maison-]');
     await page.waitForSelector('[aria-label="Étape 1 sur 3"]');
   }, { profil: { voix: 59 } }),
@@ -366,14 +374,14 @@ await Promise.all([
     await page.waitForSelector('[data-a=inventer]');
   }, { profil: {}, midi: false, viewport: { width: 390, height: 800 } }),
   lancer('application : le piano seul ne gagne rien, et le message reste gentil', async (page) => {
-    await page.click('[data-id=fontaine]');
+    await tuile(page, 'fontaine');
     await page.click('[data-a=chanter]');
     await page.waitForSelector('.resultat', { timeout: 60000 });
     assert.match(await page.textContent('.resultat'), /Belle chanson/);
     assert.equal((await etat(page)).profils[0].morceaux['chant-fontaine'], undefined);
   }, { profil: { voix: 62 }, fuite: 0.1 }),
   lancer('aventure, combat chanté : bien chanter avec des écouteurs bat le monstre et rapporte tout l’or', async (page) => {
-    await page.click('[data-id=clair]');
+    await tuile(page, 'clair');
     assert.equal(await page.locator('.arene').isVisible(), false, 'pas de combat avant de chanter');
     assert.match(await page.textContent('.annonce-combat'), /Avec des écouteurs/);
     await page.check('[name=ecouteurs]');
@@ -401,7 +409,7 @@ await Promise.all([
     await page.waitForFunction(() => document.querySelector('.barre h1').textContent !== 'Au clair de la lune');
   }, { profil: { voix: 62, heros: { actif: true } } }),
   lancer('aventure, combat chanté : chanter faux fait perdre, rien n’est noté, on peut recommencer plus lentement', async (page) => {
-    await page.click('[data-id=clair]');
+    await tuile(page, 'clair');
     await page.check('[name=ecouteurs]');
     await chanterApp(page, 'clair', 62, (i) => [3, -4, 5, -2, 6][i % 5]);
     await page.waitForSelector('.arene.riposte', { timeout: 20000 });
@@ -419,7 +427,7 @@ await Promise.all([
     assert.match(await page.getAttribute('.vie', 'aria-label'), /0 %/);
   }, { profil: { voix: 62, heros: { actif: true } }, viewport: { width: 390, height: 780 } }),
   lancer('aventure, combat chanté sans écouteurs : doux, continue après une pause, et une voix absente n’est pas une faute', async (page) => {
-    await page.click('[data-id=clair]');
+    await tuile(page, 'clair');
     await page.click('[data-a=ecouter]');
     assert.equal(await page.locator('.arene').isVisible(), false, 'pas de combat en écoutant');
     await page.click('[data-a=reprendre]');
@@ -447,9 +455,9 @@ await Promise.all([
     await apercu(page, 'voix-accueil');
     assert.ok(!await debordement(page), 'accueil');
     await page.click('nav [data-a=morceaux]');
-    await page.waitForSelector('[data-id=clair]');
+    await page.waitForSelector('[data-portes]');
     await apercu(page, 'voix-morceaux');
-    await page.click('[data-id=prelude]');
+    await tuile(page, 'prelude');
     await page.waitForSelector('.jeu.chant');
     assert.match(await page.textContent('.ligne-chant'), /la la/, 'sans paroles, on chante sur la');
     assert.equal(await page.locator('[name=melodie]').count(), 0);
@@ -488,6 +496,7 @@ await Promise.all([
       await garderMorceau({ id: 'imp-essai', titre: 'Essai à accords', niveau: 1, notes, longueur: 16, tempos: [{ temps: 0, bpm: 100 }], mesures: [0, 4, 8, 12].map((debut) => ({ debut, duree: 4, num: 4, den: 4 })), date: Date.now() });
     });
     await page.click('nav [data-a=morceaux]');
+    await page.click('[data-r=famille]');
     await page.click('.cadre [data-id=imp-essai][data-a=morceau]');
     assert.deepEqual(await page.locator('[name=melodie] option').allTextContents(), ['La plus haute', 'La plus basse', 'Main gauche']);
     await page.selectOption('[name=melodie]', 'gauche');
@@ -509,7 +518,7 @@ await Promise.all([
     await page.waitForSelector('.campagne');
   }, { profil: { voix: 62, chante: true, heros: { actif: true, demis: Object.fromEntries(CHANSONS.filter((c) => c.groupe === 'comptines').map((c) => [`chant-${c.id}`, 1])) } }, viewport: { width: 390, height: 780 } }),
   lancer('niveaux du chant : difficile rapporte plus, et une note trop basse est expliquée', async (page) => {
-    await page.click('[data-id=clair]');
+    await tuile(page, 'clair');
     assert.equal(await page.isDisabled('[name=niveau]'), true, 'sans écouteurs, le micro n’est pas assez précis');
     await page.check('[name=ecouteurs]');
     await page.selectOption('[name=niveau]', '2');
@@ -530,14 +539,14 @@ await Promise.all([
     assert.equal(h.traces['chant-clair'].n, 2);
   }, { profil: { voix: 62, heros: { actif: true } }, viewport: { width: 390, height: 780 } }),
   lancer('tempo du chant : plus vite, retenu, et changé en pause sans perdre le combat', async (page) => {
-    await page.click('[data-id=clair]');
+    await tuile(page, 'clair');
     assert.equal(await page.textContent('.tempo output'), '114');
     await page.click('[data-a=tempo-plus]');
     assert.equal(await page.textContent('.tempo output'), '123');
     await apercu(page, 'tempo-accueil');
     assert.ok(!await debordement(page), 'accueil');
     await page.click('[data-a=retour]');
-    await page.click('[data-id=clair]');
+    await tuile(page, 'clair');
     assert.equal(await page.textContent('.tempo output'), '123', 'retenu pour cette chanson');
     await page.check('[name=ecouteurs]');
     await chanterApp(page, 'clair', 62, undefined, undefined, 1.4);
@@ -563,7 +572,7 @@ await Promise.all([
   }, { profil: { voix: 62, heros: { actif: true } }, viewport: { width: 390, height: 780 } }),
   lancer('application, petite tablette : écouter, écran caché, retour', async (page) => {
     assert.ok(!await debordement(page), 'liste');
-    await page.click('[data-id=avignon]');
+    await tuile(page, 'avignon');
     await apercu(page, 'app-petite');
     assert.ok(!await debordement(page), 'accueil');
     await page.click('[data-a=ecouter]');
@@ -582,7 +591,7 @@ await Promise.all([
   }, { profil: { voix: 60 }, viewport: { width: 960, height: 552 } }),
   lancer('application, téléphone sans piano : micro refusé', async (page) => {
     assert.ok(!await debordement(page), 'liste');
-    await page.click('[data-id=sapin]');
+    await tuile(page, 'sapin');
     await page.click('[data-a=hauteur]');
     await page.waitForSelector('text=Le micro est bloqué');
     await apercu(page, 'app-refus');

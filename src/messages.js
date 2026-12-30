@@ -1,3 +1,5 @@
+import { fusionnerFavoris } from './rayons.js';
+
 // Morceaux envoyés d'un joueur à l'autre, réussites et statistiques. Rien ici ne touche l'écran ni le réseau.
 //
 // Chacun n'écrit que dans son propre profil, qui se partage déjà : pas de conflit entre deux appareils.
@@ -118,6 +120,7 @@ export function statistiques(profil, profils, morceaux) {
 export function fusionnerSuivi(a, b) {
   const r = {};
   for (const champ of ['envois', 'lus']) if (a[champ] || b[champ]) r[champ] = { ...a[champ], ...b[champ] };
+  if (a.favoris || b.favoris) r.favoris = fusionnerFavoris(a.favoris, b.favoris);
   if (a.essais || b.essais) {
     r.essais = { ...a.essais };
     for (const [id, e] of Object.entries(b.essais ?? {})) {
@@ -144,6 +147,7 @@ export function verifierSuivi(c) {
     r.essais = Object.fromEntries(objet(c.essais).filter(([, e]) => Number.isFinite(e?.n) && Number.isFinite(e.dernier))
       .map(([k, e]) => [k, { n: e.n, dernier: e.dernier, ...(Number.isFinite(e.reussi) ? { reussi: e.reussi } : {}) }]));
   }
+  if (c.favoris) r.favoris = Object.fromEntries(objet(c.favoris).filter(([, d]) => Number.isFinite(d)));
   if (c.lus) r.lus = Object.fromEntries(objet(c.lus).filter(([, d]) => Number.isFinite(d)));
   if (c.anciens) r.anciens = Array.isArray(c.anciens) ? c.anciens.filter((x) => typeof x === 'string') : [];
   return r;

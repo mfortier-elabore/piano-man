@@ -127,6 +127,7 @@ export const ICONES = {
   reglages: trace('<circle cx="12" cy="12" r="3.200"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.600 5.600l2.100 2.100m8.600 8.600l2.100 2.100M5.600 18.400l2.100-2.100m8.600-8.600l2.100-2.100"/>'),
   envoyer: trace('<path d="M3 6h18v12H3zM3 7l9 7 9-7"/>'),
   corbeille: trace('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'),
+  coeur: trace('<path d="M12 20.5S3 15 3 8.8A4.8 4.8 0 0 1 12 6.5a4.8 4.8 0 0 1 9 2.3C21 15 12 20.5 12 20.5z"/>'),
   plus: trace('<path d="M12 5v14M5 12h14"/>'),
   cadenas: trace('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   portee: trace('<path d="M3 6h18M3 10h18M3 14h18M3 18h18" stroke-width="1.300"/><ellipse cx="9" cy="15.500" rx="2.600" ry="2" fill="currentColor"/><path d="M11.500 15V5"/>'),
