@@ -86,14 +86,15 @@ export class DuelImpro extends Jeu {
       const place = this.phase === 'impro' ? impro : parade;
       if (!this.libre && t < parade.debut - MARGE) return; // on change de place
       if (this.phase === 'verdict' || t < place.debut - MARGE || t >= place.fin) return;
-      this.signaler({ type: 'note', genre: this.garder(midi, t, place.debut, velocite).genre, esquive: null, solo: true });
+      const n = this.garder(midi, t, place.debut, velocite);
+      this.signaler({ type: 'note', genre: n.genre, plaque: n.plaque, esquive: null, solo: true });
       return;
     }
     if (this.phase === 'impro') {
       if (t < impro.debut - MARGE || t >= impro.fin) return;
       const n = this.garder(midi, t, impro.debut, velocite);
       const { combos } = puissance(this.jouees, impro.mesures, this.temps, this.memoire);
-      this.signaler({ type: 'note', genre: n.genre, esquive: esquives(this.jouees, this.memoire).at(-1) });
+      this.signaler({ type: 'note', genre: n.genre, plaque: n.plaque, esquive: esquives(this.jouees, this.memoire).at(-1) });
       if (combos > this.combos) this.signaler({ type: 'combo', combos });
       this.combos = combos;
       return;
@@ -143,7 +144,7 @@ export class DuelImpro extends Jeu {
     const { gagnant, ecart, raison } = comparer(...notes);
     const coup = gagnant === null ? 0 : forceSolo(ecart);
     if (coup) this.pousser(gagnant, coup);
-    this.verdict = { gagnant, notes: notes.map((n) => n.note), raison, conseils: notes.map((n) => n.conseil), coup };
+    this.verdict = { gagnant, notes: notes.map((n) => n.note), bonus: notes.map((n) => n.bonus), raison, conseils: notes.map((n) => n.conseil), coup };
     this.signaler({ type: 'verdict', ...this.verdict });
   }
 

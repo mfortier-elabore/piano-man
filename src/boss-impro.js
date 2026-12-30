@@ -6,7 +6,7 @@
 // où il a été joué : la grille les répète pour la parade du héros et pour l'essai du boss.
 // Entre le motif et la parade, une mesure de souffle laisse le temps de se placer.
 
-import { EGALITE, ENSEMBLE, comparer, inventerImpro, juger } from './juge-impro.js';
+import { EGALITE, ENSEMBLE, comparer, gammeDe, inventerImpro, juger, plaque } from './juge-impro.js';
 import { lireAccord, segments, swinguer } from './grilles.js';
 
 export const BOSS = { dessin: '🐉', nom: 'Dragon virtuose', faiblesse: null, image: 'images/monstres/dragon-virtuose.webp' };
@@ -214,15 +214,19 @@ export class Jeu {
     this.balancee = grille.battue === 1.5; // 6/8 : deux battements par mesure
     this.forts = FORTS[this.balancee ? '6/8' : grille.temps];
     this.segments = segments(this.grille);
+    this.gamme = gammeDe(this.segments, this.grille.sures);
+  }
+
+  /** L'accord en cours. Juste avant un changement, la note peut déjà appartenir au suivant. */
+  accordsEn(t) {
+    const k = this.segments.findIndex((s) => t < s.fin - EPS);
+    const { accord, fin } = this.segments[k];
+    return [accord, ...(t > fin - MARGE && this.segments[k + 1] ? [this.segments[k + 1].accord] : [])];
   }
 
   /** Genre d'une note d'impro : 'fort' (de l'accord, sur un temps fort), 'accord', 'sure', 'passage' (elle relie par un petit pas), ou null si elle tombe à côté. */
   genre(midi, t, avant = []) {
-    const k = this.segments.findIndex((s) => t < s.fin - EPS);
-    const { accord, fin } = this.segments[k];
-    // Juste avant un changement d'accord, la note peut déjà appartenir au suivant.
-    const accords = [accord, ...(t > fin - MARGE && this.segments[k + 1] ? [this.segments[k + 1].accord] : [])];
-    if (accords.some((a) => notesDe(a).includes(pc(midi)))) {
+    if (this.accordsEn(t).some((a) => notesDe(a).includes(pc(midi)))) {
       const dans = t % this.temps;
       return [...this.forts, this.temps].some((b) => Math.abs(dans - b) <= SUR_LE_TEMPS) ? 'fort' : 'accord';
     }
@@ -248,6 +252,7 @@ export class Jeu {
     this.jouees.push(n);
     // Toutes les combinaisons sont permises : une note qui sonne bien porte celles qui sont plaquées avec elle.
     if ([...geste, n].some((x) => x.genre)) for (const x of [...geste, n]) x.genre ??= 'passage';
+    n.plaque = geste.length ? plaque([...geste, n].map((x) => x.midi), this.accordsEn(u).flatMap(notesDe), this.gamme)?.nom ?? null : null;
     this.tenues.set(midi, n);
     return n;
   }
@@ -328,7 +333,7 @@ export class Jeu {
 
 /**
  * Le combat. Il a les champs que lit Arene (feroce, equilibre, serie…).
- * signaler(e) : { type: 'phase', phase, echange } · 'juste', 'faux' (parade) · 'note', genre, esquive (impro) · 'combo'
+ * signaler(e) : { type: 'phase', phase, echange } · 'juste', 'faux' (parade) · 'note', genre, plaque (nom des notes plaquées, ou null), esquive (impro) · 'combo'
  *   · 'parade', part · 'defi', valeur, notes (l'impro part vers le boss) · 'essai', rang, reussie, bond (une note du boss)
  *   · 'riposte' · 'verdict', gagnant ('heros', 'boss' ou null), moi, lui, raison, conseil, coup (un solo chacun) · 'releve' · 'fin', gagne
  * pouvoirs : ceux de l'attirail du héros (voir BOUTIQUE dans aventure.js) ; pardons dit combien de fois le compagnon bondit.
@@ -386,7 +391,8 @@ export class CombatImpro extends Jeu {
     const { parade, impro, solo } = this.echange;
     if (solo) {
       if (t < solo.debut - MARGE || t >= solo.fin) return;
-      this.signaler({ type: 'note', genre: this.garder(midi, t, solo.debut, velocite).genre, esquive: null, solo: true });
+      const n = this.garder(midi, t, solo.debut, velocite);
+      this.signaler({ type: 'note', genre: n.genre, plaque: n.plaque, esquive: null, solo: true });
       return;
     }
     if (t < parade.debut - MARGE_REPRISE || t >= impro.fin) return;
@@ -401,7 +407,7 @@ export class CombatImpro extends Jeu {
     // Le boss se prépare un peu avant la fin de l'impro : une toute dernière note s'ajoute à ce qu'il doit rejouer.
     if (this.phase === 'essai') this.ajouter(relever([n], impro.fin - impro.debut)[0]);
     const { combos } = puissance(this.jouees, impro.mesures, this.temps, this.memoire);
-    this.signaler({ type: 'note', genre: n.genre, esquive: esquives(this.jouees, this.memoire).at(-1) });
+    this.signaler({ type: 'note', genre: n.genre, plaque: n.plaque, esquive: esquives(this.jouees, this.memoire).at(-1) });
     if (combos > this.combos) this.signaler({ type: 'combo', combos });
     this.combos = combos;
   }
@@ -443,7 +449,7 @@ export class CombatImpro extends Jeu {
     const force = gagnant === null ? 0 : forceSolo(ecart);
     const coup = gagnant === 0 ? force * forceArmes(this.armes, this.longues) : 0;
     if (gagnant === 0) this.equilibre = Math.min(1, this.equilibre + coup); else if (gagnant === 1) this.reculer(force);
-    this.verdict = { gagnant: gagnant === null ? null : gagnant === 0 ? 'heros' : 'boss', moi: moi.note, lui: lui.jugement.note, raison, conseil: moi.conseil, coup };
+    this.verdict = { gagnant: gagnant === null ? null : gagnant === 0 ? 'heros' : 'boss', moi: moi.note, lui: lui.jugement.note, bonus: moi.bonus, raison, conseil: moi.conseil, coup };
     this.signaler({ type: 'verdict', ...this.verdict });
   }
 

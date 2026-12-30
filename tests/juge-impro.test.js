@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GRILLES } from '../src/grilles.js';
-import { TEXTES, comparer, inventerImpro, juger } from '../src/juge-impro.js';
+import { GRILLES, segments } from '../src/grilles.js';
+import { TEXTES, comparer, gammeDe, inventerImpro, juger, plaque } from '../src/juge-impro.js';
 
 const grille = GRILLES.find((g) => g.id === 'quatre'); // C | G | Am | F
 const o = { grille, mesures: 4 };
@@ -105,7 +105,43 @@ test('plaquer n’importe quelles notes ensemble ne coûte rien, même sans les 
     for (const ecart of [0, 0.03]) {
       const plaque = air.flatMap((n) => [...ajouts.map((d, i) => ({ ...n, t: n.t + ecart * i, midi: n.midi + d })), { ...n, t: n.t + ecart * ajouts.length }]);
       const { note } = juger(plaque, o);
-      assert.ok(Math.abs(note - seul) <= 3, `${ajouts} ${ecart} : ${note} au lieu de ${seul}`);
+      assert.ok(note >= seul - 3, `${ajouts} ${ecart} : ${note} au lieu de ${seul}`);
     }
   }
+});
+
+test('de bonnes notes plaquées ensemble ont un nom et rapportent ; une poignée qui sonne mal, non', () => {
+  const gamme = gammeDe(segments(grille), grille.sures);
+  const doMajeur = [0, 4, 7];
+  const nom = (...l) => plaque(l, doMajeur, gamme)?.nom ?? null;
+  assert.equal(nom(60, 64), 'Tierce');
+  assert.equal(nom(60, 67), 'Quinte');
+  assert.equal(nom(60, 72), 'Octave');
+  assert.equal(nom(60, 64, 67), 'Accord');
+  assert.equal(nom(60), null);
+  assert.equal(nom(60, 60), null);
+  assert.equal(nom(60, 61), null, 'frottement');
+  assert.equal(nom(60, 62, 64, 65, 67), null, 'poignée');
+  assert.equal(nom(61, 65), null, 'hors de la gamme');
+});
+
+test('le bonus : plus haut avec des accords justes, nul au hasard, jamais au-dessus de 100, et il peut faire gagner', () => {
+  const air = suite(CHANT).filter((_, i) => i % 3); // un air incomplet : il reste de la place au-dessus
+  const segs = segments(grille);
+  const seul = juger(air, o);
+  assert.equal(seul.bonus, 0);
+  const enAccord = air.flatMap((n) => {
+    const s = segs.find((x) => n.t < x.fin - 1e-6) ?? segs.at(-1);
+    const tons = s.accord.intervalles.map((i) => (s.accord.racine + i) % 12);
+    if (!tons.includes(n.midi % 12)) return [n];
+    const dessous = Array.from({ length: 11 }, (_, i) => n.midi - 1 - i).filter((m) => tons.includes(m % 12)).slice(0, 2);
+    return [...dessous.map((midi) => ({ ...n, midi })), n];
+  });
+  const riche = juger(enAccord, o);
+  assert.ok(riche.bonus >= 5 && riche.note > seul.note && riche.note <= 100, JSON.stringify([seul.note, riche.note, riche.bonus]));
+  const grappe = juger(air.flatMap((n) => [{ ...n, midi: n.midi - 1 }, { ...n, midi: n.midi - 2 }, n]), o);
+  assert.equal(grappe.bonus, 0);
+  const meme = juger(Array.from({ length: 16 }, (_, i) => [60, 64, 67].map((midi) => ({ t: i / 2, midi, duree: null }))).flat(), o);
+  assert.ok(meme.note < seul.note - 20, `marteler le même accord : ${meme.note}`);
+  assert.ok(TEXTES.raisons?.plaque ?? JSON.stringify(TEXTES).includes('plaqu'));
 });

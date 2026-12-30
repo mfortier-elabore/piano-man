@@ -1014,7 +1014,7 @@ essai('mise à jour : les morceaux importés avec une ancienne version restent',
 
 const seances = (page) => page.evaluate(async () => (await import('/src/stockage.js')).seances());
 
-/** Joue le combat d'impro, toujours à plusieurs notes à la fois : le motif au bon moment, puis un arpège de l'accord éclairé. */
+/** Joue le combat d'impro, toujours à plusieurs notes à la fois : le motif au bon moment, puis l'accord éclairé. */
 const joueurImpro = () => {
   const faites = new Set();
   window.annonces = [];
@@ -1037,7 +1037,7 @@ const joueurImpro = () => {
       if (faites.has(t) || t < combat.place.debut || t % 4 === 3) return;
       faites.add(t);
       const touches = ecran.aJouer(pos).map((x) => x.midi).filter((m) => m >= 60).sort((a, c) => a - c);
-      appuyer(touches[t % 4]); appuyer(touches[t % 4] - 12); appuyer(touches[t % 4] - 5); // un accord plaqué, à chaque fois
+      appuyer(touches[t % 4]); appuyer(touches[t % 4] - 12); appuyer(combat.echange.solo ? touches[(t + 1) % 4] - 12 : touches[t % 4] - 1); // un accord juste dans les solos ; ailleurs une poignée sans bonus, sinon le boss tombe avant le solo de quatre mesures
     }
   };
   suivre();
@@ -1085,6 +1085,7 @@ essai('combat d’impro : parer, improviser, voir le boss essayer et le compagno
   assert.match(await page.textContent('.arene .mot'), /TONNERRE/);
   await attendre(900);
   await page.screenshot({ path: '/tmp/impro-verdict.png' });
+  assert.match(await page.textContent('.note-solo.gagne small'), /Notes plaquées : \+\d+/);
   const [moi, lui] = (await page.locator('.note-solo strong').allTextContents()).map(Number);
   assert.match(await page.textContent('.qui-gagne'), Math.abs(moi - lui) < 11 ? /^Égalité/ : new RegExp(`${moi > lui ? '^Tu gagnes' : 'gagne'} de ${Math.abs(moi - lui)} points`));
   await page.waitForSelector('.resultat', { timeout: 200000 });
