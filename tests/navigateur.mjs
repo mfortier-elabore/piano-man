@@ -1900,6 +1900,8 @@ essai('deux fenêtres ouvertes : ce qui est gagné dans l’une reste, et s’af
   await page.evaluate(async () => { const s = await import('/src/stockage.js'); s.noter(s.lire().profils[0], 'lecons', 'l01', 3); s.creerProfil({ nom: 'Zoé', avatar: '🐸', petit: false }); });
   await autre.waitForSelector('.profil:has-text("Zoé")');
   await autre.evaluate(async () => { const s = await import('/src/stockage.js'); s.lire().reglages.volume = 0.5; s.sauver(); });
+  // Chrome met quelques millisecondes à montrer à une fenêtre ce que l'autre vient d'écrire.
+  await page.waitForFunction(() => JSON.parse(localStorage['piano-man:v1']).reglages.volume === 0.5);
   const e = await etat(page);
   assert.deepEqual([e.profils[0].lecons, e.profils.length, e.reglages.volume], [{ l01: 3 }, 2, 0.5]);
 });
