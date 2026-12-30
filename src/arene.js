@@ -2,6 +2,7 @@
 // et le grand monstre pâle derrière les notes. Les règles du combat sont dans aventure.js.
 
 import { ELEMENTS, imageDe } from './aventure.js';
+import { ECLATS, Eclats } from './eclats.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const ENCRE = '#15302c';
@@ -186,19 +187,29 @@ export class Geant {
     const source = imageDe(dessin);
     if (source) { const i = new Image(); i.addEventListener('load', () => { this.image = i; }); i.src = source; }
     this.calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.eclats = new Eclats(this.calme);
   }
 
-  /** Le monstre encaisse ('touche', 'critique'), riposte ('riposte'), tombe ('vaincu') ou se sauve ('fuite'). */
+  /** Le compagnon fond sur le monstre. */
+  assaut(dessin, maintenant) { this.eclats.lancer({ genre: 'assaut', dessin }, maintenant); }
+
+  /** Le monstre encaisse ('touche', 'critique'), riposte ('riposte'), tombe ('vaincu') ou se sauve ('fuite'). Renvoie true si c'est un éclair. */
   reagir(geste, maintenant) {
-    if (geste === 'vaincu' || geste === 'fuite') { this.fin = { geste, debut: maintenant }; return; }
+    if (geste === 'vaincu' || geste === 'fuite') { this.fin = { geste, debut: maintenant }; return false; }
     // Jamais plus de trois éclairs par seconde : un coup critique trop rapproché devient un coup ordinaire.
     const eclair = geste === 'critique' && maintenant - (this.eclair ?? -1e9) >= 350;
     if (eclair) this.eclair = maintenant;
     this.geste = { geste: geste === 'critique' && !eclair ? 'touche' : geste, debut: maintenant };
+    return eclair;
   }
 
   /** place : { x, y, taille }, le centre et la taille. pale : de 0 à 1, pour laisser lire les notes par-dessus. */
   dessiner(c, { x, y, taille }, maintenant, pale) {
+    this.corps(c, { x, y, taille }, maintenant, pale);
+    this.eclats.dessiner(c, { x, y, taille }, maintenant, false);
+  }
+
+  corps(c, { x, y, taille }, maintenant, pale) {
     let [dx, dy, echelle, alpha, tourne, lueur] = [0, 0, 1, pale, 0, 0];
     const g = this.geste;
     const duree = { touche: 200, critique: 420, riposte: 380 }[g?.geste];
@@ -240,10 +251,10 @@ export class Geant {
     c.restore();
   }
 
-  /** Coup critique : éclats autour de la note, le mot juste au-dessus, puis un trait de lumière file vers le monstre. force : 1 à 5, quand les coups critiques se suivent. */
-  critique(x, y, maintenant, mot, force = 1) {
-    if (this.calme) { this.critiques.push({ x, y, debut: maintenant, mot, force: 1, fixe: true }); return; }
-    this.critiques.push({ x, y, debut: maintenant, mot, force: Math.min(5, Math.max(1, force)), arrive: false });
+  /** Coup critique : éclats autour de la note, le mot juste au-dessus, puis un trait de lumière file vers le monstre. force : 1 à 5, quand les coups critiques se suivent. eclats : les effets de l'attirail, qui éclatent quand le trait arrive. */
+  critique(x, y, maintenant, mot, force = 1, eclats = []) {
+    if (this.calme) { for (const e of eclats) this.eclats.lancer(e, maintenant); this.critiques.push({ x, y, debut: maintenant, mot, force: 1, fixe: true }); return; }
+    this.critiques.push({ x, y, debut: maintenant, mot, force: Math.min(5, Math.max(1, force)), arrive: false, eclats });
     if (this.critiques.length > 6) this.critiques.shift();
   }
 
@@ -251,6 +262,7 @@ export class Geant {
   dessinerCoups(c, m, L, maintenant) {
     const DUREE = 750;
     const VOL = 240; // temps que met le trait de lumière à rejoindre le monstre
+    this.eclats.dessiner(c, m, maintenant, true);
     this.critiques = this.critiques.filter((k) => maintenant - k.debut < DUREE);
     for (const k of this.critiques) {
       const age = Math.max(0, maintenant - k.debut); // le coup peut être daté d'un instant après le début de l'image
@@ -284,7 +296,12 @@ export class Geant {
           c.beginPath(); c.moveTo(qx, qy); c.lineTo(px, py); c.stroke();
           c.fillStyle = '#fff3c4';
           c.beginPath(); c.arc(px, py, 7, 0, Math.PI * 2); c.fill();
-        } else if (!k.arrive) { k.arrive = true; this.reagir('critique', maintenant); }
+        } else if (!k.arrive) {
+          k.arrive = true;
+          // L'éclair du monstre et la foudre ne font qu'un : la même limite de trois par seconde vaut pour les deux.
+          const eclair = this.reagir('critique', maintenant);
+          for (const e of k.eclats) if (eclair || !ECLATS[e.genre].eclair) this.eclats.lancer(e, maintenant);
+        }
       }
       // Le mot, juste au-dessus de la ligne de jeu : il grossit d'un coup, puis s'efface.
       const pop = k.fixe ? 1 : age < 120 ? 0.6 + (age / 120) * 0.65 : 1.25 - Math.min(1, (age - 120) / 160) * 0.25;

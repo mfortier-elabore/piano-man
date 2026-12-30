@@ -172,11 +172,11 @@ test('boutique : acheter dépense l’or sans faire perdre de rang, l’objet es
   assert.equal(acheter(p, 'arc'), false, 'pas assez d’or');
   assert.equal(acheter(p, 'licorne'), false);
   assert.equal(porter(p, 'dague'), true);
-  assert.deepEqual(attirail(p), { dessins: ['🗡️'], bonus: 1, teintes: null, element: null, pouvoirs: { force: 0.05, charge: -1 }, aides: { pare: '🐾', releve: '🐾' } });
+  assert.deepEqual(attirail(p), { dessins: ['🗡️'], bonus: 1, teintes: null, element: null, pouvoirs: { force: 0.05, charge: -1 }, aides: { pare: '🐾', releve: '🐾', attaque: null }, eclats: [] });
   assert.equal(porter(p, 'hache'), true);
   assert.equal(attirail(p).bonus, objet('hache').bonus);
   assert.equal(porter(p, 'hache'), true);
-  assert.deepEqual(attirail(p), { dessins: [], bonus: 0, teintes: null, element: null, pouvoirs: {}, aides: { pare: '🐾', releve: '🐾' } });
+  assert.deepEqual(attirail(p), { dessins: [], bonus: 0, teintes: null, element: null, pouvoirs: {}, aides: { pare: '🐾', releve: '🐾', attaque: null }, eclats: [] });
   assert.equal(porter(p, 'arc'), false, 'pas achetée');
   assert.equal(new Combat(8, true, 3).coup(0, 0).degats, 20);
   // Le butin suivant s'ajoute à l'or qui reste ; le rang ne multiplie pas les morceaux faciles.
@@ -190,7 +190,7 @@ test('boutique entre deux appareils : les achats s’additionnent, l’or reste 
   const f = fusionnerHeros(ici, ailleurs).heros;
   assert.deepEqual([f.gagne, f.or, f.objets, f.porte], [200, 10, ['feu', 'hache', 'souris'], { arme: 'hache', compagnon: 'souris', notes: 'feu' }]);
   assert.deepEqual(fusionnerHeros(ailleurs, ici).heros, f);
-  assert.deepEqual(attirail({ heros: f }), { dessins: ['🪓', '🐭'], bonus: 3, teintes: objet('feu').teintes, element: 'feu', pouvoirs: { force: 0.1, tenue: 0.5, pardons: 1 }, aides: { pare: '🐭', releve: '🐾' } });
+  assert.deepEqual(attirail({ heros: f }), { dessins: ['🪓', '🐭'], bonus: 3, teintes: objet('feu').teintes, element: 'feu', pouvoirs: { force: 0.1, tenue: 0.5, pardons: 1 }, aides: { pare: '🐭', releve: '🐾', attaque: null }, eclats: [] });
   // Des objets que l'or gagné ne peut pas payer, ou portés sans être achetés : écartés.
   const triche = heros(joueur({ gagne: 50, objets: ['couronne', 'bouclier', 'bouclier'], porte: { armure: 'couronne', arme: 'bouclier' } }));
   assert.deepEqual([triche.objets, triche.or, triche.porte], [['bouclier'], 10, {}]);

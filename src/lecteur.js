@@ -6,6 +6,7 @@ import { ICONES, cable, etoiles } from './dessins.js';
 import { VOIES } from './midi.js';
 import { Arene } from './arene.js';
 import { Combat, etaler, etoilesContinues } from './aventure.js';
+import { assaille, declencher } from './eclats.js';
 import { Dormeur, Ruban, mesurer, reperesDe, reprendreA } from './toucher.js';
 import { monstreEndormi } from './dessins.js';
 
@@ -231,9 +232,11 @@ export class LecteurMorceau {
   /* ---------- Aventure : le morceau est un monstre ---------- */
 
   /** Coup critique ou coup spécial : l'effet part de la touche jouée et grandit quand ils se suivent. */
-  eclater(midi, mot) {
+  eclater(midi, special = false) {
+    const { mot, montrer, tonnerre } = declencher(this.aventure.eclats, special, !special);
     this.suiteCritiques = (this.suiteCritiques ?? 0) + 1;
-    this.scene.critique(midi, performance.now(), mot, this.suiteCritiques);
+    this.scene.critique(midi, performance.now(), mot ?? (special ? 'COUP SPÉCIAL !' : MOTS.critique), this.suiteCritiques, montrer);
+    if (tonnerre) this.son.tonnerre(tonnerre);
   }
 
   /** Pas de combat en écoutant ni en répétant un passage. Au tempo, le combat est féroce : on peut perdre, sauf les 5 à 7 ans. */
@@ -309,7 +312,7 @@ export class LecteurMorceau {
     if (!this.combat?.feroce || this.fini || !this.moteur.enCours) return;
     const { mot, degats } = this.combat.relache(performance.now() - tenue.debut, tenue.dureeMs, tenue.parfaite, tenue.note);
     this.arene.animer(mot === 'critique' ? 'special' : degats ? 'touche' : 'rate', MOTS[mot]);
-    if (mot === 'critique') this.eclater(midi, MOTS.critique); else this.suiteCritiques = 0;
+    if (mot === 'critique') this.eclater(midi); else this.suiteCritiques = 0;
     if (degats) this.arene.degats(degats, 'monstre', mot === 'critique');
     this.arene.montrerVie();
   }
@@ -323,8 +326,10 @@ export class LecteurMorceau {
       const { mot, special, degats, tenir } = this.combat.coup(e.ecartMs, dureeMs, e.note);
       this.arene.animer(special || mot === 'critique' ? 'special' : 'touche', !feroce ? '' : special ? 'Coup spécial !' : MOTS[mot]);
       this.arene.degats(degats, 'monstre', special || mot === 'critique');
-      if (special || mot === 'critique') this.eclater(e.note.midi, special ? 'COUP SPÉCIAL !' : MOTS.critique);
+      if (special || mot === 'critique') this.eclater(e.note.midi, special);
       else { this.scene.reagir('touche', performance.now()); if (!tenir) this.suiteCritiques = 0; }
+      const { attaque } = this.aventure.aides ?? {};
+      if (attaque && assaille(this.combat.serie)) this.scene.assaut(attaque, performance.now());
       if (tenir) this.tenues.set(e.note.midi, { debut: performance.now(), dureeMs, parfaite: mot === 'parfait', note: e.note });
     } else {
       const recus = this.combat.erreur();
