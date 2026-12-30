@@ -535,6 +535,7 @@ export class LecteurMorceau {
       ${ruban}
       ${this.profil.petit || dormeur ? '' : `<p>${Math.round(bilan.precision * 100)} % des notes ${this.mode === 'attente' ? 'justes du premier coup' : 'jouées à temps'}</p>`}
       ${bilan.etoiles && this.combat?.feroce && this.aventure?.surDefier ? '<button class="ligne" data-a="lancer-defi"><b>✉️</b> Défier quelqu’un sur ce morceau</button>' : ''}
+      ${bilan.etoiles && this.combat && !this.combat.feroce && !this.profil.petit && !this.guide ? '<button class="ligne" data-a="vrai-combat"><b>⚔️</b> Vrai combat : tout l’or, mais le monstre riposte</button>' : ''}
       ${!this.profil.petit && !dormeur && faibles ? `<button class="ligne" data-a="revoir">${ICONES.boucle} Revoir ${faibles.nom}</button>` : ''}
       <div class="rang"><button class="gros second" data-a="reprendre" aria-label="Rejouer">${ICONES.reprendre}</button>
       <button class="gros" data-a="suite" aria-label="Continuer">${ICONES.jouer}<small>${touchDo}</small></button></div></div>`);
@@ -585,6 +586,7 @@ export class LecteurMorceau {
       case 'avancer': return this.deplacer(this.moteur.mesure + 1);
       case 'partir': return this.bloque || this.departFixe ? undefined : this.partir();
       case 'ecouter': this.mode = 'ecoute'; return this.nouveau();
+      case 'vrai-combat': this.mode = 'tempo'; return this.nouveau();
       case 'doux': this.mode = 'attente'; return this.nouveau();
       case 'ralentir':
         this.vitesse = Math.max(0.4, this.vitesse - 0.2);

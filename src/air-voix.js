@@ -297,7 +297,7 @@ export class AirVoix {
       <label>Nom <input name="titre" maxlength="40" autocomplete="off" value="${esc(this.titre)}"></label>
       <div class="avatars images" role="group" aria-label="Image">${IMAGES.map((i) => `<button type="button" data-a="image" data-v="${i}" aria-pressed="${i === this.icone}" aria-label="Image ${i}">${i}</button>`).join('')}</div>
       <p class="alerte" role="alert">${esc(message)}</p>
-      <div class="rang"><button type="button" class="simple" data-a="corriger">Retour</button><button class="principal">Garder</button></div></form></main>`;
+      <div class="rang"><button type="button" class="simple" data-a="corriger" data-retour>Retour</button><button class="principal">Garder</button></div></form></main>`;
     this.$('form').addEventListener('submit', (e) => { e.preventDefault(); this.enregistrer(); }, { signal: this.ecouteurs.signal });
   }
   lireFiche() { const c = this.$('[name=titre]'); if (c) this.titre = c.value.trim(); }
