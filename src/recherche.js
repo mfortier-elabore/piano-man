@@ -31,4 +31,5 @@ export function filtrerTuiles(page, requete, garder = () => true) {
   }
   const rien = page.querySelector('.rien');
   if (rien) rien.hidden = !cherche || total > 0;
+  return total;
 }

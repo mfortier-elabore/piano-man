@@ -265,7 +265,7 @@ export const DEFIS = [
       F#4:.25 G4:.5 R:.25 E4:.25 | D4+F#4:.5 R:.5 A4:.5 R:.5 | D5:.5 R:1.5 | D4+A4:.5 R:1.5 | A4:.5 A4:.25 A4:.25 A4:.5 A4:.5 | D4+F#4:.5 R:1.5 | D4+G4:.75
       F#4:.25 G4:.5 R:.25 E4:.25 | D4+F#4:.5 R:1.5 | D4+G4:.75 F#4:.25 G4:.5 R:.25 E4:.25 | D4+F#4:.5 R:.5 A4:.5 R:.5 | D5:.5 R:.5 B4:.5 R:.5 | G4+B4:.5
       R:.5 A4+C#5:.5 R:.5 | D4:.5 R:1.5` }),
-  ecrire({ id: 'dulci', titre: 'In dulci jubilo', auteur: 'Air ancien, harmonie de Bach', groupe: 'noel', niveau: 3, icone: '🌟', histoire: 'Un chant de Noël du Moyen Âge : on raconte que des anges l’ont dansé.',
+  ecrire({ id: 'dulci', titre: 'In dulci jubilo', auteur: 'Air ancien, harmonie de Bach', groupe: 'noel', niveau: 3, icone: '🎶', histoire: 'Un chant de Noël du Moyen Âge : on raconte que des anges l’ont dansé.',
     tempo: 120, quintes: -1, mesure: [3, 4], levee: 1,
     D: `C4+F4 | D4+F4:2 D4+F4 | E4+A4:2 E4+Bb4 | F4+C5:2 D5 | F4+C5:3 | F4:2 D4+F4 | C4+A4:2 D4+Bb4 | C4+C5:2 G4+D5 | E4+C5:3 | F4+C5:2 F4+D5 | E4+C5:2 G4+Bb4 |
       C#4+A4:1.5 Bb4:.5 E4+A4:.5 G4:.5 | D4+F4:2 F4 | G4:2 E4+G4 | F4+A4:2 E4+G4 | F4:2 F4+G4 | F4+A4:3 | F4+C5:2 F4+D5 | G4+C5:2 G4+Bb4 |

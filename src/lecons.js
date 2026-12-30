@@ -193,12 +193,12 @@ for (const l of LECONS) for (const e of l.etapes) if (e.morceau) ICONES[e.morcea
 export const iconeMorceau = (m) => m.icone ?? ICONES[m.id] ?? '🎵';
 
 export const GROUPES = [
-  { cle: 'noel', titre: 'Noël', couleur: 'vert' },
-  { cle: 'comptines', titre: 'Comptines', couleur: 'ambre' },
-  { cle: 'ici', titre: 'Folklore d’ici', couleur: 'bleu' },
-  { cle: 'ancienne', titre: 'Ancienne France', couleur: 'vert' },
-  { cle: 'ailleurs', titre: 'Airs d’ailleurs', couleur: 'corail' },
-  { cle: 'classiques', titre: 'Classiques', couleur: 'violet' },
+  { cle: 'noel', titre: 'Noël', couleur: 'vert', dessins: ['🎁', '🎄', '⭐'] },
+  { cle: 'comptines', titre: 'Comptines', couleur: 'ambre', dessins: ['🐑', '🌙', '🚜'] },
+  { cle: 'ici', titre: 'Folklore d’ici', couleur: 'bleu', dessins: ['🛶', '🦆', '🍁'] },
+  { cle: 'ancienne', titre: 'Ancienne France', couleur: 'sable', dessins: ['👑', '🏰', '🌹'] },
+  { cle: 'ailleurs', titre: 'Airs d’ailleurs', couleur: 'corail', dessins: ['🌶️', '🏴‍☠️', '🌺'] },
+  { cle: 'classiques', titre: 'Classiques', couleur: 'violet', dessins: ['🩰', '🎻', '🦢'] },
 ];
 export const NIVEAUX = ['Facile', 'Moyen', 'Avancé'];
 

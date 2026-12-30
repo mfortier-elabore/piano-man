@@ -142,7 +142,7 @@ function chanson(id, groupe, langue) {
 const ALLURES = { clair: 1.3, jacques: 1.3, maman: 1.2, joie: 1.2, 'joie-deux': 1.2, avignon: 1.2, sapin: 1.2, tabac: 1.15, mouton: 1.15, fontaine: 1.1, nuit: 1.1, auld: 1.1, 'divin-enfant': 1.1, 'pauvre-jacques': 1.1 };
 export const allure = (id) => ALLURES[id] ?? 1;
 
-export const GROUPES_CHANT = [['comptines', 'Comptines et chansons', 'vert'], ['ici', 'Chansons d’ici', 'bleu'], ['ancienne', 'Ancienne France', 'vert'], ['noel', 'Noël', 'corail'], ['ailleurs', 'Airs d’ailleurs', 'ambre']];
+export const GROUPES_CHANT = [['comptines', 'Comptines'], ['ici', 'Chansons d’ici'], ['ancienne', 'Ancienne France'], ['noel', 'Noël'], ['ailleurs', 'Airs d’ailleurs']];
 const groupe = (cle, ids, langue) => ids.split(' ').map((id) => chanson(id, cle, langue));
 export const CHANSONS = [
   ...groupe('comptines', 'clair jacques avignon choux navire bergere tabac maman ane dagobert cadet coquelicot tartine guilleri dumollet lapalisse bois blonde'),

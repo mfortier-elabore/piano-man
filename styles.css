@@ -73,6 +73,20 @@ svg { width: 32px; height: 32px; display: block; }
 .fini { font-size: 26px; font-weight: 700; }
 .unite { --c: var(--ambre); margin-top: 38px; }
 .unite.corail { --c: var(--corail); } .unite.bleu { --c: var(--bleu); } .unite.vert { --c: var(--vert); } .unite.violet { --c: var(--violet); }
+/* Morceaux et Chanter : des portes en images, puis un rayon à la fois */
+:is(.unite, .porte, .cadre, .raccourcis button).sable { --c: #dcbf87; } :is(.unite, .porte, .cadre, .raccourcis button).turquoise { --c: #7fd6c2; } .porte.rose { --c: #ff9fb8; }
+:is(.porte, .cadre, .raccourcis button).vert { --c: var(--vert); } :is(.porte, .cadre, .raccourcis button).bleu { --c: var(--bleu); } :is(.porte, .cadre, .raccourcis button).corail { --c: var(--corail); } :is(.porte, .cadre, .raccourcis button).violet { --c: var(--violet); } :is(.porte, .cadre, .raccourcis button).ambre { --c: var(--ambre); }
+.rayons { padding-top: 20px; } .rayons h2:empty { display: none; } .rayons h2 .niveau { margin-left: 8px; vertical-align: middle; }
+.outils-rayons { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 18px; } .page .outils-rayons .choix.filtre { margin: 0; } .outils-rayons .recherche { flex: 1 1 260px; min-width: 0; width: auto; margin: 0; } .outils-rayons .rien { flex-basis: 100%; margin: 0; }
+.raccourcis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; } .raccourcis button { display: flex; align-items: center; gap: 14px; padding: 10px 14px 10px 10px; border-radius: 26px; background: #fff; font-weight: 700; line-height: 1.15; text-align: left; }
+.raccourcis b { flex: none; display: grid; place-items: center; width: 88px; height: 88px; border-radius: 18px; background: var(--c); font-size: 54px; line-height: 1; } .raccourcis small { display: block; color: var(--texte-doux); }
+.portes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: 18px; }
+.porte { display: grid; grid-template-rows: 1fr auto; min-height: 190px; padding: 0; border-radius: 26px; overflow: hidden; background: var(--c); line-height: 1.15; text-align: center; }
+.porte i { display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 44px; line-height: 1; } .porte i b { margin: 0 -4px; font-size: 78px; }
+.porte span { padding: 8px 8px 10px; background: #fff; font-size: 22px; font-weight: 700; } .porte small { display: block; color: var(--texte-doux); font-size: 17px; }
+.titre-rayon { display: flex; align-items: center; gap: 18px; } .titre-rayon + .unite { margin-top: 24px; } .rayon-vide { margin-top: 30px; } .plus-difficiles { display: block; margin: 30px auto 0; }
+.cadre { position: relative; } .coeur { position: absolute; top: 6px; right: 4px; width: 60px; height: 60px; display: grid; place-items: center; } .coeur svg { width: 36px; height: 36px; fill: #fff; stroke: var(--encre); stroke-width: 1.8; } .coeur[aria-pressed=true] svg { fill: var(--rouge); }
+@media (max-width: 900px) { .portes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .raccourcis { grid-template-columns: minmax(0, 1fr); gap: 12px; } .porte i { font-size: 30px; } .porte i b { font-size: 58px; } .porte span { font-size: 19px; } }
 .tuiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 18px; margin-top: 14px; }
 .tuile { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; min-height: 220px; padding: 16px 12px; border-radius: 26px; background: #fff; font-weight: 700; line-height: 1.2; text-align: center; cursor: pointer; }
 .tuile b { display: grid; place-items: center; width: 100%; height: 104px; border-radius: 18px; background: var(--c, var(--ambre)); font-size: 64px; line-height: 1; }
