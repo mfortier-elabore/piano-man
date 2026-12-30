@@ -74,6 +74,8 @@ const PAROLES = {
     ${BONVENT} m’ap-pel-le, / V’là l’bon vent, v’là l’jo-li vent, / V’là l’bon vent, ma mi-e m’at-tend.`,
   'saint-malo': `À Saint--Ma-lo, beau port de mer, / À Saint--Ma-lo, beau port de mer, / Trois gros na-vir’s sont ar-ri-vés. /
     Nous i-rons sur l’eau, / Nous y prom’, pro-me-ner, / Nous i-rons jou-er dans l’î-_-le.`,
+  guignolee: `Bon-jour, le maître et la maî-tres-se, / Et tous les gens de la mai-son ! / Nous a-vons fait u-ne pro-mes-se / De v’nir vous voir u-ne fois l’an. /
+    U-ne fois l’an, ce n’est pas grand’ cho-se, / Qu’un pe-tit mor-ceau de chi-gnée. / Bon-jour, le maître et la maî-tres-se, / Et tous les gens de la mai-son ! / Nous a-vons fait u-ne pro-mes-se / De v’nir vous voir u-ne fois l’an.`,
   moine: `${MOINE} / ${MOINE} / ${CAPUCHON} / ${CAPUCHON} / Dan-se, mon moi-ne, dan-se ! / Tu n’en-tends pas la dan-se, / T’en-tends pas mon mou-lin, lon la, / Tu n’en-tends pas mon mou-lin mar-cher.`,
   malbrough: `${MALBROUGH} / Ne sait quand re-vien-dra, / Ne sait quand re-vien-dra, / ${MALBROUGH}`,
   'pauvre-jacques': `${JACQUES} / Quand tu ve-nais par-ta-ger _ mes tra-vaux, / Je trou-vais ma tâ-_-che lé-gè-re, /
@@ -146,7 +148,7 @@ export const GROUPES_CHANT = [['comptines', 'Comptines'], ['ici', 'Chansons d’
 const groupe = (cle, ids, langue) => ids.split(' ').map((id) => chanson(id, cle, langue));
 export const CHANSONS = [
   ...groupe('comptines', 'clair jacques avignon choux navire bergere tabac maman ane dagobert cadet coquelicot tartine guilleri dumollet lapalisse bois blonde'),
-  ...groupe('ici', 'fontaine aviron alouette canadienne bonvent saint-malo moine'),
+  ...groupe('ici', 'fontaine aviron alouette canadienne bonvent saint-malo moine guignolee'),
   ...groupe('ancienne', 'pauvre-jacques henri-quatre pleut-bergere tour-garde malbrough'),
   ...groupe('noel', 'sapin divin-enfant anges bergere-noel minuit'),
   ...groupe('noel', 'nuit souhaits halls monde trois-rois wenceslas', 'En anglais'),

@@ -6,6 +6,7 @@ import { Son } from './son.js';
 import { LecteurMorceau, touchDo } from './lecteur.js';
 import { Studio } from './studio.js';
 import { OR_GEANT, PART_MAX } from './geant.js';
+import { airDuBoss, joursDeSaison, saisonDe } from './saison.js';
 import { OR_COFFRE, joursRestants } from './semaine.js';
 import { etoilesImpro, gagnerImpro, prevoirImpro } from './or-impro.js';
 import { EcranDuel } from './ecran-duel.js';
@@ -760,6 +761,20 @@ function sectionSemaine() {
     <div class="palier grande"><i data-part="${faites / airs.length}"></i></div></section>`;
 }
 
+/** La saison du mois : ses airs, puis son boss quand deux sont battus. */
+function sectionSaison() {
+  const s = saisonDe();
+  if (!s || !s.airs.every((id) => MORCEAUX[id])) return '';
+  const { airs, manque, vaincu } = aventure.etatSaison(profil, s);
+  const boss = aventure.bossDe(s.cle);
+  const o = aventure.objet(s.souvenir);
+  const reste = joursDeSaison();
+  const air = ({ id, battu }) => { const m = MORCEAUX[id]; return `<button class="cible ${battu ? 'faite' : ''}" data-a="air-saison" data-id="${esc(id)}"><b>${m.icone}</b><span>${esc(m.titre)}</span><small>${battu ? '✅ Battu' : '⭐'.repeat(m.niveau)}</small></button>`; };
+  return `<section class="unite saison"><h2>${s.dessin} ${esc(s.nom)}</h2>
+    <p class="aide-bestiaire">${vaincu ? `${esc(boss.nom)} vaincu ! Ton souvenir : ${o.dessin} ${esc(o.nom)}.` : `${esc(s.recit)} ${reste > 1 ? `Encore ${reste} jours.` : 'Dernier jour !'}`}</p>
+    <div class="cibles">${airs.map(air).join('')}<button class="cible boss-saison ${vaincu ? 'faite' : ''}" data-a="boss-saison" ${manque ? 'disabled' : ''}><b>${boss.dessin}</b><span>${esc(boss.nom)}</span><small>${vaincu ? '✅ Vaincu' : manque ? `🔒 Encore ${manque}` : '⚔️ T’attend'}</small></button></div></section>`;
+}
+
 /** La carte du royaume : ses régions à libérer, les cibles de la semaine et les missions en cours. */
 function ecranCarte() {
   preparerSemaine();
@@ -770,11 +785,13 @@ function ecranCarte() {
   const mission = (m) => `<li class="${m.reussie ? 'reussie' : ''}"><span>${m.reussie ? '✅' : '📜'} ${esc(m.nom)}</span><div class="palier grande"><i data-part="${m.fait / m.sur}"></i></div><small>${m.reussie ? 'Réussie' : m.fait >= m.sur ? 'Payée à ta prochaine victoire' : `${m.fait} sur ${m.sur}`} · 💰 ${m.or}</small></li>`;
   ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="aventure" aria-label="Retour">${ICONES.retour}</button><h1>Le royaume</h1>
       <strong class="bourse-boutique">🚩 ${liberees} sur ${regions.length}</strong></header>
+    ${sectionSaison()}
     ${sectionSemaine()}
     ${sectionGeant()}
     ${carteMonde(regions, ici, profil.avatar, aventure.envahie())}
     <section class="unite"><h2>Missions</h2><ul class="missions">${aventure.missions(profil).map(mission).join('')}</ul></section>
-    </main>`, { ...navigation, region: (b) => ecranRegion(b.dataset.cle), cible: (b) => jouerMorceau(MORCEAUX[b.dataset.id]) });
+    </main>`, { ...navigation, region: (b) => ecranRegion(b.dataset.cle), cible: (b) => jouerMorceau(MORCEAUX[b.dataset.id]), 'air-saison': (b) => jouerMorceau(MORCEAUX[b.dataset.id]),
+      'boss-saison': () => { const s = saisonDe(); if (s) jouerMorceau(MORCEAUX[airDuBoss(s, profil.petit)], null, s.cle); else ecranCarte(); } });
   remplirPaliers();
 }
 
@@ -836,7 +853,7 @@ function ecranBoutique() {
     const achete = h.objets.includes(o.id);
     const mis = h.porte[o.genre] === o.id;
     const v = achete ? null : aventure.verrou(h, o);
-    const etat = mis ? 'Porté' : achete ? 'Mettre' : v?.apres ? `🔒 Après : ${esc(v.apres.nom)}` : v?.rang ? `🔒 ${v.rang.dessin} ${esc(v.rang.nom)}` : `💰 ${o.prix}`;
+    const etat = mis ? 'Porté' : achete ? 'Mettre' : v?.saison ? `🔒 Boss de ${esc(v.saison.cle)}` : v?.apres ? `🔒 Après : ${esc(v.apres.nom)}` : v?.rang ? `🔒 ${v.rang.dessin} ${esc(v.rang.nom)}` : `💰 ${o.prix}`;
     return `<button class="article ${achete ? 'achete' : ''} ${v ? 'verrou' : ''}" data-a="article" data-id="${o.id}" aria-pressed="${mis}" ${achete || (!v && h.or >= o.prix) ? '' : 'disabled'}>
       <b>${aventure.imageObjet(o) ? `<img src="${aventure.imageObjet(o)}" alt="">` : o.dessin}</b><span>${o.nom}</span><i>${esc(o.effet ?? '')}</i><small>${etat}</small></button>`;
   };
