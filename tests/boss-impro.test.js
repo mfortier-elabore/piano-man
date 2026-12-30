@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GRILLES, segments } from '../src/grilles.js';
-import { CombatImpro, ECHANGES, derouler, esquives, inventerMotif, puissance, retenir } from '../src/boss-impro.js';
+import { CombatImpro, ECHANGES, derouler, esquives, inventerMotif, puissance, relever } from '../src/boss-impro.js';
 import { gagnerImpro, prevoirImpro } from '../src/or-impro.js';
 import { heros } from '../src/aventure.js';
 import { Seance } from '../src/seance.js';
@@ -126,7 +126,7 @@ test('combat d’impro : plus de notes n’aide pas, un motif repris oui', () =>
   assert.ok(repris.valeur > autre.valeur);
 });
 
-test('combat d’impro : marteler do ré mi fait esquiver le boss, qui riposte', () => {
+test('combat d’impro : marteler do ré mi ne fait aucun mal au boss, qui renvoie le motif', () => {
   const marteler = (notes, pas) => (c, t) => {
     parer(c, t);
     if (c.phase === 'impro' && t % pas === 0) c.note(notes[((t / pas) % notes.length + notes.length) % notes.length], t);
@@ -134,6 +134,11 @@ test('combat d’impro : marteler do ré mi fait esquiver le boss, qui riposte',
   for (const id of GRILLES_COMBAT) for (const [notes, pas] of [[[60, 62], 0.125], [[60, 62], 0.25], [[60, 62, 64], 0.25], [[60, 62], 0.5], [[60, 62, 64], 0.5]]) {
     const ripostes = [];
     const c = new CombatImpro(grille(id), { signaler: (e) => e.type === 'riposte' && ripostes.push(e) });
+    jouer(c, marteler(notes, pas), c.echange.essai.debut);
+    const { equilibre } = c;
+    jouer(c, marteler(notes, pas), c.echanges[1].boss.debut + 1);
+    assert.ok(c.motif.length >= 4 && c.motif.every((n) => notes.includes(n.midi)), 'son motif lui revient');
+    assert.equal(c.equilibre, equilibre, 'ni dégâts ni punition');
     jouer(c, marteler(notes, pas));
     assert.equal(c.gagne, false, `${id} ${notes} ${pas} : ${c.equilibre}`);
     assert.ok(ripostes.length, `${id} ${notes} ${pas}`);
@@ -147,9 +152,79 @@ test('combat d’impro : un trait rapide, un accord et un motif joué deux fois 
   aucun(liste([0, 60], [0.01, 64], [0.02, 67], [1, 60], [1.02, 64], [1.03, 67], [2, 62], [2.01, 65], [2.02, 69]));
   aucun(liste([0, 60], [1, 64], [2, 62], [4, 60], [5, 64], [6, 62]));
   aucun(liste([0, 67], [0.5, 67], [1, 67], [1.5, 67], [2, 64]));
-  const phrase = liste([0, 60], [1, 64], [2, 62], [3, 67], [4, 65], [5, 69]);
-  assert.equal(esquives(phrase, [',0,4,2,7,5,9,']).at(-1), 'varie', 'phrase d’une attaque passée');
-  assert.equal(esquives(liste(...Array.from({ length: 12 }, (_, i) => [i / 4, 60 + (i * 7) % 11]))).at(-1), 'vite');
+  aucun(liste(...Array.from({ length: 16 }, (_, i) => [i / 4, 60 + [0, 2, 4, 5, 7, 9, 11, 12, 14, 12, 11, 9, 7, 5, 4, 2][i]]))); // deux temps et plus de doubles croches
+  aucun(liste(...[0, 2, 4, 6].flatMap((t) => [[t, 60], [t + 0.5, 64], [t + 1, 67], [t + 1.5, 64]]))); // un motif joué quatre fois
+  const phrase = [60, 64, 62, 67, 65, 69, 60, 65, 64, 62, 71, 67].map((m, i) => [i, m]);
+  const dit = `,${phrase.map(([, m]) => m % 12).join(',')},`;
+  aucun(liste(...phrase.slice(0, 8)));
+  assert.ok(esquives(liste(...phrase.slice(0, 8)), [dit]).every((e) => !e), 'huit notes déjà entendues passent');
+  assert.equal(esquives(liste(...phrase), [dit]).at(-1), 'varie', 'une longue phrase d’une attaque passée');
+  assert.equal(esquives(liste(...Array.from({ length: 24 }, (_, i) => [i / 8, 60 + (i * 7) % 11]))).at(-1), 'vite');
+});
+
+test('combat d’impro : une note de passage relie sans annuler le temps, une note perdue glisse', () => {
+  const c = new CombatImpro(grille('conquete')); // la mineur : fa n'est ni de l'accord, ni sûre
+  assert.equal(c.genre(65, 1, { midi: 64, quand: 0.5, genre: 'accord' }), 'passage');
+  assert.equal(c.genre(65, 1, { midi: 72, quand: 0.5, genre: 'accord' }), null, 'trop loin');
+  assert.equal(c.genre(65, 3, { midi: 64, quand: 0.5, genre: 'accord' }), null, 'trop tard');
+  assert.equal(c.genre(66, 1, { midi: 65, quand: 0.5, genre: 'passage' }), null, 'pas deux de suite');
+});
+
+test('combat d’impro : une bonne note décalée compte pour la moitié, et un doublé n’est pas une faute', () => {
+  const c = new CombatImpro(grille('conquete'));
+  const { parade } = c.echange;
+  c.avancer(parade.debut);
+  c.attendues = [{ t: 0, midi: 60, duree: 1, faite: false }, { t: 2, midi: 64, duree: 1, faite: false }];
+  c.note(60, parade.debut + 0.4);
+  c.note(60, parade.debut + 0.6);
+  assert.deepEqual([c.partRejouee, c.fautes], [0.5, 0]);
+  c.note(64, parade.debut + 2.7);
+  assert.equal(c.partRejouee, 0.75);
+  c.note(70, parade.debut + 3);
+  assert.equal(c.partRejouee, 0.5, 'une fausse note coûte la moitié d’une bonne');
+});
+
+test('combat d’impro : le boss rejoue exactement ce qui a été joué, avec les accords, les durées et la force', () => {
+  const c = new CombatImpro(grille('conquete'));
+  const { impro, essai } = c.echange;
+  c.avancer(impro.debut);
+  const jeu = [[0.03, 69, 0.4, 100], [0.04, 72, 0.9, 80], [0.72, 74, 0.2, 60], [1.31, 76, 1.5, 90], [3.1, 72, 0.5, 70], [4.05, 65, 0.6, 85], [5.2, 69, 0.3, 75], [6.4, 72, 0.5, 88]];
+  for (const [t, midi, duree, force] of jeu) { c.note(midi, impro.debut + t, force); c.relacher(midi, impro.debut + t + duree); }
+  c.avancer(impro.fin - 0.2);
+  c.note(76, impro.fin - 0.1, 90); // la toute dernière note, une fois le boss déjà prêt
+  assert.deepEqual(c.defi.map((n) => [n.t, n.midi, n.duree, n.velocite].map((x) => +x.toFixed(3))), [...jeu, [7.9, 76, 0.1, 90]]);
+  const joue = c.partition.filter((n) => n.debut >= essai.debut);
+  const justes = c.defi.filter((n) => n.reussie);
+  assert.ok(justes.length >= jeu.length / 2, `${justes.length} notes rejouées`);
+  assert.deepEqual(joue.slice(0, justes.length).map((n) => [n.debut, n.midi, n.duree, n.velocite]), justes.map((n) => [essai.debut + n.t, n.midi, n.duree, n.velocite]));
+  assert.equal(c.defi.findIndex((n) => !n.reussie), justes.length, 'il trébuche à la fin seulement');
+  assert.equal(joue.length - justes.length, 3, 'un seul couac');
+});
+
+test('combat d’impro : jouer comme un humain, un peu à côté du temps, suffit pour gagner', () => {
+  let n = 11;
+  const hasard = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
+  let gagnes = 0;
+  for (let i = 0; i < 40; i++) {
+    const c = new CombatImpro(grille(GRILLES_COMBAT[i % 3]), { hasard });
+    // Chaque note prévue tombe jusqu'à 0,4 temps trop tard ou 0,2 trop tôt ; une sur dix est oubliée.
+    const prevues = new Map();
+    let touche = 5;
+    jouer(c, (x, t) => {
+      if (x.phase === 'parade') for (const m of x.attendues) {
+        if (!prevues.has(m)) prevues.set(m, hasard() < 0.1 ? Infinity : x.echange.parade.debut + m.t - 0.2 + 0.6 * hasard());
+        if (t >= prevues.get(m)) { prevues.set(m, Infinity); x.note(m.midi, t); }
+      }
+      if (x.phase === 'impro' && t % 0.5 === 0 && hasard() < 0.6) {
+        touche = Math.max(0, Math.min(9, touche + [-2, -1, 1, 2][Math.floor(hasard() * 4)]));
+        const pas = 0.05 + 0.1 * hasard();
+        x.note(60 + x.grille.sures[touche % 5] + 12 * Math.floor(touche / 5), t + pas);
+        x.relacher(60 + x.grille.sures[touche % 5] + 12 * Math.floor(touche / 5), t + pas + 0.4);
+      }
+    });
+    gagnes += c.gagne;
+  }
+  assert.ok(gagnes >= 34, `${gagnes} combats gagnés sur 40`);
 });
 
 test('combat d’impro : le boss essaie de rejouer l’impro ; chaque note ratée lui fait mal', () => {
@@ -162,10 +237,10 @@ test('combat d’impro : le boss essaie de rejouer l’impro ; chaque note raté
   const vus = signaux.filter((e) => e.type === 'essai');
   assert.equal(vus.length, c.defi.length);
   const rates = vus.filter((e) => !e.reussie).length;
-  assert.ok(rates >= 3, `${rates} notes ratées`);
-  assert.ok(Math.abs(c.equilibre - rates * c.degats) < 1e-9);
-  assert.equal(c.partition.filter((n) => n.debut >= essai.debut).length, c.defi.length, 'ses erreurs s’entendent');
-  assert.deepEqual(retenir([{ t: 1, midi: 61, genre: null }], 2, 4), []);
+  assert.ok(rates >= 2 && rates <= c.defi.length / 2, `${rates} notes ratées sur ${c.defi.length}`);
+  assert.ok(c.equilibre > 0.1);
+  assert.ok(Math.abs(c.equilibre - vus.reduce((x, e) => x + e.degats, 0)) < 1e-9);
+  assert.deepEqual(relever([{ t: 8.1, midi: 61 }], 8), []);
 });
 
 test('combat d’impro : le compagnon fait rater une note de plus, un nombre limité de fois', () => {
@@ -202,7 +277,7 @@ test('combat d’impro : la musique joue tous les motifs du boss, puis l’accor
   let s = null;
   const c = new CombatImpro(grille('dragon'), { signaler: (e) => {
     if (e.type === 'phase' && e.phase === 'boss') attendus.push(...c.partition.map((n) => n.midi));
-    if (e.type === 'essai' && !e.bond) attendus.push(c.defi[e.rang].midi + (e.reussie ? 0 : 1));
+    if (e.type === 'essai' && !e.bond) { if (e.reussie) attendus.push(c.defi[e.rang].midi); if (e.couac) attendus.push(36, 37, 42); }
     if (e.type === 'fin') { s.allerA(c.finale, heure); s.finir = 0; }
   } });
   let heure = 1000;
@@ -301,7 +376,7 @@ test('duel d’impro : marteler ne donne rien à rejouer, et une pause recommenc
   const d = new DuelImpro(grille('conquete'));
   d.avancer(0);
   for (let t = 0; t < 8; t += 1) inventer(d, t);
-  d.avancer(8);
+  d.avancer(8.5);
   assert.equal(d.phase, 'souffle');
   assert.ok(d.motif.length >= 6 && d.equilibre > 0);
   d.reprendre();

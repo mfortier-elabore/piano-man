@@ -1,7 +1,7 @@
 // Écran du combat d'improvisation. Les règles sont dans boss-impro.js, la musique passe par Seance.
 
 import { Seance } from './seance.js';
-import { BOSS, CombatImpro, TEMPO_MAX } from './boss-impro.js';
+import { BOSS, CombatImpro, MARGE_REPRISE, TEMPO_MAX } from './boss-impro.js';
 import { ecrireSymbole } from './grilles.js';
 import { Arene } from './arene.js';
 import { attirail, heros, imageDe, imageObjet, objet } from './aventure.js';
@@ -13,10 +13,11 @@ import { jouerAuDoigt } from './touches.js';
 const ETENDUE = { bas: 48, haut: 84 }; // touches montrées avec un grand clavier
 const VISE = [60, 77]; // où tombent les motifs du boss, pour placer un petit clavier
 const RETARD_MS = 210; // une note reste sur la ligne tant qu'elle peut encore compter
+const RETARD_SON_MAX = 300; // ms : au-delà, le navigateur se trompe
 const CORAIL = '#ff9b7a'; // les notes du boss
 const VOIX_BOSS = 0; // la piste de Seance où le boss joue
 const CLAVECIN = 5; // rang dans INSTRUMENTS : on distingue le boss des cordes et du piano
-const JUGEMENTS = { fort: ['special', 'Coup fort !'], accord: ['touche', 'Touché !'], sure: ['touche', 'Bien'], faux: ['rate', 'Ça glisse…'], vite: ['rate', 'Trop vite : esquivé !'], varie: ['rate', 'Déjà vu : esquivé !'] };
+const JUGEMENTS = { fort: ['special', 'Coup fort !'], accord: ['touche', 'Touché !'], sure: ['touche', 'Bien'], passage: ['touche', 'De passage'], faux: ['rate', 'Ça glisse…'], vite: ['rate', 'Facile pour lui…'], varie: ['rate', 'Facile pour lui : varie !'] };
 const mesures = (n) => `${n} mesure${n > 1 ? 's' : ''}`;
 
 /**
@@ -131,7 +132,7 @@ export class EcranBoss {
     if (!fini) {
       if (!oreille) poser(boss, 'G', combat.motif, () => 'attente');
       // À l'oreille, seule la première note est montrée ; les autres apparaissent une fois trouvées.
-      poser(parade, 'D', combat.attendues.filter((n, i) => !oreille || !i || n.faite), (n) => (n.faite ? 'jouee' : pos > parade.debut + n.t + 0.35 ? 'manquee' : 'attente'));
+      poser(parade, 'D', combat.attendues.filter((n, i) => !oreille || !i || n.faite), (n) => (n.faite ? 'jouee' : pos > parade.debut + n.t + MARGE_REPRISE ? 'manquee' : 'attente'));
       // Les notes de l'impro partent vers le boss : on les voit revenir pour son essai.
       const defi = phase === 'essai' ? combat.defi : combat.apercuDefi();
       poser(essai, 'G', defi, (n) => (!n.faite ? 'attente' : n.reussie ? 'jouee' : 'ratee'));
@@ -152,7 +153,7 @@ export class EcranBoss {
     const { phase } = combat;
     if (phase === 'souffle') return combat.motif.slice(0, 1).map(({ midi }) => ({ midi, main: 'D' }));
     if (phase === 'parade') {
-      const k = combat.attendues.findIndex((n) => !n.faite && pos < combat.echange.parade.debut + n.t + 0.35);
+      const k = combat.attendues.findIndex((n) => !n.faite && pos < combat.echange.parade.debut + n.t + MARGE_REPRISE);
       return k < 0 || (this.oreille && k > 0) ? [] : [{ midi: combat.attendues[k].midi, main: 'D' }];
     }
     if (phase !== 'impro') return [];
@@ -198,7 +199,7 @@ export class EcranBoss {
   montrerPhase({ phase, echange }) {
     this.$el.dataset.phase = phase;
     this.annoncer({
-      boss: 'Le boss attaque : écoute !', souffle: 'Prépare-toi…', parade: this.oreille ? 'Pare à l’oreille !' : 'Pare ! Rejoue son motif',
+      boss: this.combat.renvoi ? 'Il te renvoie ton motif !' : 'Le boss attaque : écoute !', souffle: 'Prépare-toi…', parade: this.oreille ? 'Pare à l’oreille !' : 'Pare ! Rejoue son motif',
       impro: `Impro : ${mesures(echange.impro.mesures)} !`, essai: this.combat.riposte ? 'Trop facile pour lui…' : this.combat.defi.length ? 'Le boss essaie ton impro…' : 'Rien à rejouer…',
     }[phase]);
     this.$('.ensuite').textContent = { parade: `Ensuite, impro : ${mesures(echange.impro.mesures)}`, souffle: 'Place tes doigts' }[phase] ?? '';
@@ -242,7 +243,7 @@ export class EcranBoss {
     const { arene } = this;
     switch (e.type) {
       case 'phase': this.montrerPhase(e); break;
-      case 'juste': arene.animer('esquive', 'Oui !'); break;
+      case 'juste': arene.animer('esquive', e.decalee ? 'Bonne note, décalée' : 'Oui !'); break;
       case 'faux': arene.animer('rate', 'Raté…'); break;
       case 'note':
         arene.animer(...JUGEMENTS[e.esquive ?? e.genre ?? 'faux']);
@@ -257,13 +258,13 @@ export class EcranBoss {
       case 'defi': if (e.valeur >= 1) arene.animer('special', 'Défi géant !'); else if (e.notes) arene.animer('touche', 'Défi lancé !'); break;
       case 'essai':
         if (e.reussie) { arene.animer('esquive', 'Il l’a eue…'); this.secouer('joue'); break; }
-        arene.animer('special', e.bond ? `${this.compagnon?.dessin ?? ''} le fait rater !` : 'Il se trompe !');
-        arene.degats(Math.max(1, Math.round(this.combat.degats * 100)), '', e.bond);
+        if (e.bond || e.couac) arene.animer('special', e.bond ? `${this.compagnon?.dessin ?? ''} le fait rater !` : 'Couac ! Il trébuche !');
+        if (e.degats) arene.degats(Math.max(1, Math.round(e.degats * 100)), '', e.bond);
         this.secouer('encaisse');
         if (e.bond) this.secouer('bondit', '.compagnon');
         arene.montrerVie();
         break;
-      case 'riposte': arene.animer('riposte', 'Il riposte !'); arene.degats(12, 'heros'); this.secouer('frappe'); arene.montrerVie(); break;
+      case 'riposte': arene.animer('riposte', 'Facile ! Il te le renvoie…'); this.secouer('frappe'); break;
       case 'fin': this.conclure(e.gagne); break;
       default:
     }
@@ -338,11 +339,18 @@ export class EcranBoss {
     if (this.combat.gagne !== null) this.montrerResultat(); else if (!this.debranche) this.inviter();
   }
 
-  note({ on, midi, quand }) {
-    if (!on) { this.scene.relacher(midi); return; }
+  /** Quand c'est l'application qui joue, sa musique sort un peu après l'heure prévue : on juge et on dessine d'après ce qu'on entend. */
+  get retard() {
+    if (this.piano.sortie && !this.reglages.sonTablette) return 0;
+    return this.seance.enTemps(Math.min(RETARD_SON_MAX, this.son.delai ?? 0));
+  }
+
+  note({ on, midi, velocite, quand }) {
+    const t = this.seance.enCours ? this.seance.position(quand ?? performance.now()) - this.retard : null;
+    if (!on) { this.scene.relacher(midi); if (t !== null) this.combat.relacher(midi, t); return; }
     if (this.invite) { this.partir(); return; }
     const avant = this.combat.attendues.filter((n) => n.faite).length + this.combat.jouees.filter((n) => n.genre).length;
-    if (this.seance.enCours) this.combat.note(midi, this.seance.position(quand ?? performance.now()));
+    if (t !== null) this.combat.note(midi, t, velocite);
     const juste = this.combat.attendues.filter((n) => n.faite).length + this.combat.jouees.filter((n) => n.genre).length > avant;
     this.scene.enfoncer(midi, juste ? 'juste' : 'libre');
     if (juste) this.scene.feter(midi, performance.now());
@@ -393,7 +401,7 @@ export class EcranBoss {
     }
     const pos = this.seance.enCours ? this.seance.position(maintenant) : this.combat.debut - this.combat.temps;
     if (this.seance.enCours) this.compter(pos);
-    this.scene.dessiner(this.moteur(pos), maintenant);
+    this.scene.dessiner(this.moteur(this.seance.enCours ? pos - this.retard : pos), maintenant);
   }
 
   fermer() {

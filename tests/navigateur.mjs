@@ -1055,17 +1055,21 @@ essai('combat d’impro : à l’oreille, pause, câble débranché et défaite'
   await page.waitForSelector('text=Joue une note pour commencer');
 });
 
-essai('combat d’impro : marteler do ré, le boss esquive et riposte', async (page) => {
+essai('combat d’impro : marteler do ré, le boss trouve ça facile et renvoie le motif', async (page) => {
   await page.click('[data-a=improviser]');
   await page.click('[data-e=epique]');
   await page.click('[data-a=combat-impro][data-id=conquete]');
   await enfoncer(page, 60);
   await page.waitForSelector('[data-phase=impro]', { timeout: 20000 });
   await page.evaluate(() => { let i = 0; window.martele = setInterval(() => { const m = [60, 62][i++ % 2]; fauxPiano.enfoncer(m); fauxPiano.relacher(m); }, 100); });
-  await page.waitForSelector('.arene .mot:text("esquivé")');
+  await page.waitForSelector('.arene .mot:text("Facile pour lui")');
   await page.screenshot({ path: '/tmp/impro-spam.png' });
-  await page.waitForFunction(() => /riposte/.test(document.querySelector('.arene .mot').textContent), null, { timeout: 10000 });
+  await page.waitForFunction(() => /renvoie/.test(document.querySelector('.annonce').textContent), null, { timeout: 20000 });
   await page.evaluate(() => clearInterval(window.martele));
+  const { motif, equilibre } = await page.evaluate(() => { const { combat } = document.querySelector('.combat-impro').ecran; return { motif: combat.motif.map((n) => n.midi), equilibre: combat.equilibre }; });
+  assert.ok(motif.length >= 4 && motif.every((m) => m === 60 || m === 62), String(motif));
+  assert.ok(equilibre <= 0, 'marteler ne fait aucun mal');
+  await page.screenshot({ path: '/tmp/impro-renvoi.png' });
 });
 
 essai('combat d’impro : chaque grille a son bouton, même en cherchant', async (page) => {

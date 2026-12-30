@@ -3,7 +3,7 @@
 // Les notes sont jugées comme dans le combat contre le boss (boss-impro.js).
 
 import { lireAccord } from './grilles.js';
-import { AVANCE, Jeu, MARGE, PARFAITE, TEMPO_MAX, esquives, puissance, retenir, souvenir } from './boss-impro.js';
+import { AVANCE, Jeu, MARGE, MARGE_REPRISE, PARFAITE, TEMPO_MAX, esquives, puissance, relever, souvenir } from './boss-impro.js';
 
 /** Mesures à inventer, tour par tour. Les tours vont par deux : chacun invente autant que l'autre. */
 export const TOURS = [2, 2, 2, 2, 4, 4, 2, 2];
@@ -11,6 +11,7 @@ const CHANGER_S = 5; // secondes, au moins, pour changer de place
 const FORCE = 0.4; // recul de celui qui n'a rien su rejouer d'une impro complète
 const INVENTION = 0.08; // ce que gagne une bonne impro, même bien rejouée
 const PENALITE = 0.15; // recul de celui qui n'a rien inventé de jouable
+const DERNIERE = 0.4; // en temps : on attend un peu la toute dernière note, qui peut arriver en retard
 const EGALITE = 0.03; // sous cet avantage, personne ne gagne
 const EPS = 1e-6;
 
@@ -67,17 +68,15 @@ export class DuelImpro extends Jeu {
   reprendre() {
     if (this.avant !== undefined) this.equilibre = this.avant;
     this.avant = this.equilibre;
-    Object.assign(this, { jouees: [], combos: 0, motif: [], attendues: [], fautes: 0, phase: 'impro', pret: false });
+    Object.assign(this, { jouees: [], tenues: new Map(), combos: 0, motif: [], attendues: [], fautes: 0, phase: 'impro', pret: false });
   }
 
-  note(midi, t) {
+  note(midi, t, velocite = 88) {
     if (this.gagne !== null) return;
     const { impro, parade } = this.echange;
     if (this.phase === 'impro') {
       if (t < impro.debut - MARGE || t >= impro.fin) return;
-      const u = Math.max(t, impro.debut);
-      const n = { t: u - impro.debut, midi, genre: this.genre(midi, u) };
-      this.jouees.push(n);
+      const n = this.garder(midi, t, impro.debut, velocite);
       const { combos } = puissance(this.jouees, impro.mesures, this.temps, this.memoire);
       this.signaler({ type: 'note', genre: n.genre, esquive: esquives(this.jouees, this.memoire).at(-1) });
       if (combos > this.combos) this.signaler({ type: 'combo', combos });
@@ -85,9 +84,8 @@ export class DuelImpro extends Jeu {
       return;
     }
     // Pendant le changement de place, on peut essayer les touches sans que cela compte.
-    if (t < parade.debut - MARGE || !this.attendues.length) return;
-    const n = this.attendue(midi, t, parade.debut);
-    if (n) { n.faite = true; this.signaler({ type: 'juste', rang: this.attendues.indexOf(n) }); } else if (t >= parade.debut - EPS) { this.fautes += 1; this.signaler({ type: 'faux' }); }
+    if (t < parade.debut - MARGE_REPRISE || !this.attendues.length) return;
+    if (!this.rejouer(midi, t, parade.debut) && t >= parade.debut - EPS) this.manquer(midi, t, parade.debut);
   }
 
   /** À appeler souvent, avec le temps qu'il est. */
@@ -95,7 +93,7 @@ export class DuelImpro extends Jeu {
     if (this.gagne !== null) return;
     const { impro, parade } = this.echange;
     if (!this.pret) { this.pret = true; this.annoncer(); }
-    if (this.phase === 'impro' && t >= impro.fin) { this.inventer(); if (this.gagne === null) { this.phase = 'souffle'; this.annoncer(); } }
+    if (this.phase === 'impro' && t >= impro.fin + DERNIERE) { this.inventer(); if (this.gagne === null) { this.phase = 'souffle'; this.annoncer(); } }
     if (this.phase === 'souffle' && t >= parade.debut) { this.phase = 'parade'; this.annoncer(); }
     // Le tour suivant commence tout de suite après : on juge juste avant la fin.
     if (this.phase === 'parade' && t >= parade.fin - AVANCE) this.juger();
@@ -104,7 +102,11 @@ export class DuelImpro extends Jeu {
   annoncer() { this.signaler({ type: 'phase', phase: this.phase, echange: this.echange }); }
 
   /** Ce que l'autre aura à rejouer si l'impro s'arrête là. */
-  apercuDefi() { return this.balancer(retenir(this.jouees, this.echange.impro.mesures, this.temps, this.memoire, 0.5)); }
+  apercuDefi() {
+    const { impro } = this.echange;
+    const esquivees = esquives(this.jouees, this.memoire); // ce qui est martelé ne se rejoue pas
+    return relever(this.jouees.filter((_, i) => !esquivees[i]), impro.fin - impro.debut);
+  }
 
   /** Avance (ou recule, si combien est négatif) l'avantage d'un joueur. */
   pousser(joueur, combien) { this.equilibre = Math.max(-1, Math.min(1, this.equilibre + (joueur ? -combien : combien))); }

@@ -2,13 +2,14 @@
 // les règles sont dans duel-impro.js. Joueur 0 : le profil ouvert ; joueur 1 : son rival.
 
 import { EcranBoss } from './ecran-boss.js';
+import { MARGE_REPRISE } from './boss-impro.js';
 import { DuelImpro } from './duel-impro.js';
 import { ICONES } from './dessins.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const RETARD_MS = 210; // une note reste sur la ligne tant qu'elle peut encore compter
 const MAINS = ['D', 'G']; // la couleur des notes de chaque joueur
-const JUGEMENTS = { fort: ['special', 'Superbe !'], accord: ['touche', 'Oui !'], sure: ['touche', 'Bien'], faux: ['rate', 'Ça glisse…'], vite: ['rate', 'Trop vite !'], varie: ['rate', 'Déjà entendu !'] };
+const JUGEMENTS = { fort: ['special', 'Superbe !'], accord: ['touche', 'Oui !'], sure: ['touche', 'Bien'], passage: ['touche', 'De passage'], faux: ['rate', 'Ça glisse…'], vite: ['rate', 'Trop vite !'], varie: ['rate', 'Déjà entendu !'] };
 const mesures = (n) => `${n} mesure${n > 1 ? 's' : ''}`;
 
 /** Les options de EcranBoss, et : rival { id, nom, avatar }, rivaux (ceux qu'on peut choisir), surRival(id). */
@@ -35,7 +36,7 @@ export class EcranDuel extends EcranBoss {
     const fini = combat.gagne !== null;
     const motif = phase === 'impro' ? combat.apercuDefi() : combat.attendues;
     const visibles = fini ? [] : motif.filter((n, i) => !oreille || (phase !== 'impro' && (!i || n.faite)));
-    const etat = (n) => (n.faite ? 'jouee' : phase === 'parade' && pos > parade.debut + n.t + 0.35 ? 'manquee' : 'attente');
+    const etat = (n) => (n.faite ? 'jouee' : phase === 'parade' && pos > parade.debut + n.t + MARGE_REPRISE ? 'manquee' : 'attente');
     return {
       pos, notes: visibles.map((n) => ({ midi: n.midi, debut: parade.debut + n.t, duree: n.duree, main: MAINS[auteur], etat: etat(n) })),
       actives: new Map(), mode: 'tempo', apresMs: RETARD_MS, vitesse: 1, enAttente: false,
@@ -86,7 +87,7 @@ export class EcranDuel extends EcranBoss {
     const cible = (joueur) => (joueur ? '' : 'heros');
     switch (e.type) {
       case 'phase': this.montrerPhase(e); break;
-      case 'juste': arene.animer('touche', 'Oui !'); break;
+      case 'juste': arene.animer('touche', e.decalee ? 'Bonne note, décalée' : 'Oui !'); break;
       case 'faux': arene.animer('rate', 'Raté…'); break;
       case 'note': arene.animer(...JUGEMENTS[e.esquive ?? e.genre ?? 'faux']); this.montrerPuissance(); break;
       case 'combo': arene.animer('special', 'Combo ! Motif repris'); break;
