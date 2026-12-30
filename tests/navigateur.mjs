@@ -1074,10 +1074,12 @@ essai('combat d’impro : parer, improviser, voir le boss essayer et le compagno
   await page.waitForSelector('[data-phase=replique]');
   await attendre(1500);
   await page.screenshot({ path: '/tmp/impro-replique.png' });
+  // La foudre dure une demi-seconde : on la guette avant qu'elle tombe.
+  const foudre = page.waitForFunction(() => { if (document.querySelector('.verdict').hidden) return false; const c = document.querySelector('.eclats-impro'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((x) => x); }, null, { timeout: 25000 });
   await page.waitForSelector('.verdict:not([hidden])', { timeout: 20000 });
   await attendre(120);
   // Avant la capture : elle prend parfois plus de temps que la foudre, qui dure une demi-seconde.
-  assert.ok(await page.evaluate(() => { const c = document.querySelector('.eclats-impro'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((x) => x); }), 'la foudre se voit');
+  await foudre;
   await page.screenshot({ path: '/tmp/impro-eclat.png' });
   assert.equal(await page.evaluate(() => document.querySelector('.combat-impro').ecran.solos[0].gagnant), 'heros');
   assert.match(await page.textContent('.arene .mot'), /TONNERRE/);
