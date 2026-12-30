@@ -25,7 +25,7 @@ const imageDuMonstre = (m) => m.image ?? imageDe(m.dessin);
 /** Bandeau : le héros, la ligne de vie et le monstre. aventure : voir LecteurMorceau. */
 export class Arene {
   static html(aventure, profil) {
-    return aventure ? `<div class="arene" hidden><b class="heros">${esc(profil.avatar)}<small>${vignettes(aventure.attirail)}</small></b>${aventure.gagner ? '<svg class="tas" viewBox="0 0 128 62" aria-hidden="true"></svg><output class="or-combat" aria-live="off"></output>' : ''}
+    return aventure ? `<div class="arene" hidden><b class="heros"><i class="avatar">${esc(profil.avatar)}</i><small>${vignettes(aventure.attirail)}</small></b>${aventure.gagner ? '<svg class="tas" viewBox="0 0 128 62" aria-hidden="true"></svg><output class="or-combat" aria-live="off"></output>' : ''}
         <em class="mot"></em><div class="vie" role="img"><i></i></div><span>${esc(aventure.monstre.nom)}${ELEMENTS[aventure.monstre.faiblesse] ? ` <i class="crainte" title="Craint ${ELEMENTS[aventure.monstre.faiblesse][1]}">${ELEMENTS[aventure.monstre.faiblesse][0]}</i>` : ''}</span><b class="monstre">${imageDuMonstre(aventure.monstre) ? `<img src="${imageDuMonstre(aventure.monstre)}" alt="">` : esc(aventure.monstre.dessin)}</b></div>` : '';
   }
 

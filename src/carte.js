@@ -118,5 +118,5 @@ export function carteRegion(cle, etapes, prochaine, boss, avatar, place) {
   const fin = places.at(-1);
   return `<div class="campagne" style="background-color:${teinte}"><div class="chemin" style="height:${haut}px"><div class="flore" aria-hidden="true">${flore}</div>
     <svg viewBox="0 0 1000 ${haut}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>${etapes.map(etape).join('')}
-    <button class="halte chef ${boss.etat}" style="left:${fin.x}%;top:${fin.y}%" data-a="boss" data-cle="${cle}" ${boss.etat === 'cache' ? 'disabled' : ''}><b>${boss.etat === 'cache' ? '🏰' : portrait(boss.dessin)}</b><span>${esc(boss.nom)}</span><small>${esc(boss.texte)}</small></button></div></div>`;
+    <button class="halte chef ${boss.etat}" style="left:${fin.x}%;top:${fin.y}%" data-a="boss" data-cle="${cle}" ${boss.etat === 'cache' ? 'disabled' : ''}><b>${portrait(boss.dessin)}</b><span>${esc(boss.nom)}</span><small>${esc(boss.texte)}</small></button></div></div>`;
 }
