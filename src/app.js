@@ -731,7 +731,7 @@ function carteGeant() {
   ramasserCoffres();
   const g = leGeant();
   const nouvelle = coffreOuvert?.id === profil.id ? coffreOuvert.texte : '';
-  return `<button class="carte-aventure semaine-accueil" data-a="carte"><b>${nouvelle ? '🎁' : aventure.portrait(g.dessin)}</b><span>${esc(nouvelle || (g.tombe ? 'Le géant est tombé !' : 'Le géant de la famille'))}${nouvelle || g.tombe ? '' : `<i class="palier"><i data-part="${1 - g.coups / g.vie}"></i></i>`}</span></button>`;
+  return `<button class="carte-aventure semaine-accueil" data-a="carte"><b>${nouvelle ? coffre(true) : aventure.portrait(g.dessin)}</b><span>${esc(nouvelle || (g.tombe ? 'Le géant est tombé !' : 'Le géant de la famille'))}${nouvelle || g.tombe ? '' : `<i class="palier"><i data-part="${1 - g.coups / g.vie}"></i></i>`}</span></button>`;
 }
 
 /** Le coffre à gagner, à côté de ce qu'il reste à faire : un enfant qui ne lit pas le voit. */
@@ -782,7 +782,7 @@ function sectionSaison() {
   const o = aventure.objet(s.souvenir);
   const reste = joursDeSaison();
   const air = ({ id, battu }) => { const m = MORCEAUX[id]; return `<button class="cible ${battu ? 'faite' : ''}" data-a="air-saison" data-id="${esc(id)}"><b>${m.icone}</b><span>${esc(m.titre)}</span><small>${battu ? '✅ Battu' : '⭐'.repeat(m.niveau)}</small></button>`; };
-  return `<section class="unite saison"><h2>${s.dessin} ${esc(s.nom)}</h2>
+  return `<section class="unite saison"><h2>${aventure.portrait(s.dessin)} ${esc(s.nom)}</h2>
     <p class="aide-bestiaire">${vaincu ? `${esc(boss.nom)} vaincu ! Ton souvenir : ${o.dessin} ${esc(o.nom)}.` : `${esc(s.recit)} ${reste > 1 ? `Encore ${reste} jours.` : 'Dernier jour !'}`}</p>
     <div class="cibles">${airs.map(air).join('')}<button class="cible boss-saison ${vaincu ? 'faite' : ''}" data-a="boss-saison" ${manque ? 'disabled' : ''}><b>${aventure.portrait(boss.dessin)}</b><span>${esc(boss.nom)}</span><small>${vaincu ? '✅ Vaincu' : manque ? `🔒 Encore ${manque}` : '⚔️ T’attend'}</small></button></div></section>`;
 }

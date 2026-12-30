@@ -6,7 +6,7 @@ import { EGALITE, TEXTES } from './juge-impro.js';
 import { declencher, Eclats } from './eclats.js';
 import { ecrireSymbole } from './grilles.js';
 import { Arene } from './arene.js';
-import { attirail, heros, imageObjet, objet } from './aventure.js';
+import { attirail, heros, imageObjet, objet, vignettes } from './aventure.js';
 import { VOIES } from './midi.js';
 import { ICONES, cable } from './dessins.js';
 import { Scene } from './scene.js';
@@ -202,7 +202,7 @@ export class EcranBoss {
     const jusqua = this.or?.prevoir(1, this.toutOreille);
     this.montrerVoile(`<div class="depart">
       <p>${reprise ? 'Joue une note pour reprendre.' : 'Joue une note pour commencer.'}</p>
-      <ol><li><b>Séquence</b> : rejoue le motif du boss pour le parer, puis envoie-lui ton impro. S’il trébuche, il a mal${this.compagnon ? `, et ${this.compagnon.dessin} l’embête` : ''}.</li><li><b>Solo</b> : improvise librement, le boss répond sur les mêmes accords. Le meilleur solo frappe !</li><li>Les notes de l’accord <i class="accord"></i> et les <i class="sure"></i> sonnent bien.</li></ol>
+      <ol><li><b>Séquence</b> : rejoue le motif du boss pour le parer, puis envoie-lui ton impro. S’il trébuche, il a mal${this.compagnon ? `, et ${vignettes([this.compagnon.dessin])} l’embête` : ''}.</li><li><b>Solo</b> : improvise librement, le boss répond sur les mêmes accords. Le meilleur solo frappe !</li><li>Les notes de l’accord <i class="accord"></i> et les <i class="sure"></i> sonnent bien.</li></ol>
       <div class="choix" role="group" aria-label="Comment parer">
         <button data-a="allumees" aria-pressed="${!oreille}">💡<span>Touches allumées</span></button><button data-a="oreille" aria-pressed="${oreille}">👂<span>À l’oreille</span></button></div>
       <small>${oreille ? 'Seule la première note du motif est montrée.' : 'Les touches du motif s’allument.'}${jusqua ? ` <b class="or-promis">Jusqu’à 💰 ${jusqua}</b>` : ''}</small></div>`);
