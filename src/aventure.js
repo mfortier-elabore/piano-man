@@ -194,11 +194,15 @@ export function bossDe(cle) {
 }
 export const idBoss = (cle) => `boss-${cle}`;
 
+/** Le tirage oubliait presque ces monstres : ils logent aussi derrière ces morceaux, au piano comme en chantant. */
+const LOGIS = { '🦇': ['avignon', 'bois', 'wenceslas', 'clementine'], '🧛': ['clair-lune', 'minuit', 'gymnopedie'] };
+
 export function monstreDe(id, niveau = 1) {
   const rangee = MONSTRES[Math.min(3, Math.max(1, Math.round(niveau) || 1)) - 1];
+  const logis = rangee.find(([dessin]) => LOGIS[dessin]?.includes(morceauDe(String(id))));
   let h = 0;
   for (const c of String(id)) h = (h * 31 + c.codePointAt(0)) >>> 0;
-  const [dessin, nom] = rangee[h % rangee.length];
+  const [dessin, nom] = logis ?? rangee[h % rangee.length];
   return { ...secretDe(dessin, nom), dessin, nom, image: imageDe(dessin), rangee: MONSTRES.indexOf(rangee) };
 }
 
