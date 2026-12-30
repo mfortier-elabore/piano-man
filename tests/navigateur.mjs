@@ -33,7 +33,7 @@ async function lancer(nom, action, { profil = {}, viewport = { width: 1280, heig
   await page.addInitScript({ path: path.join(racine, 'tests/faux-midi.js') });
   if (profil) {
     await page.addInitScript((p) => {
-      localStorage['piano-man:v1'] ??= JSON.stringify({ profils: [{ id: 'p1', nom: 'Test', avatar: '🦉', petit: false, notes: 'solfege', toutOuvert: true, lecons: {}, morceaux: {}, ...p }], reglages: {} });
+      localStorage['piano-man:v1'] ??= JSON.stringify({ profils: [{ id: 'p1', nom: 'Test', avatar: '🦉', petit: false, notes: 'solfege', toutOuvert: true, posture: false, lecons: {}, morceaux: {}, ...p }], reglages: {} });
     }, profil);
   }
   try {
@@ -282,7 +282,7 @@ essai('aventure, leçon : la musique attend, on ne peut pas perdre', async (page
 }, { profil: { heros: { actif: true } } });
 
 essai('aventure, leçon : on apprend l’air sans monstre, puis un seul combat', async (page) => {
-  await page.click('.tuile[data-i="13"]'); // Frère Jacques : la droite, la gauche, puis les deux
+  await page.click('.tuile:has-text("Frère Jacques")'); // Frère Jacques : la droite, la gauche, puis les deux
   await page.waitForSelector('canvas');
   assert.equal(await page.locator('.arene').count(), 0);
   await toutJouer(page, 'jacques', 'D');
@@ -1919,7 +1919,7 @@ for (const [nom, viewport] of [['portrait', { width: 800, height: 1232 }], ['pet
     await page.click('[data-a=reglages]');
     await verifier('réglages');
     await page.click('[data-a=accueil]');
-    await page.click('.tuile[data-i="6"]');
+    await page.click('.tuile:has-text("Bonjour, main gauche")');
     await attendre(300);
     await verifier('image');
     const bouton = await page.locator('.gros').boundingBox();
@@ -2095,6 +2095,46 @@ essai('saison : en janvier, deux airs battus font venir le boss, qui laisse son 
   await entrer();
   assert.equal(await page.locator('.saison').count(), 0);
 }, { profil: { petit: true, heros: { actif: true, gagne: 40, pleins: { guignolee: 2 } } } });
+
+essai('leçon de position : rappel de posture, main posée, touches, puis l’air', async (page) => {
+  assert.match(await page.textContent('.continuer'), /La maison de do/);
+  // Une leçon de position pas encore faite ne ferme pas la suivante.
+  assert.ok(await page.isEnabled('.tuile:has-text("Bonjour, main gauche")'));
+  assert.ok(await page.isDisabled('.tuile:has-text("La maison de fa")'));
+  await page.click('.continuer');
+  await page.waitForSelector('text=Assieds-toi');
+  await attendre(800);
+  await enfoncer(page, 60);
+  await page.waitForSelector('canvas.pose');
+  await attendre(800);
+  await enfoncer(page, 60);
+  await page.waitForSelector('text=Joue un doigt à la fois');
+  for (const m of [60, 64, 62, 64, 65, 67]) { await enfoncer(page, m); await attendre(120); }
+  await page.waitForSelector('.jeu canvas');
+  await toutJouer(page, 'saints', 'D');
+  await page.waitForSelector('.resultat', { timeout: 20000 });
+  await page.click('.resultat [data-a=suite]');
+  await page.waitForSelector('.bravo');
+  assert.ok((await etat(page)).profils[0].lecons.p01 >= 1);
+  // Un seul rappel par quart d'heure.
+  await page.click('.bravo [data-a=lecon]');
+  await page.waitForSelector('canvas.pose');
+}, { profil: { posture: true, toutOuvert: false, heros: { actif: true }, lecons: { l01: 3, l02: 3, l03: 3, l04: 3, l05: 3, l06: 3 } } });
+
+essai('mains sur le clavier : trois affichages, retenus', async (page) => {
+  await ouvrir(page, 'ane');
+  const bouton = '[data-a=montrer-mains]';
+  if (!await page.isVisible(bouton)) await page.click('[data-a=outils]');
+  assert.match(await page.textContent(bouton), /Main/);
+  await page.click(bouton);
+  assert.match(await page.textContent(bouton), /Doigts/);
+  await page.click(bouton);
+  assert.match(await page.textContent(bouton), /Sans mains/);
+  assert.equal((await etat(page)).profils[0].montrerMains, 'non');
+  await page.click('[data-a=retour]');
+  await ouvrir(page, 'nuit'); // sans doigté : pas de bouton
+  assert.ok(await page.locator(bouton).evaluate((b) => b.hidden));
+});
 
 // Trois essais à la fois ; « npm run test:navigateur -- import » n'en lance qu'une partie.
 const filtre = process.argv[2] ?? '';

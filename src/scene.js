@@ -4,6 +4,7 @@ import { Ambiance } from './ambiance.js';
 import { Geant } from './arene.js';
 import { armure, estNoire, nomNote } from './musique.js';
 import { disposer } from './disposition.js';
+import { dessinerMain, lieu, milieu, placer } from './mains.js';
 
 export const COULEURS = {
   D: '#ffb938', G: '#5cc4f2', fond: '#12332f', grille: '#1d4741', ivoire: '#fdf8ea', encre: '#15302c',
@@ -29,7 +30,7 @@ export function etendue(notes, min = 12) {
 }
 
 export class Scene {
-  constructor(canvas, morceau, { vue = 'chute', noms = 'solfege', mains = 'DG', grandes = false, zone = null, teintes = null, monstre = null, points = [], temps = null, mini = true, ambiance = null } = {}) {
+  constructor(canvas, morceau, { vue = 'chute', noms = 'solfege', mains = 'DG', grandes = false, zone = null, teintes = null, monstre = null, points = [], temps = null, mini = true, ambiance = null, montrerMains = 'non' } = {}) {
     // monstre : dessin du monstre d'aventure, montré en grand et en pâle derrière les notes.
     this.geant = monstre ? new Geant(monstre, grandes) : null;
     this.couleurs = { ...COULEURS, ...teintes }; // teintes : couleurs des notes achetées en aventure
@@ -38,6 +39,9 @@ export class Scene {
     this.c = canvas.getContext('2d');
     // Petit clavier : l'écran montre exactement ses touches.
     this.zone = zone ? { ...zone, blanches: compterBlanches(zone.bas, zone.haut) } : etendue(morceau.notes.filter((n) => n.main !== 'A'), grandes ? 9 : 14);
+    // montrerMains : 'main', 'doigts' ou 'non' ; seules les mains dont toutes les notes ont un doigté sont montrées.
+    this.montrerMains = montrerMains;
+    this.places = montrerMains === 'non' ? [] : [...mains].map((main) => ({ main, places: placer(morceau.notes, main) })).filter((p) => p.places);
     this.enfoncees = new Map(); // midi → 'juste' | 'fausse' | 'libre'
     this.eclats = [];
     this.fleche = null;
@@ -58,8 +62,11 @@ export class Scene {
     this.canvas.height = Math.round(r.height * d);
     this.c.setTransform(d, 0, 0, d, 0, 0);
     const largeur = this.L / this.zone.blanches;
-    this.hClavier = Math.min(this.H * (this.vue === 'chute' ? 0.3 : 0.24), largeur * 4.2);
-    this.yClavier = this.H - this.hClavier;
+    this.largeur = largeur;
+    // La main entière demande un peu de place sous les touches, pour la paume.
+    const paume = this.places.length && this.montrerMains === 'main';
+    this.hClavier = Math.min(this.H * (this.vue === 'chute' ? 0.3 : 0.24), largeur * (paume ? 3 : 4.2));
+    this.yClavier = this.H - this.hClavier - (paume ? Math.min(largeur * 1.4, this.H * 0.17) : 0);
     this.touches = new Map();
     let x = 0;
     for (let m = this.zone.bas; m <= this.zone.haut; m++) {
@@ -69,7 +76,7 @@ export class Scene {
   }
 
   toucheA(x, y) {
-    if (y < this.yClavier) return null;
+    if (y < this.yClavier || y > this.yClavier + this.hClavier) return null;
     const dans = (noire) => [...this.touches].find(([, t]) => t.noire === noire && x >= t.x && x < t.x + t.l)?.[0] ?? null;
     return (y < this.yClavier + this.hClavier * 0.62 ? dans(true) : null) ?? dans(false);
   }
@@ -114,6 +121,7 @@ export class Scene {
     const aider = aJouer || this.vue === 'chute' || (this.attenteDepuis && maintenant - this.attenteDepuis > 3000);
     if (this.vue === 'chute') { this.ambiance?.dessiner(c, this.cadre(), maintenant); this.geant?.dessiner(this.c, this.placeMonstre(), maintenant, 0.24); this.chute(moteur, maintenant); } else this.partition(moteur, maintenant);
     this.clavier(moteur, aider ? attendues : [], maintenant);
+    for (const p of this.places) this.main(p, moteur, attendues);
     if (this.mini) this.apercu();
     if (this.ruban) this.dessinerRuban(maintenant);
     this.effets(maintenant);
@@ -407,7 +415,7 @@ export class Scene {
         c.fillStyle = t.noire ? COULEURS.juste : '#1f8a4c';
         c.beginPath(); c.arc(centre, yClavier + h * (t.noire ? 0.82 : 0.72), Math.min(7, l * 0.2), 0, 7); c.fill();
       }
-      if (attendue?.doigt) this.doigt(centre, yClavier + h - Math.min(l * 0.36, 26) - 8, attendue.doigt, Math.min(l * 0.36, 26));
+      if (attendue?.doigt && !this.places.some((p) => p.main === attendue.main)) this.doigt(centre, yClavier + h - Math.min(l * 0.36, 26) - 8, attendue.doigt, Math.min(l * 0.36, 26));
       else if (!t.noire && this.noms !== 'aucun' && (this.vue === 'chute' || m % 12 === 0)) {
         c.fillStyle = m === 60 ? COULEURS.feutre : '#6d7f79';
         c.font = `600 ${Math.min(22, l * 0.38)}px ${POLICE}`;
@@ -417,6 +425,70 @@ export class Scene {
     };
     for (const [m, t] of this.touches) if (!t.noire) peindre(m, t);
     for (const [m, t] of this.touches) if (t.noire) peindre(m, t);
+  }
+
+  /* ---------- Les mains sur le clavier ---------- */
+
+  /** Une main à sa place, le doigt attendu en rouge ; avant un déplacement, la même main en pâle à sa prochaine place. */
+  main({ main, places }, moteur, attendues) {
+    const { c, largeur: l, yClavier, hClavier } = this;
+    const entiere = this.montrerMains === 'main';
+    const { bouts, part, suivante } = lieu(places, moteur.pos);
+    const origine = milieu(this.zone.bas) - 0.5;
+    const creux = entiere ? [0.9, 0.5, 0.42, 0.48, 0.62] : [0.8, 0.72, 0.68, 0.7, 0.76];
+    const poser = (b, d) => {
+      const y = (noire) => hClavier * (noire ? 0.36 : creux[d]);
+      return { x: (b.x - origine) * l, y: yClavier + y(b.noire) + (b.versNoire === undefined ? 0 : (y(b.versNoire) - y(b.noire)) * part) };
+    };
+    const enBas = (b) => part < 0.05 && b.midi !== null && (this.enfoncees.has(b.midi) || moteur.actives.get(b.midi)?.main === main);
+    const prochaines = attendues.length ? attendues : [];
+    const attendu = (b) => part < 0.05 && b.midi !== null && prochaines.some((n) => n.main === main && n.midi === b.midi);
+    const points = bouts.map((b, d) => { const p = poser(b, d); if (enBas(b)) p.y += l * 0.08; return p; });
+    if (suivante) {
+      const la = suivante.map(poser);
+      if (entiere) this.calque(la, main, 0.3); else la.forEach((p, d) => { c.globalAlpha = 0.4; this.bout(p, d, false); c.globalAlpha = 1; });
+    }
+    if (entiere) this.calque(points, main, 0.82);
+    points.forEach((p, d) => {
+      const actif = enBas(bouts[d]) || attendu(bouts[d]);
+      const cote = main === 'D' ? 1 : -1;
+      this.bout(entiere ? { x: p.x + (d ? 0 : l * 0.12 * cote), y: p.y + l * (d ? 0.56 : 0.5) } : p, d, actif, entiere);
+    });
+  }
+
+  /** La main est transparente d'un seul tenant : elle est peinte à part, puis posée. */
+  calque(points, main, alpha) {
+    const { c, canvas, L, yClavier } = this;
+    this.feuille ??= document.createElement('canvas');
+    const f = this.feuille;
+    const d = canvas.width / L;
+    // Seulement la bande du clavier : la tablette repeint cette feuille à chaque image.
+    const haut = Math.floor(yClavier * d);
+    const h = canvas.height - haut;
+    if (f.width !== canvas.width || f.height !== h) { f.width = canvas.width; f.height = h; }
+    const g = f.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, f.width, f.height);
+    if (main === 'D') g.setTransform(d, 0, 0, d, 0, -haut); else g.setTransform(-d, 0, 0, d, f.width, -haut);
+    dessinerMain(g, main === 'D' ? points : points.map((p) => ({ x: L - p.x, y: p.y })), this.largeur);
+    c.save(); c.globalAlpha = alpha; c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(f, 0, haut); c.restore();
+  }
+
+  /** Numéro d'un doigt. Sans la main, le pouce est plus large et rose, pour qu'on le reconnaisse. */
+  bout({ x, y }, d, actif, surMain = false) {
+    const { c, largeur: l } = this;
+    const r = l * (actif ? 0.27 : surMain ? 0.17 : 0.22);
+    const pouce = !d && !surMain;
+    c.fillStyle = actif ? COULEURS.feutre : pouce ? '#ff9b7a' : COULEURS.encre;
+    c.beginPath();
+    if (pouce) c.roundRect(x - r * 1.45, y - r, r * 2.9, r * 2, r); else c.arc(x, y, r, 0, 7);
+    c.fill();
+    if (actif || pouce) { c.strokeStyle = actif ? COULEURS.ivoire : COULEURS.encre; c.lineWidth = 3; c.stroke(); }
+    c.fillStyle = pouce && !actif ? COULEURS.encre : COULEURS.ivoire;
+    c.font = `800 ${r * 1.35}px ${POLICE}`;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(d + 1, x, y + r * 0.1);
+    c.textBaseline = 'alphabetic';
   }
 
   /** Ruban de lumière drapé sur le haut des touches, où il ne cache ni nom ni doigté : les derniers liens, et le brin tendu vers la prochaine note. */

@@ -1,6 +1,7 @@
 // Petit langage pour écrire les morceaux du parcours.
 //   C4        noire (durée 1 par défaut)      C4:.5   croche      R:2  silence
 //   C3+E3:2   deux notes ensemble             C4^3    doigté 3
+//   >G4       la main se déplace : sa touche la plus basse devient sol
 //   |         barre de mesure, vérifiée : une erreur de rythme lève une exception
 
 import { construireMesures, finMesures, midiDepuisNom, notesAccord } from './musique.js';
@@ -17,6 +18,7 @@ function lireVoix(texte, { main, num, den, levee, titre, doigts }) {
       }
       continue;
     }
+    if (jeton[0] === '>') { doigts = position(jeton.slice(1), main); continue; }
     const m = /^([^:^]+)(?::([\d.]+))?(?:\^(\d))?$/.exec(jeton);
     if (!m) throw new Error(`${titre} : « ${jeton} » illisible`);
     const duree = m[2] ? Number(m[2]) : 1;
@@ -34,11 +36,11 @@ function lireVoix(texte, { main, num, den, levee, titre, doigts }) {
   return { notes, fin: t };
 }
 
-/** Doigtés d'une position fixe de cinq touches blanches à partir de « bas ». */
+/** Doigtés d'une position fixe de cinq touches à partir de « bas » : do ré mi fa sol, ou les mêmes écarts ailleurs. */
 function position(bas, main) {
-  const blanches = [0, 2, 4, 5, 7];
+  const ecarts = [0, 2, 4, 5, 7];
   const depart = midiDepuisNom(bas);
-  return Object.fromEntries(blanches.map((d, i) => [depart + d, main === 'D' ? i + 1 : 5 - i]));
+  return Object.fromEntries(ecarts.map((d, i) => [depart + d, main === 'D' ? i + 1 : 5 - i]));
 }
 
 /** Basse sur les temps forts, accord sur les autres : marche, valse ou 6/8 selon la mesure. */

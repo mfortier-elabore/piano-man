@@ -32,6 +32,8 @@ La variable `CHROME` donne le chemin de Chrome s'il n'est pas à `/usr/bin/googl
 | `src/moteur.js` | Suit le jeu de l'étudiant et décide de l'accompagnement. Sans écran ni MIDI. |
 | `src/midi.js`, `src/son.js` | Piano (entrée et sortie), son de la tablette |
 | `src/scene.js`, `src/disposition.js` | Notes qui tombent et partition |
+| `src/mains.js` | Les mains montrées sur le clavier : places calculées d'après les doigtés, déplacements, dessin. Une main dont une note n'a pas de doigté n'est pas montrée. |
+| `src/posture.js` | Rappels de posture : un geste à la fois, au plus toutes les 15 minutes, avant une leçon ou un morceau |
 | `src/lecteur.js`, `src/app.js`, `src/dessins.js` | Écrans, navigation, dessins |
 | `src/seance.js`, `src/studio.js` | Improvisation en boucle et enregistrement de cinq pistes : moteur, puis écran |
 | `src/boss-impro.js`, `src/ecran-boss.js` | Combat d'improvisation : règles, puis écran. Le boss joue un motif, le héros le rejoue pour parer, puis improvise ; le boss essaie de rejouer cette impro et chaque note ratée lui fait mal. Le compagnon du héros l'en empêche. Les notes sont dessinées par `src/scene.js`. `src/or-impro.js` dit combien d'or vaut chaque grille. La grille répète les accords d'un motif chaque fois qu'il est rejoué. Chaque grille d'improvisation a son bouton « Combat ». Les échanges et les forces sont au début de `boss-impro.js`. |
@@ -51,7 +53,7 @@ La variable `CHROME` donne le chemin de Chrome s'il n'est pas à `/usr/bin/googl
 | `src/arene.js` | Affichage du combat, partagé par l'écran de jeu et l'écran de chant : bandeau, grand monstre derrière les notes, coups critiques. En chantant, `src/chant.js` juge chaque note ; une voix absente ou mal captée n'est jamais une faute, et on ne peut perdre qu'avec des écouteurs. |
 | `src/toucher.js` | Le toucher, sans écran : force des notes ramenée aux repères de chaque clavier (réglés avec quelques notes douces et fortes), monstre endormi, ruban des notes liées. Les airs à jouer doucement sont dans `BERCEUSES`. |
 | `src/grilles.js` | Suites d'accords et styles d'accompagnement |
-| `src/lecons.js`, `src/repertoire.js`, `src/defis.js`, `src/partition-texte.js` | Parcours, répertoire et petit langage pour écrire les morceaux |
+| `src/lecons.js`, `src/repertoire.js`, `src/defis.js`, `src/partition-texte.js` | Parcours, répertoire et petit langage pour écrire les morceaux. Les leçons `position` enseignent la place de la main et ses déplacements : elles se jouent sans monstre et ne ferment pas les leçons suivantes. |
 | `src/fichier-midi.js`, `src/musicxml.js` | Import |
 | `src/stockage.js` | Profils, progression, sauvegarde |
 

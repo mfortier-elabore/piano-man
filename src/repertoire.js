@@ -39,14 +39,14 @@ export const AIRS = [
         G4 G4 G4 D4:.5 D4:.5 | G4 G4 G4:2 | G4:.5 G4:.5 G4 G4:.5 G4:.5 G4 | G4:.5 G4:.5 G4:.5 G4:.5 G4 G4 |
         G4 G4 G4 D4 | E4 E4 D4:2 | B4 B4 A4 A4 | G4:4`,
     accords: 'G C:2 G:2 G:2 D7:2 G G C:2 G:2 G:2 D7:2 G G G G G G C:2 G:2 G:2 D7:2 G' }),
-  ecrire({ id: 'ane', titre: 'Mon âne', groupe: 'comptines', niveau: 1, icone: '🐴', tempo: 116, quintes: 1, levee: 0.5, rythme: true,
+  ecrire({ id: 'ane', titre: 'Mon âne', groupe: 'comptines', niveau: 1, icone: '🐴', tempo: 116, quintes: 1, levee: 0.5, posD: 'D4', rythme: true,
     D: `D4:.5 | G4:1.5 G4:.5 G4 R:.5 G4:.5 | A4:.5 G4:.5 F#4:.5 E4:.5 D4 R:.5 D4:.5 | G4:.5 G4:.5 G4:.5 G4:.5 G4 R:.5 G4:.5 |
-        A4:.5 G4:.5 F#4:.5 E4:.5 D4 R:.5 D5:.5 | C5:.5 C5:.5 C5:.5 C5:.5 C5 R:.5 C5:.5 | A4:.5 G4:.5 A4:.5 B4:.5 G4:.5 G4:.5 G4:.5 B4:.5 |
+        A4:.5 G4:.5 F#4:.5 E4:.5 D4 R:.5 >G4 D5:.5 | C5:.5 C5:.5 C5:.5 C5:.5 C5 R:.5 C5:.5 | A4:.5 G4:.5 A4:.5 B4:.5 G4:.5 G4:.5 G4:.5 B4:.5 |
         A4:.5 G4:.5 A4:.5 B4:.5 G4 R:.5`,
     accords: 'R:.5 G D7 G D7 C D7:2 G:2 D7:2 G:1.5' }),
 
   // Les neuf airs suivants viennent de recueils libres : Weckerlin (Chansons de France, Project Gutenberg) et des transcriptions ABC.
-  ecrire({ id: 'dagobert', titre: 'Le bon roi Dagobert', groupe: 'comptines', niveau: 1, icone: '🤴', tempo: 100, quintes: 1, mesure: [6, 8], levee: 0.5, rythme: true,
+  ecrire({ id: 'dagobert', titre: 'Le bon roi Dagobert', groupe: 'comptines', niveau: 1, icone: '🤴', tempo: 100, quintes: 1, posD: 'G4', mesure: [6, 8], levee: 0.5, rythme: true,
     D: (() => {
       const debut = 'A4:.5 A4 G4:.5 | G4:1.5 A4:1.5 | B4:.5 C5:.5 B4:.5 A4:.5 G4:.5 A4:.5';
       return `B4:.5 | B4 ${debut} | A4:2.5 B4:.5 | B4 ${debut} | G4:2 G4:.5 A4:.5 | B4 B4:.5 B4:.5 C5:.5 D5:.5 | A4 A4:.5 A4:.5 G4:.5 A4:.5 |
@@ -60,7 +60,7 @@ export const AIRS = [
         G4 A4:.5 Bb4 A4:.5 | A4 G4:.5 F4:1.5 | F4:1.5 F4:.5 E4:.5 D4:.5 | C4:1.5 F4:.5 E4:.5 F4:.5 | G4 G4:.5 F4 E4:.5 | F4 R:.5`;
     })(),
     accords: 'R:1.5 F:3 F:1.5 C:1.5 C:1.5 G7:1.5 C:1.5 F:1.5 F:3 F:1.5 C:1.5 C:1.5 G7:1.5 C:3 C7:3 F:1.5 C7:1.5 C7:3 F:3 F:3 F:3 C7:3 F:1.5' }),
-  ecrire({ id: 'coquelicot', titre: 'Gentil coquelicot', groupe: 'comptines', niveau: 1, icone: '🌺', tempo: 100, quintes: -1, mesure: [2, 4], levee: 1.5, rythme: true,
+  ecrire({ id: 'coquelicot', titre: 'Gentil coquelicot', groupe: 'comptines', niveau: 1, icone: '🌺', tempo: 100, quintes: -1, posD: 'F4', mesure: [2, 4], levee: 1.5, rythme: true,
     D: `A4:.5 A4:.5 G4:.5 F4 A4 C5:.5 C5:.5 G4:1.5 A4:.5 A4:.5 G4:.5 F4 A4 C5:.5 C5:.5 G4 R:.5 G4:.5 A4:.5 Bb4:.5 C5 C5 Bb4:.5 A4:.5 G4:3
         G4:.75 F4:.25 G4:.5 A4:.5 | F4:.5 F4:.5 F4:.5 F4:.5 | G4:.75 F4:.25 G4:.5 A4:.5 | F4:.5 F4:.5 F4`,
     accords: 'R:1.5 F:3 C7:3 F:3 C7:3 F:3 C7:3 C7:2 F:2 C7:2 F:2' }),
@@ -107,7 +107,7 @@ export const AIRS = [
     accords: 'R:.5 G:1.5 D7:1.5 G:3 G:1.5 C:1.5 G:3 G:1.5 D7:1.5 G:3 G:1.5 C:1.5 G:3 Em:3 Am:3 D7:3 G:3 G:3 G:3 D7:3 G:1.5 D7:1.5 G:3 G:3 D7:3 G:2.5' }),
 
   /* ---------- Folklore d'ici ---------- */
-  ecrire({ id: 'fontaine', titre: 'À la claire fontaine', groupe: 'ici', niveau: 1, icone: '⛲', tempo: 80, quintes: -1, mesure: [2, 4],
+  ecrire({ id: 'fontaine', titre: 'À la claire fontaine', groupe: 'ici', niveau: 1, icone: '⛲', tempo: 80, quintes: -1, posD: 'F4', mesure: [2, 4],
     D: `F4 F4:.5 A4:.5 | A4:.5 G4:.5 A4:.5 G4:.5 | F4 F4:.5 A4:.5 | A4:.5 G4:.5 A4 | A4 A4:.5 G4:.5 | F4:.5 A4:.5 C5:.5 A4:.5 |
         C5 C5:.5 A4:.5 | F4:.5 A4:.5 G4 | F4 F4:.5 A4:.5 | A4:.5 G4:.25 F4:.25 A4:.5 F4:.5 | A4 A4:.5 G4:.25 F4:.25 | A4:.5 G4:.5 F4`,
     accords: 'F:2 F:1 C7:1 F:2 C7:1 F:1 F:2 F:2 F:2 F:1 C7:1 F:2 C7:1 F:1 F:2 C7:1 F:1' }),
@@ -180,7 +180,7 @@ export const AIRS = [
         B4:1.5 A4 B4:.5 | D5 B4:.5 D5 B4:.5 | C5:1.5 E5:1.5 | D5:.75 E5:.25 D5:.5 A4 B4:.5 | G4:2.5`,
     accords: 'R:.5 G:3 G:3 G:1.5 D7:1.5 G:3 G:1.5 D7:1.5 G:3 G:3 G:1.5 D7:1.5 D7:3 G:3 D7:1.5 G:1.5 G:1.5 D7:1.5 G:3 C:3 G:1.5 D7:1.5 G:2.5' }),
   ecrire({ id: 'tour-garde', titre: 'La tour, prends garde', groupe: 'ancienne', niveau: 1, icone: '🏰', histoire: 'Très vieille ronde. Chacun joue un rôle : la tour, le capitaine, le duc.',
-    tempo: 126, mesure: [6, 8], levee: 0.5, rythme: true,
+    tempo: 126, mesure: [6, 8], levee: 0.5, posD: 'C5', rythme: true,
     D: (() => {
       const vers = 'C5 D5:.5 E5:.5 C5:.5 E5:.5 | C5 D5:.5 E5:.5 C5:.5 E5:.5 | G5:1.5 E5:.5 C5:.5 D5:.5';
       const deux = `${vers} | C5:.5 C5 R E5:.5`; // « a-bat-tre »
@@ -383,9 +383,9 @@ export const AIRS = [
         E4:2 G4 | F4:2 F4 | F4:2 C4 | F4:2 D4 | F4:3 | F4:2 F4 | F4:2 C4 | F4:2 D4 | F4:3 | F4:2 F4 | G4:2 A4 | Bb4:2 A4 | G4:2 A4 |
         F4:2 F4 | F4:2 C4 | F4:2 D4 | F4:3`,
     accords: 'Dm:3 Dm:3 A7:3 Dm:3 Dm:3 Dm:3 A7:3 Dm:3 F:3 C:3 F:3 F:3 Gm:3 A7:3 Dm:3 C7:3 F:3 F:3 Bb:3 F:3 F:3 F:3 Bb:3 F:3 F:3 C7:3 Bb:3 C7:3 F:3 F:3 Bb:3 F:3' }),
-  ecrire({ id: 'wenceslas', titre: 'Le bon roi Wenceslas', auteur: 'Air ancien', groupe: 'noel', niveau: 1, icone: '👑', tempo: 126, quintes: -1, rythme: true,
+  ecrire({ id: 'wenceslas', titre: 'Le bon roi Wenceslas', auteur: 'Air ancien', groupe: 'noel', niveau: 1, icone: '👑', tempo: 126, quintes: -1, posD: 'C4', rythme: true,
     D: `F4 F4 F4 G4 | F4 F4 C4:2 | D4 C4 D4 E4 | F4:2 F4:2 | F4 F4 F4 G4 | F4 F4 C4:2 | D4 C4 D4 E4 | F4:2 F4:2 |
-        C5 Bb4 A4 G4 | A4 G4 F4:2 | D4 C4 D4 E4 | F4:2 F4:2 | C4 C4 D4 E4 | F4 F4 G4:2 | C5 Bb4 A4 G4 | F4:2 Bb4:2 | F4:4`,
+        >F4 C5 Bb4 A4 G4 | A4 G4 F4:2 | >C4 D4 C4 D4 E4 | F4:2 F4:2 | C4 C4 D4 E4 | F4 F4 G4:2 | >F4 C5 Bb4 A4 G4 | F4:2 Bb4:2 | F4:4`,
     accords: 'F F Bb:2 C7:2 F F F Bb:2 C7:2 F F F Bb:2 C7:2 F F:2 C7:2 F:2 C7:2 F:2 C7:2 F:2 Bb:2 F' }),
   ecrire({ id: 'premier-noel', titre: 'Le premier Noël', auteur: 'Air anglais', groupe: 'noel', niveau: 2, icone: '✨', tempo: 104, mesure: [3, 4], levee: 1, rythme: true,
     D: (() => {

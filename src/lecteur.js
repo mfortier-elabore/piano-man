@@ -2,6 +2,7 @@
 
 import { Moteur } from './moteur.js';
 import { Scene } from './scene.js';
+import { placer } from './mains.js';
 import { ICONES, cable, etoiles } from './dessins.js';
 import { VOIES } from './midi.js';
 import { Arene } from './arene.js';
@@ -14,6 +15,8 @@ const MODES = [['ecoute', 'oreille', 'Écouter'], ['attente', 'main', 'À mon ry
 // En aventure, les mêmes façons de jouer portent le nom du combat, le vrai combat en premier.
 const COMBATS = [['tempo', '⚔️', 'Combat'], ['attente', '🛡️', 'Combat doux'], ['ecoute', 'oreille', 'Écouter']];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** Ce que le clavier montre des mains, dans l'ordre du bouton. */
+const AFFICHAGES = { main: ['✋', 'Main'], doigts: ['👆', 'Doigts'], non: ['🚫', 'Sans mains'] };
 const DO = 60;
 const MOTS = { critique: 'COUP CRITIQUE !', parfait: 'Parfait !', tot: 'Un peu tôt', tard: 'Un peu tard', tenue: 'Bien tenue', court: 'Trop court', long: 'Trop long' };
 
@@ -67,6 +70,7 @@ export class LecteurMorceau {
           <button data-a="accompagnement" >${ICONES.accords}<span>Accompagnement</span></button>
           <button data-a="boucle" >${ICONES.boucle}<span>Répéter</span></button>
           <button data-a="ruban"><b>🎀</b><span>Notes liées</span></button>
+          <button data-a="montrer-mains"></button>
         </div>
         <div class="mesures" hidden aria-label="Choisir les mesures à répéter"></div>
       </section>
@@ -177,9 +181,11 @@ export class LecteurMorceau {
     const enCombat = this.aventure && this.mode !== 'ecoute' && !this.boucle;
     return {
       vue: this.vue, noms: this.profil.notes, mains: this.mains, grandes: this.profil.petit, zone: this.zone,
-      teintes: this.aventure?.teintes, ambiance: this.aventure?.element, monstre: enCombat ? this.aventure.monstre.dessin : null,
+      teintes: this.aventure?.teintes, ambiance: this.aventure?.element, montrerMains: this.affichageMains(), monstre: enCombat ? this.aventure.monstre.dessin : null,
     };
   }
+
+  affichageMains() { return AFFICHAGES[this.profil.montrerMains] ? this.profil.montrerMains : 'main'; }
 
   /* ---------- Le toucher : notes liées et monstre endormi ---------- */
 
@@ -607,6 +613,13 @@ export class LecteurMorceau {
         this.ruban = this.profil.ruban && this.mode !== 'ecoute' ? new Ruban(this.moteur.eleve, { toleranceMs: this.profil.petit ? 120 : 50 }) : null;
         this.montrerRuban();
         return this.afficherCommandes();
+      case 'montrer-mains': {
+        const choix = Object.keys(AFFICHAGES);
+        this.profil.montrerMains = choix[(choix.indexOf(this.affichageMains()) + 1) % choix.length];
+        this.profil.modif = Date.now();
+        this.surReglage?.();
+        return this.changerVue();
+      }
       case 'revoir': return this.boucler(...this.passage);
       default: return undefined;
     }
@@ -657,6 +670,9 @@ export class LecteurMorceau {
     marquer('[data-mesure]', (b) => !!this.boucle && Number(b.dataset.mesure) >= this.passage[0] && Number(b.dataset.mesure) <= this.passage[1]);
     this.$('.mesures').hidden = !this.boucle;
     this.$('[data-a=vue]').innerHTML = this.vue === 'chute' ? `${ICONES.portee}<span>Partition</span>` : `${ICONES.chute}<span>Notes</span>`;
+    const mains = this.$('[data-a=montrer-mains]');
+    mains.hidden = !['D', 'G'].some((m) => placer(this.complet.notes, m));
+    mains.innerHTML = `<b>${AFFICHAGES[this.affichageMains()][0]}</b><span>${AFFICHAGES[this.affichageMains()][1]}</span>`;
     this.$('[data-v]').textContent = `${Math.round(this.vitesse * 100)} %`;
     this.$('.outils').hidden = !this.outils;
     this.$('[data-a=outils]').setAttribute('aria-expanded', String(this.outils));

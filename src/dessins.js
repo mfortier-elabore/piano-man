@@ -1,4 +1,4 @@
-// Dessins vectoriels : clavier, main, portée, câble et pictogrammes des boutons.
+// Dessins vectoriels : clavier, posture, portée, câble et pictogrammes des boutons.
 
 import { epeler, estNoire, nomNote } from './musique.js';
 import { COULEURS } from './scene.js';
@@ -55,29 +55,31 @@ export function apercu(bas, haut) {
   return `<svg class="apercu" viewBox="0 0 520 44" role="img" aria-label="Position sur le piano">${blanches}${noires}<circle cx="234.5" cy="36" r="4.5" fill="${COULEURS.feutre}"/></svg>`;
 }
 
-/** Main vue de dessus, comme quand on la pose sur le piano : la droite a le pouce à gauche. */
-export function main({ main: cote = 'D', doigts = [] }) {
-  const miroir = cote === 'G';
-  const formes = [
-    { n: 1, de: [140, 318], a: [38, 236], l: 62 }, { n: 2, de: [138, 250], a: [92, 98], l: 57 }, { n: 3, de: [174, 240], a: [168, 62], l: 58 },
-    { n: 4, de: [212, 248], a: [245, 88], l: 57 }, { n: 5, de: [240, 284], a: [312, 156], l: 52 },
-  ];
-  const paume = 'M118 246Q180 222 262 262Q268 322 238 358Q226 374 222 396H134Q132 372 120 352Q104 310 118 246Z';
-  // Même silhouette deux fois : plus large et foncée pour le contour, puis la couleur.
-  const silhouette = (couleur, plus) => `<g fill="none" stroke="${couleur}" stroke-linecap="round" stroke-linejoin="round">
-    ${formes.map((f) => `<path d="M${f.de}L${f.a}" stroke-width="${f.l + plus}"/>`).join('')}<path d="${paume}" fill="${couleur}" stroke-width="${plus + 8}"/></g>`;
-  const X = (x) => (miroir ? 350 - x : x);
-  const pastilles = formes.map(({ n, a: [x, y] }) => {
-    const on = doigts.includes(n);
-    return `<g class="${on ? 'saute' : ''}">${on ? `<circle cx="${X(x)}" cy="${y}" r="23" fill="${COULEURS.ivoire}" stroke="${COULEURS.encre}" stroke-width="3"/>` : ''}
-      <text x="${X(x)}" y="${y + (on ? 12 : 11)}" text-anchor="middle" fill="${COULEURS.encre}" font-weight="800" font-size="${on ? 35 : 30}" ${on ? '' : 'opacity=".55"'}>${n}</text></g>`;
-  }).join('');
-  return `<svg class="dessin" viewBox="0 0 350 444" role="img" aria-label="Main ${miroir ? 'gauche' : 'droite'}">
-    <g ${miroir ? 'transform="translate(350 0) scale(-1 1)"' : ''}>${silhouette(COULEURS.encre, 12)}${silhouette(COULEURS[cote], 0)}
-      <circle cx="166" cy="300" r="7" fill="${COULEURS.encre}"/><circle cx="212" cy="300" r="7" fill="${COULEURS.encre}"/>
-      <path d="M168 320q21 22 42 0" fill="none" stroke="${COULEURS.encre}" stroke-width="6" stroke-linecap="round"/>
-      <rect x="106" y="384" width="144" height="52" rx="16" fill="${miroir ? COULEURS.ivoire : COULEURS.feutre}" stroke="${COULEURS.encre}" stroke-width="6"/>
-    </g>${pastilles}</svg>`;
+/**
+ * Un joueur assis au piano, vu de côté. geste : la partie du corps à surveiller, en ambre.
+ * Dessin simple, en attendant les images.
+ */
+export function posture(geste) {
+  const trait = (d, cle, l = 20) => `<path d="${d}" fill="none" stroke="${COULEURS.encre}" stroke-width="${l + 8}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${cle === geste ? COULEURS.D : '#9dbab3'}" stroke-width="${l}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const fleche = (d) => `<path class="saute" d="${d}" fill="none" stroke="${COULEURS.D}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if (geste === 'doigts') {
+    // Une main de côté, ronde comme sur une balle, au bord des touches.
+    return `<svg class="dessin" viewBox="0 0 460 300" role="img" aria-label="Main ronde, comme sur une balle">
+      <rect x="20" y="236" width="300" height="44" rx="6" fill="${COULEURS.ivoire}"/><path d="M80 236v44M140 236v44M200 236v44M260 236v44" stroke="${COULEURS.encre}" stroke-width="3"/>
+      <circle cx="176" cy="182" r="50" fill="${COULEURS.feutre}" stroke="${COULEURS.encre}" stroke-width="5"/>
+      <path d="M440 128H300Q240 84 172 92Q106 104 100 220" fill="none" stroke="${COULEURS.encre}" stroke-width="54" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M440 128H300Q240 84 172 92Q106 104 100 220" fill="none" stroke="#ffcf8a" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M286 150Q250 168 236 218" fill="none" stroke="${COULEURS.encre}" stroke-width="42" stroke-linecap="round"/><path d="M290 144Q250 168 236 218" fill="none" stroke="#ffcf8a" stroke-width="32" stroke-linecap="round"/></svg>`;
+  }
+  return `<svg class="dessin" viewBox="0 0 460 360" role="img" aria-label="Joueur assis au piano">
+    <path d="M300 172h140v176h-28V212H300z" fill="#20292a"/><rect x="286" y="164" width="104" height="16" rx="4" fill="${COULEURS.ivoire}"/>
+    <path d="M78 262h112v18H78zM92 280v68M176 280v68" fill="#8a5a3a" stroke="#8a5a3a" stroke-width="12"/>
+    ${trait('M140 248H244V334H276', 'pieds', 24)}${trait('M140 240V118', 'dos', 34)}
+    <circle cx="146" cy="58" r="36" fill="${COULEURS.ivoire}" stroke="${COULEURS.encre}" stroke-width="5"/>
+    ${trait('M144 122L170 164L296 156', 'coudes', 16)}
+    ${geste === 'epaules' ? `<circle cx="142" cy="120" r="24" fill="${COULEURS.D}" stroke="${COULEURS.encre}" stroke-width="5"/>${fleche('M92 84v60m-16-16l16 16 16-16')}` : ''}
+    ${geste === 'dos' ? fleche('M84 236V112m-16 16l16-16 16 16') : ''}
+    ${geste === 'coudes' ? `<path d="M176 166H430" stroke="${COULEURS.D}" stroke-width="5" stroke-dasharray="4 14" stroke-linecap="round"/>` : ''}</svg>`;
 }
 
 /** Notes sur la portée, reliées aux touches du clavier. */
