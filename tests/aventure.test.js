@@ -312,16 +312,23 @@ test('images des monstres : chaque image existe, est légère et se trouve dans 
   const { IMAGES_MONSTRES, IMAGES_OBJETS, imageDe, imageObjet } = await import('../src/aventure.js');
   const fs = await import('node:fs');
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(IMAGES_MONSTRES.length >= 18);
+  assert.ok(IMAGES_MONSTRES.length >= 33);
   assert.equal(imageObjet(objet('souris')), 'images/objets/souris.webp');
-  assert.equal(imageObjet(objet('chat')), null);
+  assert.equal(imageObjet(objet('feu')), null);
   for (const chemin of [...IMAGES_MONSTRES, ...IMAGES_OBJETS]) {
     const taille = fs.statSync(new URL(`../${chemin}`, import.meta.url)).size;
     assert.ok(taille > 1000 && taille < 80000, `${chemin} : ${taille} octets`);
     assert.ok(sw.includes(`'${chemin.split('/').pop().replace('.webp', '')}'`), `${chemin} manque dans sw.js`);
   }
+  const { COFFRES, REGIONS } = await import('../src/aventure.js');
+  const { BOSS } = await import('../src/boss-impro.js');
+  for (const chemin of [...COFFRES, BOSS.image, ...REGIONS.map((r) => r.image)]) {
+    assert.ok(fs.statSync(new URL(`../${chemin}`, import.meta.url)).size < 80000, chemin);
+    assert.ok(sw.includes(`'${chemin.split('/').pop().replace('.webp', '').replace('region-', '')}'`), `${chemin} manque dans sw.js`);
+  }
   assert.equal(imageDe('🦂'), 'images/monstres/scorpion.webp');
-  assert.equal(imageDe('🐸'), null, 'sans image, le dessin reste');
+  assert.equal(imageDe('🐸'), 'images/monstres/roi-crapaud.webp');
+  assert.equal(imageDe('🎁'), null, 'sans image, le dessin reste');
   assert.equal(monstreDe('clair', 1).image, imageDe(monstreDe('clair', 1).dessin));
 });
 

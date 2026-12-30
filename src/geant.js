@@ -4,10 +4,10 @@
 
 import { lundi } from './semaine.js';
 
-/** Dessin et nom, à tour de rôle. Aucun n'est déjà un monstre, un boss ou un compagnon. */
+/** Dessin, nom et image (images/monstres), à tour de rôle. Aucun n'est déjà un monstre, un boss ou un compagnon. */
 export const GEANTS = [
-  ['🦣', 'Mammouth des tempêtes'], ['🦏', 'Rhinocéros de fer'], ['🐋', 'Baleine de brume'], ['🦍', 'Gorille des cavernes'],
-  ['🐘', 'Éléphant de pierre'], ['🪼', 'Méduse céleste'], ['🦬', 'Bison du tonnerre'], ['🦕', 'Diplodocus des brumes'],
+  ['🦣', 'Mammouth des tempêtes', 'mammouth'], ['🦏', 'Rhinocéros de fer', 'rhinoceros'], ['🐋', 'Baleine de brume', 'baleine'], ['🦍', 'Gorille des cavernes', 'gorille'],
+  ['🐘', 'Éléphant de pierre', 'elephant'], ['🪼', 'Méduse céleste', 'meduse'], ['🦬', 'Bison du tonnerre', 'bison'], ['🦕', 'Diplodocus des brumes', 'diplodocus'],
 ];
 /** Vie, en étoiles : tant par héros de la famille. */
 export const VIE_PAR_HEROS = 12;

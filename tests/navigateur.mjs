@@ -224,6 +224,7 @@ essai('aventure, combat féroce : les fausses notes font perdre, les notes bien 
 }, { profil: { heros: { actif: true } } });
 
 essai('aventure, boutique : acheter met l’objet, l’or baisse sans toucher au rang, l’attirail suit le héros', async (page) => {
+  const noms = (ou) => page.$$eval(`${ou} img`, (l) => l.map((i) => i.getAttribute('src').split('/').pop()));
   await page.click('.carte-aventure');
   await page.click('[data-a=boutique]');
   assert.match(await page.textContent('.bourse-boutique'), /💰 190/);
@@ -233,7 +234,7 @@ essai('aventure, boutique : acheter met l’objet, l’or baisse sans toucher au
   assert.match(await page.textContent('[data-id=dague] i'), /Frappe un peu plus fort/);
   await page.click('[data-id=dague]');
   await page.click('[data-id=hache]');
-  assert.match(await page.textContent('.bourse-boutique'), /🪓.*💰 80/s);
+  assert.match(await page.textContent('.bourse-boutique'), /💰 80/);
   assert.match(await page.textContent('[data-id=arc] small'), /💰 120/, 'la hache ouvre les deux voies');
   assert.equal(await page.getAttribute('[data-id=hache]', 'aria-pressed'), 'true');
   assert.equal(await page.locator('[data-id=arc]').isDisabled(), true);
@@ -246,24 +247,24 @@ essai('aventure, boutique : acheter met l’objet, l’or baisse sans toucher au
   assert.deepEqual([h.or, h.gagne, h.objets, h.porte], [40, 190, ['dague', 'hache', 'bouclier'], { arme: 'hache', armure: 'bouclier' }]);
   await page.click('[data-a=aventure]');
   assert.match(await page.textContent('.titre-heros'), /Aventurier/);
-  assert.match(await page.textContent('.duel'), /🪓🛡️/);
+  assert.deepEqual(await noms('.duel small'), ['hache.webp', 'bouclier.webp']);
   await page.click('[data-a=accueil]');
-  assert.match(await page.textContent('.carte-aventure'), /🪓🛡️/);
+  assert.deepEqual(await noms('.carte-aventure small'), ['hache.webp', 'bouclier.webp']);
   await ouvrir(page, 'clair');
-  assert.match(await page.textContent('.arene .heros'), /🪓🛡️/);
+  assert.deepEqual(await noms('.arene .heros'), ['hache.webp', 'bouclier.webp']);
 }, { profil: { heros: { actif: true, gagne: 190 } } });
 
 essai('aventure, pouvoirs : le compagnon arrête le premier coup du monstre, les pièces s’empilent', async (page) => {
   await ouvrir(page, 'clair');
   await page.click('[data-mode=tempo]'); // le morceau est neuf : il s'ouvre doucement
-  await page.evaluate(() => { window.mots = []; new MutationObserver(() => { const t = document.querySelector('.arene .mot')?.textContent; if (t && window.mots.at(-1) !== t) window.mots.push(t); }).observe(document.querySelector('.arene'), { subtree: true, childList: true, characterData: true }); });
+  await page.evaluate(() => { window.mots = []; new MutationObserver(() => { const m = document.querySelector('.arene .mot'); const t = m && (m.querySelector('img') ? m.querySelector('img').src.split('/').pop() : '') + m.textContent; if (t && window.mots.at(-1) !== t) window.mots.push(t); }).observe(document.querySelector('.arene'), { subtree: true, childList: true, characterData: true }); });
   await jouerAuTempo(page, 'clair');
   await enfoncer(page, 61);
   await attendre(700);
   await enfoncer(page, 61);
   await page.waitForFunction(() => document.querySelectorAll('.arene .tas > g').length > 4, null, { timeout: 30000 });
   const mots = await page.evaluate(() => window.mots);
-  const [pare, faute] = [mots.findIndex((m) => /🐭 arrête le coup/.test(m)), mots.findIndex((m) => /Fausse note/.test(m))];
+  const [pare, faute] = [mots.findIndex((m) => /^souris.webp arrête le coup/.test(m)), mots.findIndex((m) => /Fausse note/.test(m))];
   assert.ok(pare >= 0 && faute > pare, `le premier coup est arrêté, pas le deuxième : ${mots.slice(0, 8).join(' | ')}`);
 }, { profil: { heros: { actif: true, gagne: 60, objets: ['souris'], porte: { compagnon: 'souris' } } } });
 
@@ -1075,10 +1076,11 @@ essai('combat d’impro : parer, improviser, voir le boss essayer et le compagno
   await page.screenshot({ path: '/tmp/impro-replique.png' });
   await page.waitForSelector('.verdict:not([hidden])', { timeout: 20000 });
   await attendre(120);
+  // Avant la capture : elle prend parfois plus de temps que la foudre, qui dure une demi-seconde.
+  assert.ok(await page.evaluate(() => { const c = document.querySelector('.eclats-impro'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((x) => x); }), 'la foudre se voit');
   await page.screenshot({ path: '/tmp/impro-eclat.png' });
   assert.equal(await page.evaluate(() => document.querySelector('.combat-impro').ecran.solos[0].gagnant), 'heros');
   assert.match(await page.textContent('.arene .mot'), /TONNERRE/);
-  assert.ok(await page.evaluate(() => { const c = document.querySelector('.eclats-impro'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((x) => x); }), 'la foudre se voit');
   await attendre(900);
   await page.screenshot({ path: '/tmp/impro-verdict.png' });
   const [moi, lui] = (await page.locator('.note-solo strong').allTextContents()).map(Number);
@@ -1589,6 +1591,36 @@ essai('rayons : une porte, les petits voient d’abord les faciles, préférés 
     }
   }
 }, { profil: { petit: true, essais: { choux: { n: 1, dernier: 5 } }, morceaux: { choux: 1, clair: 3 } } });
+
+essai('rayons : de l’air entre les rangées, avec et sans « Pour toi »', async (page) => {
+  /** Le plus petit espace entre deux rangées visibles d'un même écran. */
+  const espace = () => page.evaluate(() => Math.min(...[...document.querySelectorAll('.page, [data-portes], [data-resultats]')].flatMap((e) => {
+    const r = [...e.children].map((x) => x.getBoundingClientRect()).filter((x) => x.height);
+    return r.slice(1).map((x, i) => x.top - r[i].bottom);
+  })));
+  for (const recu of [false, true]) {
+    if (recu) {
+      await page.evaluate(async () => {
+        const stock = await import('/src/stockage.js');
+        const { envoyer } = await import('/src/messages.js');
+        const leo = stock.creerProfil({ nom: 'Léo', avatar: '🐸', petit: false });
+        for (const [id, titre] of [['clair', 'Au clair de la lune'], ['canon', 'Canon']]) envoyer(leo, ['p1'], { id, titre });
+        stock.sauver();
+      });
+    }
+    for (const [width, height] of [[1920, 1080], [1280, 752], [800, 1280], [390, 800]]) {
+      await page.setViewportSize({ width, height });
+      for (const onglet of ['morceaux', 'chant']) for (const r of ['', 'noel', 'famille', 'favoris']) {
+        await page.click(`nav [data-a=${onglet}]`);
+        await page.waitForSelector('.porte');
+        if (!r) assert.equal(await page.locator('h2:has-text("Pour toi")').count(), recu && onglet === 'morceaux' ? 1 : 0);
+        if (r) { await page.click(`[data-r=${r}]`); await page.waitForSelector('.titre-rayon'); }
+        assert.ok(await espace() >= 12, `${onglet} ${r} ${width} ${recu} : ${await espace()}`);
+        if (!r) await page.screenshot({ path: `/tmp/espace-${onglet}-${recu ? 'recu-' : ''}${width}.png` });
+      }
+    }
+  }
+}, {});
 
 essai('recherche : morceaux, grilles et chansons, avec ou sans accents', async (page) => {
   await page.click('nav [data-a=morceaux]');
@@ -2128,6 +2160,9 @@ essai('leçon de position : rappel de posture, main posée, touches, puis l’ai
   await attendre(800);
   await enfoncer(page, 60);
   await page.waitForSelector('text=Joue un doigt à la fois');
+  // Piano débranché : le bouton « Brancher » reste lisible sur le fond vert.
+  const brancher = await page.evaluate(() => { const n = document.querySelector('.note-piano'); n.hidden = false; const c = getComputedStyle(n.querySelector('button')); const r = [c.color, c.backgroundColor]; return r; });
+  assert.deepEqual(brancher, ['rgb(21, 48, 44)', 'rgb(255, 255, 255)']);
   for (const m of [60, 64, 62, 64, 65, 67]) { await enfoncer(page, m); await attendre(120); }
   await page.waitForSelector('.jeu canvas');
   await toutJouer(page, 'saints', 'D');

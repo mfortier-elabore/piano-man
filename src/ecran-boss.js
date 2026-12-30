@@ -6,7 +6,7 @@ import { EGALITE, TEXTES } from './juge-impro.js';
 import { declencher, Eclats } from './eclats.js';
 import { ecrireSymbole } from './grilles.js';
 import { Arene } from './arene.js';
-import { attirail, heros, imageDe, imageObjet, objet } from './aventure.js';
+import { attirail, heros, imageObjet, objet } from './aventure.js';
 import { VOIES } from './midi.js';
 import { ICONES, cable } from './dessins.js';
 import { Scene } from './scene.js';
@@ -69,8 +69,7 @@ export class EcranBoss {
   /** Les personnages, à gauche des notes. */
   camp() {
     const { compagnon } = this;
-    const image = imageDe(BOSS.dessin);
-    return `<div class="boss">${image ? `<img src="${image}" alt="">` : BOSS.dessin}</div>
+    return `<div class="boss"><img src="${BOSS.image}" alt=""></div>
           ${compagnon ? `<div class="compagnon">${imageObjet(compagnon) ? `<img src="${imageObjet(compagnon)}" alt="">` : compagnon.dessin}</div>` : ''}`;
   }
 
@@ -319,7 +318,7 @@ export class EcranBoss {
         const heros = e.gagnant === 'heros';
         this.montrerVerdict(tableau(
           !e.gagnant ? 'Égalité !' : `${heros ? 'Tu gagnes' : `${BOSS.nom} gagne`} de ${points(ecart)} !`,
-          [{ dessin: this.profil.avatar, nom: 'Toi', note: e.moi, gagne: heros }, { dessin: BOSS.dessin, nom: BOSS.nom, note: e.lui, gagne: e.gagnant === 'boss' }],
+          [{ dessin: this.profil.avatar, nom: 'Toi', note: e.moi, gagne: heros }, { dessin: `<img src="${BOSS.image}" alt="">`, nom: BOSS.nom, note: e.lui, gagne: e.gagnant === 'boss' }],
           [!e.gagnant ? TROP_PROCHE : heros && TEXTES.force[e.raison], !heros && `💡 ${TEXTES.conseil[e.conseil]}.`],
         ));
         if (heros) { arene.animer('special', this.frapper() ?? 'Ton solo frappe !'); arene.degats(Math.round(e.coup * 100), '', true); this.secouer('encaisse'); }
@@ -360,7 +359,7 @@ export class EcranBoss {
     const { gagne } = this.combat;
     if (gagne) this.son.bravo();
     const perdu = !gagne && this.or?.prevoir(1, this.toutOreille);
-    this.montrerVoile(`<div class="resultat"><p class="butin">${gagne ? `${BOSS.dessin} ${BOSS.nom} est battu !` : `${BOSS.dessin} ${BOSS.nom} a gagné cette fois…${perdu ? ` <span>Il garde ses ${perdu} pièces d’or. Bats-le pour les avoir !</span>` : ''}`}${this.butin?.combat ? ` <b>💰 +${this.butin.combat}</b>` : ''}</p>
+    this.montrerVoile(`<div class="resultat"><p class="butin"><img src="${BOSS.image}" alt=""> ${gagne ? `${BOSS.nom} est battu !` : `${BOSS.nom} a gagné cette fois…${perdu ? ` <span>Il garde ses ${perdu} pièces d’or. Bats-le pour les avoir !</span>` : ''}`}${this.butin?.combat ? ` <b>💰 +${this.butin.combat}</b>` : ''}</p>
       ${this.bilan()}
       ${this.butin?.tresor ? `<p class="tresor-rare">💎 Trésor rare : ${this.butin.tresor.nom} ! <b>+${this.butin.tresor.or}</b></p>` : ''}
       ${(this.butin?.missions ?? []).map((m) => `<p class="tresor-rare mission">📜 ${m.nom} <b>+${m.or}</b></p>`).join('')}

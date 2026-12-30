@@ -9,7 +9,7 @@
 import { EGALITE, comparer, inventerImpro, juger } from './juge-impro.js';
 import { lireAccord, segments, swinguer } from './grilles.js';
 
-export const BOSS = { dessin: '🐉', nom: 'Dragon virtuose', faiblesse: null };
+export const BOSS = { dessin: '🐉', nom: 'Dragon virtuose', faiblesse: null, image: 'images/monstres/dragon-virtuose.webp' };
 export const TEMPO_MAX = 100; // les grilles rapides sont ralenties : il faut le temps d'écouter et de répondre
 
 /** Chaque échange : mesures du motif du boss, puis mesures d'impro du héros. */
