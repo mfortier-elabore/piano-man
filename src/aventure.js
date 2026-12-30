@@ -101,6 +101,7 @@ export const GENRES = [['arme', 'Armes'], ['armure', 'Armures'], ['compagnon', '
  *   or           pièces en plus par nouvelle étoile d'un vrai combat
  *   faiblesse    force ajoutée à chaque bonne note quand les notes ont l'élément que le monstre craint (mis par le jeu)
  * Les pouvoirs changent qui gagne contre le monstre, jamais les étoiles ni le pointage d'un duel.
+ * eclat : l'effet qu'on voit au coup spécial (voir eclats.js). Un texte qui promet un effet doit en avoir un.
  * image : nom d'un fichier de images/objets (sans .webp), montré à la place du dessin.
  * apres : l'objet qu'il faut déjà avoir pour acheter celui-ci. rang : le rang qu'il faut avoir atteint (0 Apprenti … 3 Légende … 7 Mythe).
  */
@@ -110,12 +111,12 @@ export const BOUTIQUE = [
   { id: 'hache', genre: 'arme', dessin: '🪓', nom: 'Hache', prix: 80, bonus: 3, apres: 'dague', pouvoir: { force: 0.1, tenue: 0.5 }, effet: 'Frappe plus fort. Les notes longues bien tenues frappent moitié plus' },
   { id: 'lames', genre: 'arme', dessin: '⚔️', nom: 'Lames jumelles', prix: 200, bonus: 6, apres: 'hache', pouvoir: { force: 0.2, charge: -2 }, effet: 'Voie de la force. Frappe fort, coup critique chargé en 2 notes parfaites' },
   { id: 'trident', genre: 'arme', dessin: '🔱', nom: 'Trident', prix: 350, bonus: 9, apres: 'lames', pouvoir: { force: 0.3, charge: -2, critique: 1 }, effet: 'Frappe très fort. Les coups critiques sont dévastateurs' },
-  { id: 'marteau', genre: 'arme', dessin: '🔨', nom: 'Marteau du tonnerre', prix: 800, bonus: 15, apres: 'trident', rang: 2, pouvoir: { force: 0.45, charge: -2, critique: 1, specialFort: 2 }, effet: 'L’arme la plus forte. Le coup spécial tombe comme la foudre' },
+  { id: 'marteau', genre: 'arme', dessin: '🔨', nom: 'Marteau du tonnerre', prix: 800, bonus: 15, apres: 'trident', rang: 2, pouvoir: { force: 0.45, charge: -2, critique: 1, specialFort: 2 }, eclat: 'foudre', effet: 'Frappe très, très fort. Au coup spécial et au coup critique, la foudre tombe sur le monstre et le tonnerre gronde' },
   { id: 'arc', genre: 'arme', dessin: '🏹', nom: 'Arc', prix: 120, bonus: 4, apres: 'hache', pouvoir: { force: 0.12, special: 6 }, effet: 'Voie de la finesse. Coup spécial toutes les 6 bonnes notes au lieu de 8' },
-  { id: 'baguette', genre: 'arme', dessin: '🪄', nom: 'Baguette magique', prix: 500, bonus: 12, apres: 'arc', pouvoir: { force: 0.2, special: 5, charge: -2 }, effet: 'Coup spécial toutes les 5 notes, coup critique chargé en 2 notes' },
-  { id: 'luth', genre: 'arme', dessin: '🪕', nom: 'Luth enchanté', prix: 800, bonus: 14, apres: 'baguette', rang: 2, pouvoir: { force: 0.25, special: 4, charge: -3, critique: 1 }, effet: 'L’arme des grands musiciens. Coup spécial toutes les 4 notes, critique presque toujours prêt' },
-  { id: 'etoile', genre: 'arme', dessin: '🌠', nom: 'Lame d’étoile filante', prix: 1600, bonus: 20, apres: 'marteau', rang: 4, pouvoir: { force: 0.55, charge: -3, critique: 1.5, specialFort: 2, tenue: 0.5 }, effet: 'Forgée pour les Champions. Critique presque toujours prêt, et les notes longues frappent moitié plus' },
-  { id: 'violon', genre: 'arme', dessin: '🎻', nom: 'Violon des tempêtes', prix: 3000, bonus: 24, apres: 'luth', rang: 5, pouvoir: { force: 0.4, special: 3, charge: -3, critique: 1.5, specialFort: 1 }, effet: 'L’instrument des Paladins. Coup spécial toutes les 3 notes' },
+  { id: 'baguette', genre: 'arme', dessin: '🪄', nom: 'Baguette magique', prix: 500, bonus: 12, apres: 'arc', pouvoir: { force: 0.2, special: 5, charge: -2 }, eclat: 'magie', effet: 'Coup spécial toutes les 5 notes, qui lance un sortilège. Coup critique chargé en 2 notes' },
+  { id: 'luth', genre: 'arme', dessin: '🪕', nom: 'Luth enchanté', prix: 800, bonus: 14, apres: 'baguette', rang: 2, pouvoir: { force: 0.25, special: 4, charge: -3, critique: 1 }, eclat: 'accords', effet: 'L’arme des grands musiciens. Coup spécial toutes les 4 notes, qui lance un accord enchanté. Critique presque toujours prêt' },
+  { id: 'etoile', genre: 'arme', dessin: '🌠', nom: 'Lame d’étoile filante', prix: 1600, bonus: 20, apres: 'marteau', rang: 4, pouvoir: { force: 0.55, charge: -3, critique: 1.5, specialFort: 2, tenue: 0.5 }, eclat: 'etoile', effet: 'Forgée pour les Champions. Une étoile filante s’abat au coup spécial, critique presque toujours prêt, et les notes longues frappent moitié plus' },
+  { id: 'violon', genre: 'arme', dessin: '🎻', nom: 'Violon des tempêtes', prix: 3000, bonus: 24, apres: 'luth', rang: 5, pouvoir: { force: 0.4, special: 3, charge: -3, critique: 1.5, specialFort: 1 }, eclat: 'tempete', effet: 'L’instrument des Paladins. Coup spécial toutes les 3 notes, qui lève une tempête' },
   // Armures : les coups du monstre font de moins en moins mal.
   { id: 'bouclier', genre: 'armure', dessin: '🛡️', nom: 'Bouclier', prix: 40, pouvoir: { recul: 0.92 }, effet: 'Les coups du monstre font un peu moins mal' },
   { id: 'casque', genre: 'armure', dessin: '🪖', nom: 'Casque', prix: 90, apres: 'bouclier', pouvoir: { recul: 0.85 }, effet: 'Les coups du monstre font moins mal' },
@@ -128,7 +129,7 @@ export const BOUTIQUE = [
   { id: 'souris', genre: 'compagnon', dessin: '🐭', image: 'souris', nom: 'Souris', prix: 50, pouvoir: { pardons: 1 }, effet: 'Se jette devant le premier coup du monstre' },
   { id: 'chat', genre: 'compagnon', dessin: '🐱', nom: 'Chat', prix: 100, apres: 'souris', pouvoir: { pardons: 2 }, effet: 'Arrête les 2 premiers coups du monstre' },
   { id: 'perroquet', genre: 'compagnon', dessin: '🦜', nom: 'Perroquet', prix: 150, apres: 'chat', pouvoir: { pardons: 2, serie: 0.25 }, effet: 'Voie de l’attaque. Arrête 2 coups, et attaque avec toi dès 8 bonnes notes de suite' },
-  { id: 'dragonnet', genre: 'compagnon', dessin: '🐲', nom: 'Dragonnet', prix: 500, apres: 'perroquet', rang: 1, pouvoir: { pardons: 3, serie: 0.5, specialFort: 1 }, effet: 'Arrête 3 coups, attaque pendant les séries et crache du feu sur le coup spécial' },
+  { id: 'dragonnet', genre: 'compagnon', dessin: '🐲', nom: 'Dragonnet', prix: 500, apres: 'perroquet', rang: 1, pouvoir: { pardons: 3, serie: 0.5, specialFort: 1 }, eclat: 'flammes', effet: 'Arrête 3 coups, attaque pendant les séries et crache du feu sur le coup spécial' },
   { id: 'louveteau', genre: 'compagnon', dessin: '🐺', nom: 'Louveteau', prix: 250, apres: 'chat', pouvoir: { pardons: 2, chances: 1 }, effet: 'Voie du gardien. Arrête 2 coups, et te relève une fois quand le monstre allait gagner' },
   { id: 'ours', genre: 'compagnon', dessin: '🐻', nom: 'Ours', prix: 450, apres: 'louveteau', rang: 1, pouvoir: { pardons: 3, chances: 1, recul: 0.9 }, effet: 'Arrête 3 coups, te relève une fois, et amortit tous les autres coups' },
   { id: 'aigle', genre: 'compagnon', dessin: '🦅', nom: 'Aigle royal', prix: 1800, apres: 'dragonnet', rang: 4, pouvoir: { pardons: 4, serie: 0.65, specialFort: 1.5 }, effet: 'Arrête 4 coups et fond sur le monstre pendant tes séries' },
@@ -328,7 +329,8 @@ export function attirail(profil) {
     element: ARTICLES.get(porte.notes)?.element ?? null,
     pouvoirs: reunirPouvoirs(mis.map((o) => o.pouvoir ?? {})),
     // Qui pare et qui relève, pour le dire pendant le combat.
-    aides: { pare: mis.find((o) => o.pouvoir?.pardons)?.dessin ?? '🐾', releve: mis.find((o) => o.pouvoir?.chances)?.dessin ?? '🐾' },
+    aides: { pare: mis.find((o) => o.pouvoir?.pardons)?.dessin ?? '🐾', releve: mis.find((o) => o.pouvoir?.chances)?.dessin ?? '🐾', attaque: mis.find((o) => o.pouvoir?.serie)?.dessin ?? null },
+    eclats: mis.filter((o) => o.eclat).map((o) => ({ genre: o.eclat, dessin: o.dessin })),
   };
 }
 

@@ -92,10 +92,12 @@ export class Scene {
 
   reagir(geste, maintenant) { this.geant?.reagir(geste, maintenant); }
 
+  assaut(dessin, maintenant) { this.geant?.assaut(dessin, maintenant); }
+
   /** L'effet part de la touche jouée. */
-  critique(midi, maintenant, mot, force = 1) {
+  critique(midi, maintenant, mot, force = 1, eclats = []) {
     const t = this.touches.get(midi);
-    this.geant?.critique(t ? t.x + t.l / 2 : this.L / 2, this.yClavier - 4, maintenant, mot, force);
+    this.geant?.critique(t ? t.x + t.l / 2 : this.L / 2, this.yClavier - 4, maintenant, mot, force, eclats);
   }
 
   /** Flèche de la touche jouée vers la touche attendue. */

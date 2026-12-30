@@ -11,6 +11,31 @@ const COURBE = Float32Array.from({ length: 4097 }, (_, i) => {
 
 const partie = (cle) => String(cle).split(':')[0];
 
+/**
+ * Deux secondes de tonnerre, calculées une fois. Les haut-parleurs d'une tablette ne rendent pas l'extrême grave :
+ * le grondement garde donc du bruit moyen, qui s'assombrit en s'éloignant.
+ */
+function bruitTonnerre(ctx) {
+  const f = ctx.sampleRate;
+  const tampon = ctx.createBuffer(1, Math.round(f * 2.2), f);
+  const d = tampon.getChannelData(0);
+  let [grave, moyen, max] = [0, 0, 0];
+  const roulements = [[0.05, 1], [0.38, 0.75], [0.8, 0.55], [1.25, 0.3]];
+  for (let i = 0; i < d.length; i++) {
+    const t = i / f;
+    const b = Math.random() * 2 - 1;
+    const coupe = 160 + 1100 * Math.exp(-t * 4);
+    moyen += (b - moyen) * (1 - Math.exp((-2 * Math.PI * coupe) / f));
+    grave += (moyen - grave) * (1 - Math.exp((-2 * Math.PI * 60) / f));
+    const roule = roulements.reduce((s, [de, a]) => s + (t > de ? a * Math.min(1, (t - de) / 0.04) * Math.exp(-(t - de) * 3.2) : 0), 0);
+    d[i] = (moyen - grave * 0.5) * roule * (1.6 + 3 * Math.min(1, t)) + (t < 0.09 ? b * 0.5 * Math.exp(-t * 45) : 0);
+    d[i] *= Math.min(1, (2.2 - t) / 0.4);
+    max = Math.max(max, Math.abs(d[i]));
+  }
+  for (let i = 0; i < d.length; i++) d[i] /= max;
+  return tampon;
+}
+
 export class Son {
   constructor() {
     this.voix = new Map();
@@ -123,6 +148,25 @@ export class Son {
     o.start(t);
     o.stop(t + duree + 0.02);
   }
+  /** Coup de tonnerre : un craquement, puis un grondement qui s'éloigne. force : de 0 à 1. Jamais deux en moins de deux secondes : la musique reste devant. */
+  tonnerre(force = 1, delai = 0.22) {
+    if (!this.ctx) return false;
+    const { ctx } = this;
+    const t = ctx.currentTime + delai;
+    if (t < (this.finTonnerre ?? 0)) return false;
+    this.finTonnerre = t + 2;
+    this.orage ??= bruitTonnerre(ctx);
+    const source = ctx.createBufferSource();
+    source.buffer = this.orage;
+    source.playbackRate.value = 0.9 + Math.random() * 0.2; // jamais tout à fait le même
+    const g = ctx.createGain();
+    g.gain.value = 0.9 * force;
+    source.connect(g).connect(this.sortie);
+    source.onended = () => g.disconnect();
+    source.start(t);
+    return true;
+  }
+
   tic(fort) { this.bip(fort ? 1600 : 1100); }
   bravo() { [523, 659, 784, 1047].forEach((f, i) => this.bip(f, 0.25, 0.25, i * 0.11)); }
 }
