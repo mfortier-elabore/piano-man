@@ -369,6 +369,10 @@ input[type=range] { flex: 1; min-width: 0; height: 60px; accent-color: var(--amb
 .cible { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 14px 10px; border-radius: 20px; background: #fff; font-weight: 800; line-height: 1.15; box-shadow: 0 4px 0 #d5dfd6; } .cible b { display: grid; place-items: center; height: 72px; font-size: 48px; } .cible b img { max-width: 72px; max-height: 72px; }
 .cible small { font-size: 17px; font-weight: 800; color: #8a5205; } .cible.faite { background: #eaf6ec; } .cible.faite b { opacity: .55; }
 .carte-aventure.semaine-accueil { width: auto; flex: 1 1 340px; }
+.place-geant { flex: 1 1 340px; display: grid; align-self: stretch; } .place-geant .palier i { background: #ff6b5e; } .place-geant:empty { display: none; }
+.fiche-geant { display: flex; align-items: center; gap: 20px; margin-top: 14px; padding: 16px 22px; border-radius: 22px; background: #fff; box-shadow: 0 4px 0 #d5dfd6; } .fiche-geant > b { font-size: 92px; line-height: 1; } .fiche-geant > div { flex: 1; display: grid; gap: 8px; } .fiche-geant strong { font-size: 26px; } .fiche-geant small { font-size: 18px; font-weight: 700; color: var(--texte-doux); }
+.geant .fiche-geant .palier { width: 100%; max-width: none; } .geant .palier i { background: #c8372d; } .geant.tombe .fiche-geant > b { filter: grayscale(1); opacity: .55; rotate: 180deg; }
+.parts { list-style: none; display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; padding: 0; } .parts li { padding: 8px 16px; border-radius: 16px; background: #fff; font-size: 18px; font-weight: 700; }
 .nom-region .envahie { color: #a3271f; }
 .tresor-rare.mission { color: var(--vert); } .tresor-rare b { color: var(--ambre); margin-left: 6px; }
 /* La voix à la place du piano */

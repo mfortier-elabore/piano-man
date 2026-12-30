@@ -365,7 +365,7 @@ export class EcranBoss {
       ${this.butin?.tresor ? `<p class="tresor-rare">💎 Trésor rare : ${this.butin.tresor.nom} ! <b>+${this.butin.tresor.or}</b></p>` : ''}
       ${(this.butin?.missions ?? []).map((m) => `<p class="tresor-rare mission">📜 ${m.nom} <b>+${m.or}</b></p>`).join('')}
       ${this.butin?.monte ? `<p class="promotion">${this.butin.monte.dessin} Te voilà ${this.butin.monte.nom} !</p>` : ''}
-      ${this.butin ? `<p class="bourse-finale">Dans ta bourse : 💰 ${this.or.bourse()}</p>` : ''}
+      ${this.butin ? `<p class="bourse-finale">Dans ta bourse : 💰 ${this.or.bourse()}${this.butin.geant ? ` <span>${this.butin.geant}</span>` : ''}</p>` : ''}
       ${gagne && this.oreille ? '<p>👂 Et tu as paré à l’oreille !</p>' : ''}
       <div class="rang"><button class="ligne" data-a="fini">Retour</button><button class="ligne" data-a="rejouer">${ICONES.reprendre}<span>Rejouer</span></button></div></div>`);
     this.afficher();
