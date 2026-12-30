@@ -5,6 +5,8 @@
 // aux erreurs et peut gagner. Doux (à mon rythme) : la musique attend, on ne peut pas perdre ; il rapporte tout
 // l'or aux 5 à 7 ans, la moitié aux autres.
 
+import { abattre, choisirCibles, fusionnerSemaine, lundi, primeDeCible, regionEnvahie, semaineValide } from './semaine.js';
+
 /** Du plus doux au plus coriace : le niveau du morceau choisit la rangée. */
 export const MONSTRES = [
   [['🦇', 'Chauve-souris', 'chauve-souris'], ['🕷️', 'Araignée', 'araignee'], ['🐀', 'Rat des caves', 'rat'], ['🍄', 'Champignon grognon', 'champignon'], ['🐌', 'Limace géante', 'limace'], ['🦂', 'Scorpion', 'scorpion']],
@@ -263,7 +265,7 @@ export function heros(profil) {
   // Une invitation fermée ne revient pas d'un autre appareil : on retient quand elle l'a été.
   const ferme = entier(h?.ferme);
   const salon = [salonValide(h?.salon)].find((x) => x && x.t > ferme);
-  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), vus: propre(h?.vus), boss: propre(h?.boss), quetes: propre(h?.quetes), fois: propre(h?.fois), modif: entier(h?.modif), ...(entier(h?.depart) ? { depart: entier(h.depart) } : {}), ...(Object.keys(propre(h?.rubans)).length ? { rubans: propre(h.rubans) } : {}), ...(entier(h?.chasse) ? { chasse: entier(h.chasse) } : {}), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}) };
+  return { actif: h?.actif === true, or: gagne - depense, gagne, battus: propre(h?.battus), pleins: propre(h?.pleins), demis: propre(h?.demis), objets, porte, traces, duels: propre(h?.duels), revers: propre(h?.revers), vus: propre(h?.vus), boss: propre(h?.boss), quetes: propre(h?.quetes), fois: propre(h?.fois), modif: entier(h?.modif), ...(entier(h?.depart) ? { depart: entier(h.depart) } : {}), ...(Object.keys(propre(h?.rubans)).length ? { rubans: propre(h.rubans) } : {}), ...(entier(h?.chasse) ? { chasse: entier(h.chasse) } : {}), ...(ferme ? { ferme } : {}), ...(salon ? { salon } : {}), ...(semaineValide(h?.semaine) ? { semaine: semaineValide(h.semaine) } : {}) };
 }
 
 /**
@@ -415,6 +417,8 @@ export function butin(profil, id, etoiles, plein = true, maintenant = Date.now()
     h.chasse = aujourdhui;
     missions.push({ nom: 'Chasse du jour', or: OR_CHASSE });
   }
+  // Une cible de la semaine paie une fois, même sur un air connu. Le combat doux en donne la moitié, comme pour les étoiles.
+  if (h.semaine) missions.push(...abattre(h.semaine, lundi(maintenant), morceauDe(id), niveau, plein ? 1 : 0.5));
   const compte = compterQuetes(h);
   for (const [genre, combien, prix] of QUETES) {
     if (h.quetes[genre + combien] || compte[genre] < combien) continue;
@@ -429,6 +433,33 @@ export function butin(profil, id, etoiles, plein = true, maintenant = Date.now()
   const nouveau = rangDe(h);
   return { or, combat: paie.or, monte: nouveau.numero > ancien.numero ? nouveau : null, tresor, libere, missions };
 }
+
+/* ---------- La semaine du royaume (voir semaine.js) ---------- */
+
+/** La région envahie cette semaine. */
+export const envahie = (maintenant = Date.now()) => regionEnvahie(lundi(maintenant), REGIONS.map((r) => r.cle));
+
+/** Tire les cibles de la semaine si ce n'est pas fait. airs : ceux que ce joueur peut jouer ou chanter. Renvoie true si le profil a changé. */
+export function preparerSemaine(profil, airs, maintenant = Date.now()) {
+  const h = heros(profil);
+  const s = lundi(maintenant);
+  // Une horloge en retard ne fait pas revenir une vieille semaine.
+  if (!h.actif || !airs.length || (h.semaine?.s ?? 0) >= s) return false;
+  const connu = (id) => [id, cleChant(id)].some((c) => h.pleins[c] || h.demis[c]);
+  const cibles = choisirCibles(airs, connu, { graine: `${s}|${profil.id}`, region: envahie(maintenant), petit: !!profil.petit });
+  profil.heros = { ...h, semaine: { s, cibles, faites: [] } };
+  return true;
+}
+
+/** Les cibles de cette semaine, dans l'ordre : [{ id, faite }], et si le coffre est ouvert. null s'il n'y en a pas. */
+export function cibles(profil, maintenant = Date.now()) {
+  const { semaine } = heros(profil);
+  if (semaine?.s !== lundi(maintenant)) return null;
+  return { liste: semaine.cibles.map((id) => ({ id, faite: semaine.faites.includes(id) })), coffre: !!semaine.coffre };
+}
+
+/** Ce que la cible paierait en plus à la fin de ce combat. */
+export const primeCible = (profil, id, plein, monstre, maintenant = Date.now()) => Math.round(primeDeCible(heros(profil).semaine, lundi(maintenant), morceauDe(id), Math.min(2, monstre?.rangee ?? 0)) * (plein ? 1 : 0.5));
 
 /** Ce qu'un vrai combat peut encore rapporter sur ce morceau, trois étoiles à pleine vitesse, au niveau le plus exigeant si on chante, et trésor compris. Pour l'écran des morceaux. */
 export function gainPossible(profil, id, niveau = 1, ampleur = 1) {
@@ -514,9 +545,11 @@ export function fusionnerHeros(a, b) {
   const [recent, ancien] = x.modif > y.modif || (x.modif === y.modif && x.gagne >= y.gagne) ? [x, y] : [y, x];
   const plusGrand = (c) => { const r = { ...x[c] }; for (const [k, v] of Object.entries(y[c] ?? {})) r[k] = Math.max(r[k] ?? 0, v); return r; };
   const objets = [...new Set([...x.objets, ...y.objets])].sort();
+  const semaine = fusionnerSemaine(x.semaine, y.semaine);
   return { heros: heros({ heros: {
     depart, actif: recent.actif, gagne: Math.max(x.gagne, y.gagne), battus: plusGrand('battus'), pleins: plusGrand('pleins'), demis: plusGrand('demis'),
     objets, porte: { ...ancien.porte, ...recent.porte }, modif: recent.modif, duels: plusGrand('duels'), revers: plusGrand('revers'), vus: plusGrand('vus'), boss: plusGrand('boss'), quetes: plusGrand('quetes'), rubans: plusGrand('rubans'), fois: plusGrand('fois'), chasse: Math.max(x.chasse ?? 0, y.chasse ?? 0),
+    ...(semaine ? { semaine } : {}),
     salon: (x.salon?.t ?? 0) >= (y.salon?.t ?? 0) ? x.salon : y.salon, ferme: Math.max(x.ferme ?? 0, y.ferme ?? 0),
     traces: Object.fromEntries([...new Set([...Object.keys(x.traces), ...Object.keys(y.traces)])].sort().map((k) => [k, meilleureTrace(x.traces[k], y.traces[k])])),
   } }) };
