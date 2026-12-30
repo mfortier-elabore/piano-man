@@ -1,6 +1,8 @@
 // Ce qu'on voit des armes et des compagnons pendant un combat : foudre, feu, étoile filante…
 // Tout se dessine autour du monstre, en moins d'une seconde. Seuls la foudre et l'étoile, fines et brèves, passent devant les notes.
 
+import { imageDuDessin } from './aventure.js';
+
 /** L'effet de chaque objet (champ eclat de BOUTIQUE) : le mot écrit au-dessus de la note, et s'il fait un éclair. */
 export const ECLATS = {
   foudre: { mot: 'COUP DE TONNERRE !', eclair: true, tonnerre: 1 },
@@ -25,6 +27,16 @@ export function declencher(eclats = [], special = false, critique = false) {
 
 export const assaille = (serie) => serie >= ASSAUT.des && serie % ASSAUT.toutes === 0;
 
+/** Les images des compagnons, chargées une fois. Tant qu'une image n'est pas prête, on montre le dessin. */
+const IMAGES = new Map();
+function charger(dessin) {
+  const source = imageDuDessin(dessin);
+  if (!source || typeof Image === 'undefined') return null;
+  if (!IMAGES.has(source)) IMAGES.set(source, Object.assign(new Image(), { src: source }));
+  const i = IMAGES.get(source);
+  return i.complete && i.naturalWidth ? i : null;
+}
+
 const TOUR = Math.PI * 2;
 const ENCRE = '#15302c';
 const DEVANT = ['foudre', 'etoile'];
@@ -43,6 +55,7 @@ export class Eclats {
   lancer({ genre, dessin = '' }, maintenant) {
     if (!DUREE[genre] || (this.calme && !ECLATS[genre]?.eclair)) return;
     const h = this.hasard;
+    charger(dessin);
     this.liste.push({ genre, dessin, debut: maintenant, trace: ECLATS[genre]?.eclair ? zigzag(h) : null, grains: Array.from({ length: 16 }, () => [h(), h(), h()]) });
     if (this.liste.length > 5) this.liste.shift();
   }
@@ -190,6 +203,13 @@ export class Eclats {
 
   compagnon(c, dessin, x, y, taille, alpha) {
     c.globalAlpha = alpha;
+    const image = charger(dessin);
+    if (image) {
+      // Les images regardent déjà à droite, vers le monstre.
+      const k = (taille * 1.5) / Math.max(image.width, image.height);
+      c.drawImage(image, x - (image.width * k) / 2, y - (image.height * k) / 2, image.width * k, image.height * k);
+      return;
+    }
     c.fillStyle = '#000';
     c.font = `${taille}px sans-serif`;
     // Ces dessins regardent à gauche ; le monstre est à droite.

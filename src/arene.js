@@ -1,7 +1,7 @@
 // L'arène du mode aventure, partagée par l'écran de jeu et l'écran de chant : le bandeau du héros et du monstre,
 // et le grand monstre pâle derrière les notes. Les règles du combat sont dans aventure.js.
 
-import { ELEMENTS, imageDe } from './aventure.js';
+import { ELEMENTS, imageDe, imageDuDessin, portrait, vignettes } from './aventure.js';
 import { ECLATS, Eclats } from './eclats.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -19,11 +19,14 @@ const PLACES = [0, 1, 2].flatMap((rang) => [-3, -2, -1, 0, 1, 2, 3].flatMap((k) 
 }))).sort((a, b) => a.cout - b.cout).slice(0, 48);
 const PIECE = '<g><path d="M-10 0v4a10 4 0 0 0 20 0v-4z" fill="#b8740c"/><path d="M-6 3.2v4M-2 4v4M2 4v4M6 3.2v4" stroke="#8a5205" stroke-width=".9"/><ellipse rx="10" ry="4" fill="#ffc93c"/><ellipse rx="7" ry="2.5" fill="#f0a81e"/><path d="M-7.5-1.4A8.6 3.2 0 0 1 1-3.1" fill="none" stroke="#fff3bf" stroke-width="1.3" stroke-linecap="round"/></g>';
 
+/** Un monstre peut avoir sa propre image, même s'il partage le dessin d'un autre. */
+const imageDuMonstre = (m) => m.image ?? imageDe(m.dessin);
+
 /** Bandeau : le héros, la ligne de vie et le monstre. aventure : voir LecteurMorceau. */
 export class Arene {
   static html(aventure, profil) {
-    return aventure ? `<div class="arene" hidden><b class="heros">${esc(profil.avatar)}<small>${esc((aventure.attirail ?? []).join(''))}</small></b>${aventure.gagner ? '<svg class="tas" viewBox="0 0 128 62" aria-hidden="true"></svg><output class="or-combat" aria-live="off"></output>' : ''}
-        <em class="mot"></em><div class="vie" role="img"><i></i></div><span>${esc(aventure.monstre.nom)}${ELEMENTS[aventure.monstre.faiblesse] ? ` <i class="crainte" title="Craint ${ELEMENTS[aventure.monstre.faiblesse][1]}">${ELEMENTS[aventure.monstre.faiblesse][0]}</i>` : ''}</span><b class="monstre">${imageDe(aventure.monstre.dessin) ? `<img src="${imageDe(aventure.monstre.dessin)}" alt="">` : esc(aventure.monstre.dessin)}</b></div>` : '';
+    return aventure ? `<div class="arene" hidden><b class="heros"><i class="avatar">${esc(profil.avatar)}</i><small>${vignettes(aventure.attirail)}</small></b>${aventure.gagner ? '<svg class="tas" viewBox="0 0 128 62" aria-hidden="true"></svg><output class="or-combat" aria-live="off"></output>' : ''}
+        <em class="mot"></em><div class="vie" role="img"><i></i></div><span>${esc(aventure.monstre.nom)}${ELEMENTS[aventure.monstre.faiblesse] ? ` <i class="crainte" title="Craint ${ELEMENTS[aventure.monstre.faiblesse][1]}">${ELEMENTS[aventure.monstre.faiblesse][0]}</i>` : ''}</span><b class="monstre">${imageDuMonstre(aventure.monstre) ? `<img src="${imageDuMonstre(aventure.monstre)}" alt="">` : esc(aventure.monstre.dessin)}</b></div>` : '';
   }
 
   /** Les deux pointages d'un duel, contre un fantôme ou un joueur en direct. */
@@ -118,6 +121,12 @@ export class Arene {
     this.el.classList.add(geste);
     const serie = this.combat.serie >= 3 ? ` ×${this.combat.serie}` : '';
     this.$('.mot').textContent = mot ? `${mot}${serie}` : '';
+    // « 🐭 arrête le coup ! » : l'image du compagnon plutôt que son dessin.
+    const [aide] = mot.split(' ');
+    if (imageDuDessin(aide)) {
+      this.$('.mot').textContent = `${mot.slice(aide.length)}${serie}`;
+      this.$('.mot').prepend(Object.assign(new Image(), { src: imageDuDessin(aide), alt: '' }));
+    }
     this.$('.mot').dataset.genre = geste;
   }
 
@@ -146,7 +155,7 @@ export class Arene {
     this.el.classList.add('defaite');
     this.$('.mot').textContent = '';
     const { dessin, nom } = this.aventure.monstre;
-    return `<p class="butin">${esc(dessin)} ${esc(nom)} a gagné cette fois…${this.orPerdu()}</p>`;
+    return `<p class="butin">${portrait(dessin)} ${esc(nom)} a gagné cette fois…${this.orPerdu()}</p>`;
   }
 
   /** Le monstre repart avec l'or du tas : on le dit, et le tas disparaît. */
@@ -171,7 +180,7 @@ export class Arene {
     const { monstre, suivant, gagner, bourse } = this.aventure;
     const { or, monte, tresor, libere, missions = [], geant = '' } = gagner(valeur, this.combat.feroce, trace);
     const ajout = duel();
-    return `<p class="butin">${esc(monstre.dessin)} battu !${or ? ` <b>💰 +${or}</b>` : ''}${or ? '' : ' <span>Tu le connais bien : joue-le plus vite, ou essaie un morceau plus difficile.</span>'}${this.combat.meilleure >= 8 ? ` <span>Série de ${this.combat.meilleure}</span>` : ''}</p>
+    return `<p class="butin">${portrait(monstre.dessin)} battu !${or ? ` <b>💰 +${or}</b>` : ''}${or ? '' : ' <span>Tu le connais bien : joue-le plus vite, ou essaie un morceau plus difficile.</span>'}${this.combat.meilleure >= 8 ? ` <span>Série de ${this.combat.meilleure}</span>` : ''}</p>
       ${libere ? `<p class="promotion">🏆 ${esc(libere.nom)} est libérée ! <b>+${libere.or}</b></p>` : ''}
       ${missions.map((m) => `<p class="tresor-rare mission">📜 ${esc(m.nom)} <b>+${m.or}</b></p>`).join('')}
       ${tresor ? `<p class="tresor-rare">💎 Trésor rare : ${esc(tresor.nom)} ! <b>+${tresor.or}</b></p>` : ''}

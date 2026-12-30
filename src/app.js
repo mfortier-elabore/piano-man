@@ -398,7 +398,7 @@ const remplirPaliers = () => racine.querySelectorAll('[data-part]').forEach((i) 
 
 /** Sur l'accueil : une invitation discrète, ou le héros avec son rang et son or. */
 /** Ce que porte le héros, à côté de son personnage. */
-const attirail = () => esc(aventure.attirail(profil).dessins.join(''));
+const attirail = () => aventure.vignettes(aventure.attirail(profil).dessins);
 
 function carteAventure() {
   const h = aventure.heros(profil);
@@ -426,7 +426,7 @@ function ecranAventure() {
       ${h.gagne ? `<p class="tresor"><b>💰 ${h.or}</b><span>Ton or t’attend.</span></p>` : ''}`;
   ecran(`<main class="page centre"><div class="fiche large aventure">
       <h1>Aventure</h1>
-      <div class="duel"><b>${esc(profil.avatar)}<small>${attirail()}</small></b><span>⚔️</span><b>🐉</b></div>
+      <div class="duel"><b>${esc(profil.avatar)}<small>${attirail()}</small></b><span>⚔️</span><b>${aventure.portrait('🐉')}</b></div>
       ${fiche}
       <div class="rang"><button class="simple" data-a="accueil" data-retour>Retour</button>
       ${h.actif ? `<button class="simple" data-a="basculer">Quitter l’aventure</button>${profil.petit ? '' : '<button class="simple" data-a="defis">👻 Défis</button>'}<button class="simple" data-a="bestiaire">📖 Bestiaire</button><button class="simple" data-a="carte">🗺️ Carte</button><button class="principal" data-a="boutique">🛒 Boutique</button>`
@@ -731,8 +731,11 @@ function carteGeant() {
   ramasserCoffres();
   const g = leGeant();
   const nouvelle = coffreOuvert?.id === profil.id ? coffreOuvert.texte : '';
-  return `<button class="carte-aventure semaine-accueil" data-a="carte"><b>${nouvelle ? '🎁' : g.dessin}</b><span>${esc(nouvelle || (g.tombe ? 'Le géant est tombé !' : 'Le géant de la famille'))}${nouvelle || g.tombe ? '' : `<i class="palier"><i data-part="${1 - g.coups / g.vie}"></i></i>`}</span></button>`;
+  return `<button class="carte-aventure semaine-accueil" data-a="carte"><b>${nouvelle ? coffre(true) : aventure.portrait(g.dessin)}</b><span>${esc(nouvelle || (g.tombe ? 'Le géant est tombé !' : 'Le géant de la famille'))}${nouvelle || g.tombe ? '' : `<i class="palier"><i data-part="${1 - g.coups / g.vie}"></i></i>`}</span></button>`;
 }
+
+/** Le coffre à gagner, à côté de ce qu'il reste à faire : un enfant qui ne lit pas le voit. */
+const coffre = (ouvert) => `<img class="coffre" src="${aventure.COFFRES[ouvert ? 1 : 0]}" alt="">`;
 
 /** Sur la carte : le géant, sa vie et la part de chacun. */
 function sectionGeant() {
@@ -745,8 +748,8 @@ function sectionGeant() {
   const phrase = g.tombe ? (mienne ? 'Il est tombé ! Ton coffre est ouvert. Un autre géant arrive lundi.' : `Il est tombé ! Gagne un combat avant lundi pour avoir ta part du coffre (💰 ${OR_GEANT}).`)
     : `Chaque étoile gagnée en combat le blesse, une fois par morceau cette semaine. S’il tombe avant lundi, tous ceux qui ont aidé ouvrent un coffre (💰 ${OR_GEANT}).${mienne >= PART_MAX ? ' Tu as donné ton maximum : aux autres de frapper !' : ''}`;
   return `<section class="unite geant ${g.tombe ? 'tombe' : ''}" data-geant><h2>Le géant de la famille</h2>
-    <div class="fiche-geant"><b aria-hidden="true">${g.dessin}</b><div><strong>${esc(g.nom)}</strong>
-      <div class="palier grande"><i data-part="${g.tombe ? 0 : 1 - g.coups / g.vie}"></i></div><small>${g.tombe ? '💥 Vaincu' : `Il lui reste ${g.vie - g.coups} ⭐ sur ${g.vie}`}</small></div></div>
+    <div class="fiche-geant"><b aria-hidden="true">${aventure.portrait(g.dessin)}</b><div><strong>${esc(g.nom)}</strong>
+      <div class="palier grande"><i data-part="${g.tombe ? 0 : 1 - g.coups / g.vie}"></i></div><small>${g.tombe ? '💥 Vaincu' : `Il lui reste ${g.vie - g.coups} ⭐ sur ${g.vie}`}</small></div>${coffre(g.tombe && mienne)}</div>
     <p class="aide-bestiaire">${phrase}</p>
     ${parts.length ? `<ul class="parts">${parts.map(({ p, part }) => `<li>${esc(p.avatar)} ${esc(p.nom)} <b>${part} ⭐</b></li>`).join('')}</ul>` : ''}</section>`;
 }
@@ -767,7 +770,7 @@ function sectionSemaine() {
   return `<section class="unite semaine"><h2>🔥 Cette semaine : ${esc(region.nom)}</h2>
     <p class="aide-bestiaire">${c.coffre ? 'Royaume défendu ! De nouveaux monstres arrivent lundi.' : `Des monstres ont envahi le royaume. Bats tes cinq cibles pour ouvrir le coffre (💰 ${OR_COFFRE}). ${reste > 1 ? `Encore ${reste} jours.` : 'Dernier jour !'}`}</p>
     <div class="cibles">${airs.map(cible).join('')}</div>
-    <div class="palier grande"><i data-part="${faites / airs.length}"></i></div></section>`;
+    <div class="vers-coffre"><div class="palier grande"><i data-part="${faites / airs.length}"></i></div>${coffre(c.coffre)}</div></section>`;
 }
 
 /** La saison du mois : ses airs, puis son boss quand deux sont battus. */
@@ -779,9 +782,9 @@ function sectionSaison() {
   const o = aventure.objet(s.souvenir);
   const reste = joursDeSaison();
   const air = ({ id, battu }) => { const m = MORCEAUX[id]; return `<button class="cible ${battu ? 'faite' : ''}" data-a="air-saison" data-id="${esc(id)}"><b>${m.icone}</b><span>${esc(m.titre)}</span><small>${battu ? '✅ Battu' : '⭐'.repeat(m.niveau)}</small></button>`; };
-  return `<section class="unite saison"><h2>${s.dessin} ${esc(s.nom)}</h2>
+  return `<section class="unite saison"><h2>${aventure.portrait(s.dessin)} ${esc(s.nom)}</h2>
     <p class="aide-bestiaire">${vaincu ? `${esc(boss.nom)} vaincu ! Ton souvenir : ${o.dessin} ${esc(o.nom)}.` : `${esc(s.recit)} ${reste > 1 ? `Encore ${reste} jours.` : 'Dernier jour !'}`}</p>
-    <div class="cibles">${airs.map(air).join('')}<button class="cible boss-saison ${vaincu ? 'faite' : ''}" data-a="boss-saison" ${manque ? 'disabled' : ''}><b>${boss.dessin}</b><span>${esc(boss.nom)}</span><small>${vaincu ? '✅ Vaincu' : manque ? `🔒 Encore ${manque}` : '⚔️ T’attend'}</small></button></div></section>`;
+    <div class="cibles">${airs.map(air).join('')}<button class="cible boss-saison ${vaincu ? 'faite' : ''}" data-a="boss-saison" ${manque ? 'disabled' : ''}><b>${aventure.portrait(boss.dessin)}</b><span>${esc(boss.nom)}</span><small>${vaincu ? '✅ Vaincu' : manque ? `🔒 Encore ${manque}` : '⚔️ T’attend'}</small></button></div></section>`;
 }
 
 /** La carte du royaume : ses régions à libérer, les cibles de la semaine et les missions en cours. */
@@ -820,7 +823,7 @@ function ecranRegion(cle) {
   const boss = { dessin: r.chef.dessin, nom: r.chef.nom, etat: libere ? 'libre' : ouvert ? 'ouvert' : 'cache', texte: libere ? '🚩 Vaincu' : ouvert ? '⚔️ T’attend' : `🔒 Encore ${seuil - battus}` };
   const phrase = libere ? `${r.chef.nom} est vaincu : région libérée !` : ouvert ? `${r.chef.nom} est sorti de son repaire. Il craint ${element} ${signe}.`
     : `Bats encore ${seuil - battus} monstre${seuil - battus > 1 ? 's' : ''} pour faire sortir le boss de son repaire.`;
-  ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="carte" aria-label="Retour à la carte">${ICONES.retour}</button><h1 class="titre-region"><i>${r.dessin} </i>${esc(r.nom)}</h1>
+  ecran(`<main class="page"><header class="barre claire"><button class="rond clair" data-a="carte" aria-label="Retour à la carte">${ICONES.retour}</button><h1 class="titre-region"><img src="${r.image}" alt="">${esc(r.nom)}</h1>
       <strong class="bourse-boutique">${battus} sur ${morceaux.length}</strong></header>
     <p class="aide-bestiaire">${esc(phrase)}</p>
     ${choixInstrument()}

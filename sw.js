@@ -1,9 +1,10 @@
 // Fonctionnement hors ligne. Changer VERSION à chaque publication.
-const VERSION = 'piano-man-66';
+const VERSION = 'piano-man-67';
 const FICHIERS = [
   './', 'index.html', 'styles.css', 'test-midi.html', 'chant/', 'chant/page.js', 'chant/phrase.js', 'manifest.webmanifest',
-  ...['araignee', 'champignon', 'chauve-souris', 'croco', 'dragon', 'fantome', 'gobelin', 'kraken', 'limace', 'loup', 'ogre', 'rat', 'scorpion', 'squelette', 'troll', 'tyran', 'vampire', 'zombi'].map((n) => `images/monstres/${n}.webp`),
-  ...['souris'].map((n) => `images/objets/${n}.webp`),
+  ...['araignee', 'baleine', 'bison', 'canot-volant', 'champignon', 'chauve-souris', 'colosse', 'croco', 'diplodocus', 'dragon', 'dragon-virtuose', 'elephant', 'fantome', 'geant-givre', 'gobelin', 'gorille', 'kraken', 'limace', 'loup', 'maestro', 'mammouth', 'meduse', 'ogre', 'orignal', 'rat', 'requin', 'rhinoceros', 'roi-crapaud', 'scorpion', 'squelette', 'troll', 'tyran', 'vampire', 'zombi'].map((n) => `images/monstres/${n}.webp`),
+  ...['aigle', 'arc', 'aurore', 'aviron', 'baguette', 'bouclier', 'cape', 'casque', 'chapeau', 'chat', 'coffre-ferme', 'coffre-ouvert', 'couronne', 'dague', 'dragonnet', 'etoile', 'hache', 'lames', 'licorne', 'louveteau', 'luth', 'marteau', 'ours', 'perroquet', 'souris', 'trident', 'tunique', 'violon'].map((n) => `images/objets/${n}.webp`),
+  ...['chateau', 'foret', 'iles', 'monts', 'prairie', 'ruines'].map((n) => `images/regions/region-${n}.webp`),
   'fonts/baloo2.woff2', 'fonts/bravura.woff2', 'icons/icone.svg', 'icons/icone-192.png', 'icons/icone-512.png',
   ...['air-voix', 'ambiance', 'app', 'arene', 'aventure', 'boss-impro', 'carte', 'chansons', 'chant', 'defis', 'dessins', 'disposition', 'duel-impro', 'eclats', 'ecran-boss', 'ecran-duel', 'essai', 'fichier-midi', 'geant', 'grilles', 'importation', 'juge-impro', 'messages', 'recherche', 'lecon-maison', 'lecons', 'lecteur', 'liaison', 'mains', 'midi', 'moteur', 'musicxml', 'musique', 'or-impro', 'paroles', 'partition-texte', 'posture', 'quatre-mains', 'rayons', 'repertoire', 'reseau', 'saison', 'scene', 'seance', 'semaine', 'son', 'stockage', 'studio', 'synchro', 'touches', 'toucher', 'transcrire', 'version', 'voix'].map((n) => `src/${n}.js`),
 ];
