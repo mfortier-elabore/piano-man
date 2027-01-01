@@ -1851,6 +1851,35 @@ essai('enregistrer : câble débranché pendant une prise, puis reprise', async 
   await page.waitForSelector('[aria-label=Pause]');
 });
 
+essai('données protégées : demandé au démarrage, au branchement du code et dans les réglages', async (page, contexte) => {
+  await contexte.addInitScript(() => { window.demandes = 0; window.accord = false; navigator.storage.persist = async () => { window.demandes += 1; return window.accord; }; });
+  await page.reload();
+  await page.click('[data-a=choisir]');
+  await page.click('[data-a=ouvrir]');
+  await page.click('text=Continuer');
+  assert.equal(await page.evaluate(() => demandes), 1, 'au démarrage, avec un joueur');
+  await page.click('[data-a=reglages]');
+  await page.waitForSelector('[data-protection]:has-text("peut effacer")');
+  await page.click('[data-a=famille]');
+  const avant = await page.evaluate(async () => { (await import('/src/synchro.js')).synchro.brancher = async () => {}; return demandes; });
+  await page.fill('[name=code]', 'AAAA');
+  await page.click('.principal');
+  await page.waitForSelector('.profils');
+  assert.equal(await page.evaluate(() => demandes), avant + 1, 'au branchement du code');
+  // Chrome change d'avis : les réglages le montrent, et la date reste celle du premier jour.
+  await page.evaluate(() => { accord = true; localStorage['piano-man:depuis'] = new Date(2026, 2, 3, 14, 5).getTime(); });
+  await page.click('[data-a=choisir]');
+  await page.click('[data-a=reglages]');
+  await page.waitForSelector('[data-protection]:has-text("protège les données"):has-text("3 mars")');
+  // Sans joueur ni code, rien à protéger : on ne demande rien.
+  const vide = await contexte.newPage();
+  await vide.goto(url);
+  await vide.evaluate(() => localStorage.clear());
+  await vide.reload();
+  await vide.waitForSelector('[name=nom]');
+  assert.equal(await vide.evaluate(() => demandes), 0);
+});
+
 essai('sauvegarde et restauration', async (page) => {
   await page.click('[data-a=reglages]');
   const [t] = await Promise.all([page.waitForEvent('download'), page.click('[data-a=exporter]')]);
@@ -2054,7 +2083,7 @@ essai('toucher : marteler réveille le monstre, il se rendort, et détacher ne f
 essai('semaine du royaume : cinq cibles, la victoire paie la prime une fois, même sur un air connu', async (page) => {
   assert.match(await page.textContent('[data-a=boutique]'), /premier objet/);
   await page.click('.semaine-accueil[data-a=carte]');
-  assert.equal(await page.locator('.cible').count(), 5);
+  assert.equal(await page.locator('.unite.semaine .cible').count(), 5);
   assert.equal(await page.locator('.envahie').count(), 1);
   assert.match(await page.textContent('.semaine'), /Bats tes cinq cibles/);
   if (process.env.VUE) { await attendre(500); await page.screenshot({ path: '/tmp/semaine.png' }); }

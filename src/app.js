@@ -214,10 +214,28 @@ function ecranNouveauProfil() {
       racine.querySelector('.alerte').textContent = !nom ? 'Écris un prénom.' : 'Choisis l’âge.';
       return;
     }
-    navigator.storage?.persist?.();
+    garder();
     entrer(stock.creerProfil({ nom, avatar, petit }));
   }, { signal });
 }
+
+/* ---------- Garder les données sur l'appareil ---------- */
+
+/**
+ * Demande au navigateur de ne pas effacer nos données quand la place manque. Chrome répond seul, sans rien afficher, selon
+ * l'usage du site et son ajout à l'écran d'accueil : un refus peut devenir un oui plus tard, donc on redemande.
+ */
+const proteger = async () => { try { return !!await navigator.storage.persist(); } catch { return false; } };
+
+/** Depuis quand cet appareil garde nos données : si elles sont effacées, la date repart, et on sait à peu près quand. */
+function gardeesDepuis() {
+  const cle = 'piano-man:depuis';
+  try {
+    if (!localStorage.getItem(cle)) localStorage.setItem(cle, String(Date.now()));
+    return Number(localStorage.getItem(cle));
+  } catch { return Date.now(); }
+}
+const garder = () => { proteger(); gardeesDepuis(); };
 
 /* ---------- Partage entre les appareils ---------- */
 
@@ -238,6 +256,7 @@ function ecranFamille(retour) {
     bouton.textContent = 'Un instant…';
     try {
       await synchro.brancher(e.target.code.value);
+      garder();
       if (!signal.aborted) proposerReunions(doublons(stock.lire().profils), ecranProfils);
     } catch (erreur) {
       if (signal.aborted) return;
@@ -1986,6 +2005,7 @@ function ecranReglages(message = '') {
     </section>
     <section class="reglages"><h2>Sauvegarde</h2>
       <p>${synchro.active ? 'Une copie de plus, dans un fichier à toi.' : 'La progression est gardée seulement sur cette tablette. Effacer les données de Chrome l’efface aussi.'}</p>
+      <p data-protection></p>
       <div class="rang"><button class="simple" data-a="exporter">Enregistrer une sauvegarde</button>
       <label class="simple">Restaurer une sauvegarde<input type="file" accept=".json,application/json"></label></div>
     </section>
@@ -2002,6 +2022,12 @@ function ecranReglages(message = '') {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
     },
+  });
+  const depuis = new Date(gardeesDepuis()).toLocaleString('fr-CA', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+  proteger().then((oui) => {
+    if (signal.aborted) return;
+    racine.querySelector('[data-protection]').textContent = `${oui ? '✅ Le navigateur protège les données de cet appareil, même quand la place manque.'
+      : '⚠️ Le navigateur peut effacer les données de cet appareil quand la place manque. Pour l’éviter, ajoute l’application à l’écran d’accueil depuis le menu du navigateur.'} Elles sont gardées ici depuis au moins le ${depuis}.`;
   });
   piano.addEventListener('etat', () => { racine.querySelector('.sons-claviers').innerHTML = choixSon() + lieuAccompagnement(); }, { signal });
   synchro.addEventListener('etat', () => { const p = racine.querySelector('[data-synchro]'); if (p) p.textContent = etatSynchro(); }, { signal });
@@ -2037,6 +2063,7 @@ function ecranReglages(message = '') {
 const revenu = stock.lire().profils.find((p) => p.id === sessionStorage.getItem(CLE_RETOUR));
 sessionStorage.removeItem(CLE_RETOUR);
 if (revenu) entrer(revenu); else ecranProfils();
+if (stock.lire().profils.length || synchro.active) garder();
 stock.viderAncienne().catch(() => {});
 synchro.suivre();
 // L'application est ouverte ailleurs sur cet appareil : cette fenêtre vient de reprendre ce que l'autre a gagné.
